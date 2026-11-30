@@ -15346,12 +15346,17 @@ function tuVBienLai(){const st=tuS(),A=tuBillsAll();if(A===undefined)return'<div
 const TU_SO=[['lop','Tổng hợp theo lớp'],['chitiet','Từng lớp (theo khoản thu)'],['khoan','Theo khoản thu'],['ngay','Từng ngày']];
 function tuSoClsData(B,c){const bills=B.filter(b=>b.classId===c.id).sort((a,b)=>String(a.no).localeCompare(String(b.no)));const cols=tuLineCols(bills);
   return{c,bills,cols,rows:bills.map(b=>({b,vals:cols.map(n=>tuSum((b.lines||[]).filter(l=>l.name===n).map(l=>l.amt))),paid:tuPaid(b),rest:tuRest(b),date:(b.pays||[]).map(p=>fmtD(p.date)).join(', '),bl:(b.pays||[]).map(p=>p.bl).filter(Boolean).join(', ')}))}}
+// Số liệu sổ thu SC theo lớp (đúng như phiếu chuyển sang: bé có Ngày thu coi như đã thu đủ Tổng thu) để đối chiếu với phiếu của app
+function tuSoLop(B,ym){const F=hpSoThuFiles(ym);return tClasses().map(c=>{const a=B.filter(b=>b.classId===c.id),f=F.find(x=>x.lop===c.name),rs=f?f.rows:[];
+  const sc=f?{n:rs.length,t:Math.round(tuSum(rs.map(r=>+r.tong||0))),p:Math.round(tuSum(rs.filter(r=>r.ngayThu&&Math.round(+r.tong||0)>0).map(r=>Math.round(+r.tong))))}:null;
+  return{c,n:a.length,t:tuSum(a.map(b=>b.tong)),p:tuSum(a.map(tuPaid)),cv:tuSum(a.map(b=>+b.carried?.amt||0)),r:tuSum(a.map(b=>Math.max(0,tuRest(b)))),sc}}).filter(x=>x.n||x.sc)}
 function tuVSoThu(){const st=tuS(),B=tuBillsOf(st.ym);if(B===undefined)return'<div class="empty">Đang tải…</div>';const mode=TU_SO.some(x=>x[0]===st.so)?st.so:'lop';
   const bar=`<section class="sheet stack"><div class="tu-bar"><label>Tháng<select data-tuf="ym">${tuYmOpts(st.ym)}</select></label><label>Loại sổ<select data-tuf="so">${TU_SO.map(([k,l])=>`<option value="${k}"${k===mode?' selected':''}>${l}</option>`).join('')}</select></label>${mode==='chitiet'?`<label>Lớp<select data-tuf="soCls">${tuClsOpts(st.soCls,true)}</select></label>`:''}${B.length?`<button class="btn" data-tu="xlsSo">Xuất Excel</button>`:''}</div></section>`;
   if(!B.length&&mode!=='ngay')return bar+`<div class="empty">Tháng ${ymLabel(st.ym)} chưa có phiếu.</div>`;
-  if(mode==='lop'){const R=tClasses().map(c=>{const a=B.filter(b=>b.classId===c.id);return{c,n:a.length,t:tuSum(a.map(b=>b.tong)),p:tuSum(a.map(tuPaid)),cv:tuSum(a.map(b=>+b.carried?.amt||0)),r:tuSum(a.map(b=>Math.max(0,tuRest(b))))}}).filter(x=>x.n);
-    return bar+`<section class="sheet"><div class="tablewrap"><table class="tu-t"><thead><tr><th>Lớp</th><th>Số phiếu</th><th>Tổng phải thu</th><th>Đã thu</th><th>Đã chuyển sang tháng sau</th><th>Còn phải thu</th></tr></thead><tbody>${R.map(x=>`<tr><td><b>${esc(x.c.name)}</b></td><td class="c">${x.n}</td><td class="n">${tuM(x.t)}</td><td class="n">${tuM(x.p)}</td><td class="n">${x.cv?tuM(x.cv):''}</td><td class="n">${x.r?tuM(x.r):''}</td></tr>`).join('')}
-    <tr class="tot"><td>Toàn trường</td><td class="c">${tuSum(R.map(x=>x.n))}</td><td class="n">${tuM(tuSum(R.map(x=>x.t)))}</td><td class="n">${tuM(tuSum(R.map(x=>x.p)))}</td><td class="n">${tuM(tuSum(R.map(x=>x.cv)))}</td><td class="n">${tuM(tuSum(R.map(x=>x.r)))}</td></tr></tbody></table></div></section>`}
+  if(mode==='lop'){const R=tuSoLop(B,st.ym),hasSc=R.some(x=>x.sc),dT=x=>x.sc?x.t-x.sc.t:0,dP=x=>x.sc?x.p-x.sc.p:0,bad=R.filter(x=>x.sc&&(dT(x)||dP(x)||x.n!==x.sc.n)),lc=v=>v?`<b style="color:var(--rose)">${v>0?'+':''}${tuM(v)}</b>`:'';
+    const note=!hasSc?'<p class="small muted" style="margin:0">Tháng này app chưa nhận sổ thu SC nên chưa đối chiếu được.</p>':bad.length?`<div class="tu-err" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><span>Phiếu của app lệch với sổ thu SC ở ${bad.length} lớp: ${esc(bad.map(x=>x.c.name).join(', '))}. Cột Lệch = app trừ SC.</span><button class="btn sm pri" data-tu="soFix">Cập nhật phiếu tháng này theo sổ thu SC</button></div>`:'<p class="small" style="margin:0;color:#2e7d32"><b>Khớp với sổ thu SC</b> ở tất cả các lớp.</p>';
+    return bar+`<section class="sheet stack">${note}<div class="tablewrap tu-w"><table class="tu-t"><thead><tr><th>Lớp</th><th>Số phiếu</th><th>Tổng phải thu</th><th>Đã thu</th><th>Đã chuyển sang tháng sau</th><th>Còn phải thu</th>${hasSc?'<th>Số dòng sổ thu SC</th><th>Tổng thu theo SC</th><th>Đã thu theo SC</th><th>Lệch phải thu</th><th>Lệch đã thu</th>':''}</tr></thead><tbody>${R.map(x=>`<tr><td><b>${esc(x.c.name)}</b></td><td class="c">${x.n}</td><td class="n">${tuM(x.t)}</td><td class="n">${tuM(x.p)}</td><td class="n">${x.cv?tuM(x.cv):''}</td><td class="n">${x.r?tuM(x.r):''}</td>${hasSc?(x.sc?`<td class="c">${x.sc.n!==x.n?`<b style="color:var(--rose)">${x.sc.n}</b>`:x.sc.n}</td><td class="n">${tuM(x.sc.t)}</td><td class="n">${tuM(x.sc.p)}</td><td class="n">${lc(dT(x))}</td><td class="n">${lc(dP(x))}</td>`:'<td class="c small muted" colspan="5">chưa có sổ thu SC</td>'):''}</tr>`).join('')}
+    <tr class="tot"><td>Toàn trường</td><td class="c">${tuSum(R.map(x=>x.n))}</td><td class="n">${tuM(tuSum(R.map(x=>x.t)))}</td><td class="n">${tuM(tuSum(R.map(x=>x.p)))}</td><td class="n">${tuM(tuSum(R.map(x=>x.cv)))}</td><td class="n">${tuM(tuSum(R.map(x=>x.r)))}</td>${hasSc?`<td class="c">${tuSum(R.map(x=>x.sc?.n||0))}</td><td class="n">${tuM(tuSum(R.map(x=>x.sc?.t||0)))}</td><td class="n">${tuM(tuSum(R.map(x=>x.sc?.p||0)))}</td><td class="n">${lc(tuSum(R.map(dT)))}</td><td class="n">${lc(tuSum(R.map(dP)))}</td>`:''}</tr></tbody></table></div></section>`}
   if(mode==='khoan'){const cls=tClasses().filter(c=>B.some(b=>b.classId===c.id)),names=tuLineCols(B);
     return bar+`<section class="sheet"><div class="tablewrap tu-w"><table class="tu-t"><thead><tr><th>Khoản thu</th>${cls.map(c=>`<th>${esc(c.name)}</th>`).join('')}<th>Toàn trường</th></tr></thead><tbody>${names.map(n=>{const v=cls.map(c=>tuSum(B.filter(b=>b.classId===c.id).flatMap(b=>(b.lines||[]).filter(l=>l.name===n).map(l=>l.amt))));return`<tr><td>${esc(n)}</td>${v.map(x=>`<td class="n">${x?tuM(x):''}</td>`).join('')}<td class="n"><b>${tuM(tuSum(v))}</b></td></tr>`}).join('')}
     <tr class="tot"><td>Tổng cộng</td>${cls.map(c=>`<td class="n">${tuM(tuSum(B.filter(b=>b.classId===c.id).map(b=>b.tong)))}</td>`).join('')}<td class="n">${tuM(tuSum(B.map(b=>b.tong)))}</td></tr></tbody></table></div></section>`}
@@ -15393,8 +15398,10 @@ async function tuScAuto(yms){if(!hpFee())return;let A;for(let i=0;i<40;i++){A=tu
   try{const all=tuMigPlan(todo);
     // chỉ nhận phiếu mới và phiếu còn chưa thu đủ; phiếu đã thu xong và đã đồng bộ thì bỏ qua, không ghi lại
     const pd=x=>tuSum(x.doc.pays.map(p=>p.amt));
-    const rows=all.filter(x=>x.act==='moi'||(x.act==='thay'&&tuRest(x.old)>0&&(pd(x)!==tuPaid(x.old)||x.doc.tong!==Math.round(+x.old.tong||0))));
-    rows.stale=(all.stale||[]).filter(b=>!tuPaid(b));
+    // phiếu SC nào khác sổ thu SC mới (tổng thu, từng khoản, tiền đã thu) đều cập nhật, kể cả phiếu đã thu đủ hoặc đã chuyển nợ, dư; tiền thu ở RoseKids và phần chuyển tháng sau giữ nguyên
+    const sig=d=>JSON.stringify([Math.round(+d.tong||0),d.classId,(d.lines||[]).map(l=>[l.name,Math.round(+l.amt||0)]),(d.pays||[]).map(p=>[p.id,p.date,Math.round(+p.amt||0),p.bl||''])]);
+    const rows=all.filter(x=>x.act==='moi'||(x.act==='thay'&&sig(x.doc)!==sig(x.old)));
+    rows.stale=all.stale||[];
     const add=rows.filter(x=>x.act==='moi').length,pay=rows.filter(x=>x.act==='thay'&&pd(x)>tuPaid(x.old)).length,fix=rows.length-add-pay;
     const R=rows.length||rows.stale.length?await tuMigWrite(rows):{n:0,del:0};
     // số biên lai: SC đã cấp tới số lớn hơn số RoseKids đang giữ (cùng tiền tố) thì nâng lên để biên lai RoseKids không trùng
@@ -15536,8 +15543,8 @@ function tuClsAoa(B,c,ym){const D=tuSoClsData(B,c);return[[`SỔ THU THANH TOÁN
 
 // Sổ thu xuất Excel đúng loại sổ cô đang xem
 function tuSoSheets(B,st){const mode=TU_SO.some(x=>x[0]===st.so)?st.so:'lop',ym=st.ym,T=`Năm học ${feeYear(ym)}`;
-  if(mode==='lop'){const R=tClasses().map(c=>{const a=B.filter(b=>b.classId===c.id);return[c.name,a.length,tuSum(a.map(b=>b.tong)),tuSum(a.map(tuPaid)),tuSum(a.map(b=>+b.carried?.amt||0)),tuSum(a.map(b=>Math.max(0,tuRest(b))))]}).filter(x=>x[1]);
-    return[['Tong hop theo lop',[[`SỔ THU TỔNG HỢP THEO LỚP THÁNG ${ymLabel(ym)}`],[T],['STT','Lớp','Số phiếu','Tổng phải thu','Đã thu','Đã chuyển sang tháng sau','Còn phải thu'],...R.map((r,i)=>[i+1,...r]),['Tổng cộng','',...[1,2,3,4,5].map(k=>tuSum(R.map(r=>r[k])))]]]]}
+  if(mode==='lop'){const L=tuSoLop(B,ym),hasSc=L.some(x=>x.sc),R=L.map(x=>[x.c.name,x.n,x.t,x.p,x.cv,x.r,...(hasSc?(x.sc?[x.sc.n,x.sc.t,x.sc.p,x.t-x.sc.t,x.p-x.sc.p]:['','','','','']):[])]),K=hasSc?10:5;
+    return[['Tong hop theo lop',[[`SỔ THU TỔNG HỢP THEO LỚP THÁNG ${ymLabel(ym)}`],[T],['STT','Lớp','Số phiếu','Tổng phải thu','Đã thu','Đã chuyển sang tháng sau','Còn phải thu',...(hasSc?['Số dòng sổ thu SC','Tổng thu theo SC','Đã thu theo SC','Lệch phải thu','Lệch đã thu']:[])],...R.map((r,i)=>[i+1,...r]),['Tổng cộng','',...Array.from({length:K},(_,k)=>tuSum(R.map(r=>+r[k+1]||0)))]]]]}
   if(mode==='khoan'){const cls=tClasses().filter(c=>B.some(b=>b.classId===c.id)),names=tuLineCols(B);
     const R=names.map(n=>{const v=cls.map(c=>tuSum(B.filter(b=>b.classId===c.id).flatMap(b=>(b.lines||[]).filter(l=>l.name===n).map(l=>l.amt))));return[n,...v,tuSum(v)]});
     return[['Theo khoan thu',[[`SỔ THU THEO KHOẢN THU THÁNG ${ymLabel(ym)}`],[T],['STT','Khoản thu',...cls.map(c=>c.name),'Toàn trường'],...R.map((r,i)=>[i+1,...r]),['Tổng cộng','',...cls.map(c=>tuSum(B.filter(b=>b.classId===c.id).map(b=>b.tong))),tuSum(B.map(b=>b.tong))]]]]}
@@ -15603,6 +15610,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-tu]'
   if(a==='migPlan'){const yms=Object.keys(st.mm).filter(m=>st.mm[m]).sort();const rows=tuMigPlan(yms);
     const bls=rows.flatMap(x=>x.doc.pays.map(p=>p.bl)).filter(Boolean).sort((p,q)=>(parseInt(String(p).replace(/\D/g,''))||0)-(parseInt(String(q).replace(/\D/g,''))||0));st.mig={yms,rows,lastBl:bls[bls.length-1]||''};render();return}
   if(a==='migX'){st.mig=null;render();return}
+  if(a==='soFix'){const ym=st.ym;st.mm={[ym]:true};const rows=tuMigPlan([ym]);const bls=rows.flatMap(x=>x.doc.pays.map(p=>p.bl)).filter(Boolean).sort((p,q)=>(parseInt(String(p).replace(/\D/g,''))||0)-(parseInt(String(q).replace(/\D/g,''))||0));st.mig={yms:[ym],rows,lastBl:bls[bls.length-1]||''};go('thu','chuyensc');return}
   if(a==='scSync'){tuScAuto.back=true;scPaste();setTimeout(()=>{tuScAuto.back=false},120000);return}
   if(a==='migGo'){await tuMigGo();return}
   }catch(er){console.warn(er);st.busy=false;st.err=tuErr(er);render()}});
