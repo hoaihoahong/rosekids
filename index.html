@@ -15271,10 +15271,12 @@ async function tuEdSave(){const st=tuS(),e=st.ed;if(!e)return;const lines=e.line
   try{await S.db.doc('tuBills/'+e.id).set({lines,tong:tuSum(lines.map(l=>l.amt)),manual:true,upd:new Date().toISOString(),updBy:tuWho().byName},{merge:true});st.ed=null;st.msg=`Đã lưu phiếu của ${e.name}.`}catch(x){toast(tuErr(x))}render()}
 
 /* Thu tiền */
+// Phiếu ở màn Thu tiền theo bộ lọc Tháng, Lớp, Trạng thái, Tìm bé
+const tuTtBills=(st,B)=>B.filter(b=>!st.cls||b.classId===st.cls).filter(b=>!st.tst||tuSt(b)===st.tst).filter(b=>!st.q||hpNorm(b.name+' '+b.no).includes(hpNorm(st.q))).sort((a,b)=>(a.cls||'').localeCompare(b.cls||'','vi')||String(a.no).localeCompare(String(b.no)));
 function tuVThuTien(){const st=tuS(),B=tuBillsOf(st.ym);if(B===undefined)return'<div class="empty">Đang tải…</div>';const seq=tuSeqOf(feeYear(hpToday().slice(0,7)));
-  const bills=B.filter(b=>!st.cls||b.classId===st.cls).filter(b=>!st.tst||tuSt(b)===st.tst).filter(b=>!st.q||hpNorm(b.name+' '+b.no).includes(hpNorm(st.q))).sort((a,b)=>(a.cls||'').localeCompare(b.cls||'','vi')||String(a.no).localeCompare(String(b.no)));
+  const bills=tuTtBills(st,B);
   const sel=bills.filter(b=>st.sel[b.id]&&tuRest(b)>0);
-  return`<section class="sheet stack"><div class="tu-bar">${tuBarYmCls(st,true)}<label>Trạng thái<select data-tuf="tst"><option value="">Tất cả</option>${['da','chua','mot','chuyen','am'].map(k=>`<option value="${k}"${k===st.tst?' selected':''}>${TU_ST[k][0]}</option>`).join('')}</select></label><label>Tìm bé<input data-tuf="q" value="${esc(st.q)}" placeholder="Tên bé, số phiếu"></label></div>
+  return`<section class="sheet stack"><div class="tu-bar">${tuBarYmCls(st,true)}<label>Trạng thái<select data-tuf="tst"><option value="">Tất cả</option>${['da','chua','mot','chuyen','am'].map(k=>`<option value="${k}"${k===st.tst?' selected':''}>${TU_ST[k][0]}</option>`).join('')}</select></label><label>Tìm bé<input data-tuf="q" value="${esc(st.q)}" placeholder="Tên bé, số phiếu"></label><button class="btn" data-tu="xlsNo" title="Các bé còn nợ theo bộ lọc đang chọn, có tiêu đề và ký tên Thủ quỹ, Hiệu trưởng">Xuất Excel DS nợ học phí</button></div>
   <p class="small muted" style="margin:0">Bấm <b>Thu</b> ở từng phiếu để ghi số tiền phụ huynh đóng; em cấp số biên lai tiếp theo (${esc(tuBlTxt(seq,(+seq?.n||0)+1))}) và in biên lai. Tích nhiều phiếu rồi bấm Thu đủ để ghi một lần.</p>
   ${sel.length?`<div class="row"><b>${sel.length} phiếu đã chọn, ${tuM(tuSum(sel.map(tuRest)))} đ</b><button class="btn pri" data-tu="bulk" data-how="tm">Thu đủ bằng tiền mặt</button><button class="btn pri" data-tu="bulk" data-how="ck">Thu đủ bằng chuyển khoản</button><button class="btn" data-tu="selX">Bỏ chọn</button></div>`:''}
   ${st.pay?tuVPay():''}
@@ -15496,7 +15498,8 @@ function tuBlHtml(b,p){const full=Math.round(p.amt)===Math.round(b.tong),L=b.lin
    sheets = [[tên sheet, aoa]]; aoa[0][0] tiêu đề, aoa[1][0] dòng phụ (nếu có), aoa[2] hàng tiêu đề cột, các dòng sau là dữ liệu;
    dòng có chữ "Tổng cộng" ở hai ô đầu là dòng tổng (in đậm, chữ to hơn 2 cỡ).
    Trang A4 ngang, vừa hết các cột trong bề ngang một trang, nhiều dòng thì sang trang sau và lặp lại hàng tiêu đề, cuối có ngày tháng và chữ ký. */
-async function tuXls(sheets,name){if(!await needLib('jszip'))return;
+// opt.lap: chức danh ký bên trái (mặc định NGƯỜI LẬP), vd THỦ QUỸ
+async function tuXls(sheets,name,opt={}){if(!await needLib('jszip'))return;
   const x=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
   const cn=i=>{let s='';for(;i>0;i=Math.floor((i-1)/26))s=String.fromCharCode(65+(i-1)%26)+s;return s};
   // kiểu ô: 0 thường, 1 tên trường, 2 tiêu đề, 3 dòng phụ, 4 tiêu đề cột, 5 chữ, 6 chữ giữa, 7 số tiền, 8 tổng chữ, 9 tổng số, 10 ngày ký, 11 chức danh ký, 12 họ tên ký, 13 cơ quan
@@ -15530,7 +15533,7 @@ async function tuXls(sheets,name){if(!await needLib('jszip'))return;
     // ngày tháng và chữ ký: Người lập bên trái, Hiệu trưởng bên phải
     const lw=Math.max(1,Math.floor(n/2)),LW=cn(lw),RS=cn(lw+1);r++;
     const dn=new Date(),dr=row([[lw+1,`Ngày ${String(dn.getDate()).padStart(2,'0')} tháng ${String(dn.getMonth()+1).padStart(2,'0')} năm ${dn.getFullYear()}`,10]]);M.push(`${RS}${dr}:${L}${dr}`);
-    const kr=row([[1,'NGƯỜI LẬP',11],[lw+1,'HIỆU TRƯỞNG',11]]);M.push(`A${kr}:${LW}${kr}`,`${RS}${kr}:${L}${kr}`);
+    const kr=row([[1,opt.lap||'NGƯỜI LẬP',11],[lw+1,'HIỆU TRƯỞNG',11]]);M.push(`A${kr}:${LW}${kr}`,`${RS}${kr}:${L}${kr}`);
     const gr=row([[1,'(Ký, ghi rõ họ tên)',10],[lw+1,'(Ký, ghi rõ họ tên, đóng dấu)',10]]);M.push(`A${gr}:${LW}${gr}`,`${RS}${gr}:${L}${gr}`);
     r+=4;const nr=row([[1,prm('nguoiLapHP'),12],[lw+1,prm('hieuTruong'),12]],20);M.push(`A${nr}:${LW}${nr}`,`${RS}${nr}:${L}${nr}`);
     const cell=(rr,[c,v,s])=>{const ref=cn(c)+rr;return typeof v==='number'?`<c r="${ref}" s="${s}"><v>${v}</v></c>`:v===''||v==null?`<c r="${ref}" s="${s}"/>`:`<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`};
@@ -15545,6 +15548,13 @@ async function tuXls(sheets,name){if(!await needLib('jszip'))return;
   z.file('xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${docs.map((d,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${docs.length+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
   docs.forEach((d,i)=>z.file(`xl/worksheets/sheet${i+1}.xml`,d.xml));z.file('xl/styles.xml',styles);
   await dlSave(await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),name)}
+// Danh sách nợ học phí: phiếu còn phải thu theo bộ lọc màn Thu tiền; ký Thủ quỹ và Hiệu trưởng
+async function tuXlsNo(){const st=tuS(),B=tuBillsOf(st.ym);if(!B){toast('Đang tải dữ liệu, cô thử lại sau giây lát.');return}
+  const L=tuTtBills(st,B).filter(b=>tuRest(b)>0),c=st.cls&&S.classes.find(x=>x.id===st.cls);
+  const R=L.map((b,i)=>[i+1,b.cls||'',b.name,b.no||'',Math.round(+b.tong||0),tuPaid(b)||'',tuRest(b)]);
+  await tuXls([['No hoc phi',[[`DANH SÁCH NỢ HỌC PHÍ THÁNG ${ymLabel(st.ym)}`],[`${c?'Lớp '+c.name:'Toàn trường'} · Năm học ${feeYear(st.ym)} · Đến ngày ${fmtD(hpToday())} · ${L.length} bé`],
+    ['STT','Lớp','Họ tên','Số phiếu','Tổng tiền','Đã thu','Còn nợ'],...R,['Tổng cộng','','','',tuSum(L.map(b=>+b.tong||0)),tuSum(L.map(tuPaid)),tuSum(L.map(tuRest))]]]],
+    `DS_no_hoc_phi_T${st.ym.slice(5)}-${st.ym.slice(0,4)}${c?'_'+hpNorm(c.name).replace(/\s+/g,'_'):''}.xlsx`,{lap:'THỦ QUỸ'})}
 function tuClsAoa(B,c,ym){const D=tuSoClsData(B,c);return[[`SỔ THU THANH TOÁN THÁNG ${ymLabel(ym)}`],[`Lớp ${c.name} · Năm học ${feeYear(ym)}`],['STT','Họ tên','Mã định danh',...D.cols,'Tổng thu','Đã thu','Ngày thu','Còn phải thu'],
   ...D.rows.map((r,i)=>[i+1,r.b.name,r.b.sid||'',...r.vals,r.b.tong,r.paid,r.date,Math.max(0,r.rest)]),['','Tổng cộng','',...D.cols.map((n,j)=>tuSum(D.rows.map(r=>r.vals[j]))),tuSum(D.bills.map(b=>b.tong)),tuSum(D.rows.map(r=>r.paid)),'',tuSum(D.rows.map(r=>Math.max(0,r.rest)))]]}
 
@@ -15565,6 +15575,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-tu]'
   try{
   if(a==='calc'||a==='calcAll'){tuCalcRun(a==='calcAll');return}
   if(a==='draftX'){st.draft=null;render();return}
+  if(a==='xlsNo'){await tuXlsNo();return}
   if(a==='fewOn'){await tuFewSet(b.dataset.ym,[b.dataset.id],b.checked);return}
   if(a==='fewAll'){const F=tuFewKids(b.dataset.ym,S.classes.find(x=>x.id===b.dataset.cls));if(F?.rows.length)await tuFewSet(b.dataset.ym,F.rows.map(x=>x.k.id),b.dataset.v==='1');return}
   if(a==='dOn'){const x=st.draft?.rows[+b.dataset.i];if(x)x.on=b.checked;render();return}
