@@ -5366,6 +5366,7 @@ function vStudents(){
       <label class="f s2">Điện thoại<input type="text" id="kPhone" inputmode="tel" value="${esc(ed?.phone||'')}"></label>
     </div>
     <label class="f">Ghi chú<textarea id="kNote" style="min-height:56px">${esc(ed?.note||'')}</textarea></label>
+    ${ed?`<div class="stack" style="gap:6px"><h4 style="margin:.2em 0 0">Lịch sử cập nhật trạng thái</h4>${(ed.statusLog||[]).length?`<div class="tablewrap" style="max-height:260px"><table data-cw="stu-log" style="min-width:720px"><thead><tr><th>STT</th><th>Thời điểm</th><th>Trạng thái cũ</th><th>Trạng thái mới</th><th>Từ ngày</th><th>Đến ngày</th><th>Người cập nhật</th><th>Từ chức năng</th></tr></thead><tbody>${[...ed.statusLog].sort((x,y)=>String(y.at).localeCompare(String(x.at))).map((x,i)=>`<tr><td>${i+1}</td><td style="white-space:nowrap">${fmtD(String(x.at||'').slice(0,10))} ${esc(new Date(x.at).toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit'}))}</td><td>${x.from?`<span class="pill ${stuPill(x.from)}">${esc(x.from)}</span>`:'<span class="small muted">Mới thêm</span>'}</td><td><span class="pill ${stuPill(x.to)}">${esc(x.to)}</span></td><td style="white-space:nowrap">${fmtD(x.fromDate)}</td><td style="white-space:nowrap">${fmtD(x.toDate)}</td><td>${esc(x.by?nameOf(x.by):'')}</td><td class="small">${esc(STU_LOG_SRC[x.src]||x.src||'')}</td></tr>`).join('')}</tbody></table></div>`:'<span class="small muted">Chưa có lần cập nhật trạng thái nào.</span>'}</div>`:''}
     <div class="row"><button class="btn pri" data-act="saveStu">${ed?'Lưu thay đổi':'Thêm học sinh'}</button><button class="btn" data-act="cancelStu">Hủy</button></div>
   </section>`:'';
   const kindPill=r=>r.kind==='error'?`<span class="pill st-sua">${esc(r.err)}</span>`:`<span class="pill ${r.kind==='new'?'st-duyet':'st-cho'}">${r.kind==='new'?'Thêm mới':r.kind==='move'?'Chuyển từ lớp '+esc(r.from):'Cập nhật'}</span>${r.warn?` <span class="pill st-sua">${esc(r.warn)}</span>`:''}`;
@@ -5432,9 +5433,29 @@ async function readStuFile(file){
 }
 async function confirmStuImport(){
   const c=S.classes.find(x=>x.id===S.stuCls);const ok=S.stuImport.rows.filter(r=>r.kind!=='error');
-  await guard(async()=>{for(let i=0;i<ok.length;i+=400){const b=S.db.batch();for(const r of ok.slice(i,i+400)){const d={classId:c.id,lastName:r.lastName,firstName:r.firstName,name:`${r.lastName} ${r.firstName}`.trim(),...(r.hsCode?{hsCode:r.hsCode}:{}),...(r.address?{address:r.address}:{}),studentId:r.studentId,dob:r.dob,enrollDate:r.enrollDate,status:r.status,note:r.note,fromDate:r.fromDate,toDate:r.toDate,updatedAt:new Date().toISOString()};b.set(r.exId?S.db.doc('children/'+r.exId):S.db.collection('children').doc(),d,{merge:true})}await b.commit()}},`Đã nhập ${ok.length} học sinh`);
+  const leave=[];await guard(async()=>{for(let i=0;i<ok.length;i+=400){const b=S.db.batch();for(const r of ok.slice(i,i+400)){const d={classId:c.id,lastName:r.lastName,firstName:r.firstName,name:`${r.lastName} ${r.firstName}`.trim(),...(r.hsCode?{hsCode:r.hsCode}:{}),...(r.address?{address:r.address}:{}),studentId:r.studentId,dob:r.dob,enrollDate:r.enrollDate,status:r.status,note:r.note,fromDate:r.fromDate,toDate:r.toDate,updatedAt:new Date().toISOString()};const ex=r.exId?S.children.find(k=>k.id===r.exId):null,ref=r.exId?S.db.doc('children/'+r.exId):S.db.collection('children').doc();if(stuLeaving(ex,d))leave.push({id:ref.id,date:d.fromDate});b.set(ref,{...d,...stuLogFV(stuLogEntry(ex,d,'file'))},{merge:true})}await b.commit()}},`Đã nhập ${ok.length} học sinh`);
+  if(leave.length)await stuLeaveFee(leave);
   S.stuImport=null;lastKey='';render();
 }
+/* Lịch sử trạng thái học sinh: mỗi lần Trạng thái, Từ ngày hoặc Đến ngày đổi (form Thêm/Sửa, nhập file, đồng bộ SC, công nợ treo)
+   app ghi thêm một dòng vào children/{id}.statusLog: {at, by, src, from, to, fromDate, toDate}. */
+function stuLogEntry(old,nw,src){const n={st:nw.status||'Đang học',f:nw.fromDate||'',t:nw.toDate||''};
+  if(old){const o={st:old.status||'Đang học',f:old.fromDate||'',t:old.toDate||''};if(o.st===n.st&&o.f===n.f&&o.t===n.t)return null}
+  return{at:new Date().toISOString(),by:S.meId||'',src,from:old?(old.status||'Đang học'):'',to:n.st,fromDate:n.f,toDate:n.t}}
+const stuLogFV=e=>e?{statusLog:firebase.firestore.FieldValue.arrayUnion(e)}:{};
+const STU_LOG_SRC={form:'Thêm/Sửa học sinh',file:'Nhập file',sc:'Đồng bộ SC',debt:'Công nợ treo'};
+// Bé chuyển sang Đã nghỉ: ngày bắt đầu nghỉ (Từ ngày) ghi vào Đến ngày của mọi môn năng khiếu (Tiếng Anh, Toán tư duy, Vẽ, Aerobic…)
+// và các đợt không ăn sáng còn mở ở mục Chế độ của bé. Môn đã kết thúc trước ngày nghỉ thì giữ nguyên.
+async function stuLeaveFee(list){let n=0;
+  for(const {id,date} of list){if(!id||!date)continue;
+    try{const ref=S.db.doc('feeProfiles/'+id),snap=await ref.get();if(!snap.exists)continue;const p=snap.data()||{},d={};
+      const end=r=>r?.from&&r.from<=date&&(!r.to||r.to>date);
+      if(Object.values(p.nk||{}).some(end))d.nk=Object.fromEntries(Object.entries(p.nk).map(([k,r])=>[k,end(r)?{...r,to:date}:r]));
+      if((p.kas||[]).some(end))d.kas=p.kas.map(r=>end(r)?{...r,to:date}:r);
+      if(Object.keys(d).length){d.updatedAt=new Date().toISOString();await ref.set(d,{mergeFields:Object.keys(d)});n++}}
+    catch(e){console.warn('stuLeaveFee',e);toast('Chưa cập nhật được Chế độ của bé (cần quyền Kế toán): '+(e.message||e));return n}}
+  if(n)toast(`Đã ghi ngày nghỉ vào Đến ngày ở mục Chế độ của bé cho ${n} bé`);return n}
+const stuLeaving=(old,nw)=>nw.status==='Đã nghỉ'&&nw.fromDate&&(old?.status!=='Đã nghỉ'||old?.fromDate!==nw.fromDate);
 async function saveStu(){
   const v=id=>(document.getElementById(id)?.value||'').trim();
   const ed=S.stuEdit!=='new'?S.children.find(k=>k.id===S.stuEdit):null;
@@ -5453,7 +5474,10 @@ async function saveStu(){
     if(debt.length&&!await askYes(`Cảnh báo công nợ cũ:\n${debt.map(d=>`${d.name}${d.cls?' (lớp '+d.cls+')':''}${d.dob?', sinh '+fmtD(d.dob):''}: còn nợ ${hpMoney(d.amount)} đ${d.note?' – '+d.note:''}`).join('\n')}\n\nCô nhớ thu nợ cũ. Vẫn thêm học sinh này?`,'Vẫn thêm'))return}
   const d={classId:ed?v('kClass')||ed.classId:S.stuCls,lastName:last,firstName:first,name:`${last} ${first}`.trim(),hsCode:hs,studentId:sid,address:v('kAddr'),dob:v('kDob'),gender:v('kGender'),enrollDate:v('kEnroll')||STU_ENROLL,classDate:ed?.classDate||v('kEnroll')||STU_ENROLL,phone:v('kPhone'),fatherName:v('kFaName'),fatherPhone:v('kFaPhone'),motherName:v('kMoName'),motherPhone:v('kMoPhone'),status:v('kStatus')||'Đang học',note:v('kNote'),fromDate:v('kFrom'),toDate:v('kTo'),updatedAt:new Date().toISOString()};
   if(!stuHasRange(d.status)){d.fromDate='';d.toDate=''}else if(d.fromDate&&d.toDate&&d.fromDate>d.toDate){toast('Từ ngày phải trước Đến ngày');return}
-  await guard(()=>ed?S.db.doc('children/'+ed.id).set(d,{merge:true}):S.db.collection('children').add(d),ed?'Đã lưu':'Đã thêm học sinh');
+  if(d.status==='Đã nghỉ'&&!d.fromDate){const el=document.getElementById('kFrom');if(el){el.style.borderColor='var(--rose)';(el.closest('.dmy')?.querySelector('.dmy-tx')||el).focus()}toast('Bé Đã nghỉ: cô nhập Từ ngày (ngày bé bắt đầu nghỉ)');return}
+  const lg=stuLogEntry(ed,d,'form');let nid=ed?.id;
+  if(!await guard(async()=>{if(ed)await S.db.doc('children/'+ed.id).set({...d,...stuLogFV(lg)},{merge:true});else nid=(await S.db.collection('children').add({...d,...stuLogFV(lg)})).id},ed?'Đã lưu':'Đã thêm học sinh'))return;
+  if(stuLeaving(ed,d))await stuLeaveFee([{id:nid,date:d.fromDate}]);
   S.stuEdit=null;S.stuPre=null;lastKey='';render();
 }
 
@@ -5644,8 +5668,9 @@ async function scHsApply(){
   const W=[];
   P.rows.forEach(r=>{
     if(r.kind==='upd'||(r.kind==='same'&&o.enroll&&r.enroll)){const set={...r.set};if(o.enroll&&r.enroll)set.enrollDate=r.enroll;if(Object.keys(set).length)W.push(['children/'+r.kid,{...set,scSyncAt:now,updatedAt:now}])}
-    else if(r.kind==='new')W.push([null,{...r.set,scSyncAt:now,updatedAt:now}])});
-  if(o.left)P.left.filter(x=>x.del).forEach(x=>W.push(['children/'+x.k.id,{status:'Đã nghỉ',fromDate:x.del.del||now.slice(0,10),toDate:'',...(x.k.scId?{}:{scId:x.del.sid}),scSyncAt:now,updatedAt:now}]));
+    else if(r.kind==='new')W.push([null,{...r.set,...stuLogFV(stuLogEntry(null,r.set,'sc')),scSyncAt:now,updatedAt:now}])});
+  const leave=[];
+  if(o.left)P.left.filter(x=>x.del).forEach(x=>{const d={status:'Đã nghỉ',fromDate:x.del.del||now.slice(0,10),toDate:''};if(stuLeaving(x.k,d))leave.push({id:x.k.id,date:d.fromDate});W.push(['children/'+x.k.id,{...d,...stuLogFV(stuLogEntry(x.k,d,'sc')),...(x.k.scId?{}:{scId:x.del.sid}),scSyncAt:now,updatedAt:now}])});
   if(!W.length)return;
   const ok=await guard(async()=>{
     // sao lưu trước khi ghi: 1 doc chứa toàn bộ danh sách học sinh hiện có (dạng chữ JSON)
@@ -5656,6 +5681,7 @@ async function scHsApply(){
     for(let i=0;i<W.length;i+=400){const b=S.db.batch();for(const [p,d] of W.slice(i,i+400))b.set(p?S.db.doc(p):S.db.collection('children').doc(),d,{merge:true});await b.commit()}
     if(inDb)await S.db.doc('backups/'+bk).set({applied:W.length,appliedAt:new Date().toISOString()},{merge:true}).catch(e=>console.warn(e));
   },`Đã đồng bộ ${W.length} học sinh từ SC`);
+  if(ok&&leave.length)await stuLeaveFee(leave);
   if(ok){S.scHs=null;lastKey='';render()}}
 /* ---------- Thêm DSHS mới toàn trường (nút riêng, đọc cột Tên lớp để xếp từng bé vào đúng lớp) ---------- */
 const stuAllKey=t=>String(t??'').normalize('NFC').toLowerCase().replace(/^lớp\s+/,'').replace(/[\s\-–_.]+/g,'');
@@ -5751,7 +5777,8 @@ async function stuAllTpl(){
 }
 async function confirmStuAll(){
   const ok=(S.stuAll?.rows||[]).filter(r=>r.kind!=='error'&&r.classId);if(!ok.length)return;
-  await guard(async()=>{for(let i=0;i<ok.length;i+=400){const b=S.db.batch();for(const r of ok.slice(i,i+400)){const d={classId:r.classId,lastName:r.lastName,firstName:r.firstName,name:`${r.lastName} ${r.firstName}`.trim(),...(r.hsCode?{hsCode:r.hsCode}:{}),...(r.address?{address:r.address}:{}),studentId:r.studentId,dob:r.dob,enrollDate:r.enrollDate,status:r.status,note:r.note,fromDate:r.fromDate,toDate:r.toDate,updatedAt:new Date().toISOString()};b.set(r.exId?S.db.doc('children/'+r.exId):S.db.collection('children').doc(),d,{merge:true})}await b.commit()}},`Đã nhập ${ok.length} học sinh vào ${new Set(ok.map(r=>r.classId)).size} lớp`);
+  const leave=[];await guard(async()=>{for(let i=0;i<ok.length;i+=400){const b=S.db.batch();for(const r of ok.slice(i,i+400)){const d={classId:r.classId,lastName:r.lastName,firstName:r.firstName,name:`${r.lastName} ${r.firstName}`.trim(),...(r.hsCode?{hsCode:r.hsCode}:{}),...(r.address?{address:r.address}:{}),studentId:r.studentId,dob:r.dob,enrollDate:r.enrollDate,status:r.status,note:r.note,fromDate:r.fromDate,toDate:r.toDate,updatedAt:new Date().toISOString()};const ex=r.exId?S.children.find(k=>k.id===r.exId):null,ref=r.exId?S.db.doc('children/'+r.exId):S.db.collection('children').doc();if(stuLeaving(ex,d))leave.push({id:ref.id,date:d.fromDate});b.set(ref,{...d,...stuLogFV(stuLogEntry(ex,d,'file'))},{merge:true})}await b.commit()}},`Đã nhập ${ok.length} học sinh vào ${new Set(ok.map(r=>r.classId)).size} lớp`);
+  if(leave.length)await stuLeaveFee(leave);
   S.stuAll=null;lastKey='';render();
 }
 
@@ -9099,7 +9126,7 @@ function menuDefs(){if(MENUS_C)return MENUS_C;
   const bgh=(v,l,cnt)=>M('Quản trị',v,l,null,{def:R_BGH,need:R_BGH,cnt});
   MENUS_C=[
     // Các tab của Điểm danh phân quyền riêng (sub: không thành dòng riêng ở menu trái, chỉ hiện tab)
-    M('Điểm danh','diemdanh','Điểm danh',null,{def:R_ALL}),M('Điểm danh','diemdanh','Sĩ số hôm nay','siso',{def:R_ALL,sub:true}),M('Điểm danh','diemdanh','Không ăn sáng','kas',{def:R_ALL,sub:true}),
+    M('Điểm danh','diemdanh','Điểm danh',null,{def:R_ALL}),M('Điểm danh','diemdanh','Sĩ số hôm nay','siso',{def:R_ALL,sub:true}),
     M('Điểm danh','diemdanh','Chấm công tháng','chamcong',{def:[],defPos:HR_POS,sub:true}),M('Điểm danh','diemdanh','Nhập điểm danh cũ (PDF)','pdf',{def:R_FEE,sub:true}),
     fee('sothu','Sổ thu SC các tháng'),fee('kiemtra','Kiểm tra phiếu thu'),fee('chedo','Chế độ của bé'),fee('nodu','Nợ, dư chuyển tháng sau'),fee('bemoi','Danh sách bé mới'),
     fee('congno','Công nợ treo',()=>(HPD.v.debts||[]).filter(x=>x.status!=='dathu').length||null),fee('soxanh','Danh sách sổ xanh'),fee('hoadon','Hóa đơn bán hàng MISA'),fee('phieuthu','Phiếu thu MISA'),fee('thamso','Tham số học phí'),
@@ -10968,7 +10995,9 @@ function hpVCheDo(){
       <label class="f">CSVC<select id="cdCsvc"><option value="">Tự tính theo ngày nhập học</option><option value="mien" ${pe.csvc==='mien'?'selected':''}>Miễn</option></select></label></div>
     <label class="f">Ghi chú<input type="text" id="cdNote" value="${esc(pe.ghiChu||'')}" placeholder="Ví dụ: anh của bé ... lớp Lá 1; con cô ..."></label>
     <div class="stack" style="gap:6px"><b>Năng khiếu đã đăng ký</b><span class="small muted">Bé thôi học môn nào thì ghi Đến ngày là ngày học cuối (tháng sau không thu môn đó). Ghi nhầm môn bé không học thì xóa trống cả hai ô ngày rồi bấm Lưu chế độ.</span><div style="display:grid;grid-template-columns:max-content max-content max-content;gap:6px 16px;align-items:center">${P.nk.map(s=>{const on=!!pe.nk?.[s.k]?.from,bg=on?'background:var(--sky-soft);':'';return`<span style="${bg}padding:6px 10px;border-radius:8px;${on?'font-weight:700':''}">${esc(s.name)}</span><label class="row small" style="${bg}padding:4px 8px;border-radius:8px">Từ ngày <input type="date" id="cdNk_${s.k}" value="${esc(pe.nk?.[s.k]?.from||'')}"></label><label class="row small" style="${bg}padding:4px 8px;border-radius:8px">Đến ngày <input type="date" id="cdNkTo_${s.k}" value="${esc(pe.nk?.[s.k]?.to||'')}"></label>`}).join('')}</div></div>
-    <div class="stack" style="gap:6px"><b>Đợt không ăn sáng</b>${(pe.kas||[]).map((x,i)=>`<div class="row"><span>${fmtD(x.from)}${x.to?' – '+fmtD(x.to):' trở đi'}${x.note?` <span class="small muted">${esc(x.note)}</span>`:''}</span><button class="btn sm warn" data-hp="kasDel" data-id="${ed.id}" data-i="${i}">Xóa đợt</button></div>`).join('')||'<span class="small muted">Chưa có đợt nào. Giáo viên lớp ghi đợt ở mục Điểm danh → Không ăn sáng.</span>'}</div>
+    <div class="stack" style="gap:6px"><b>Đợt không ăn sáng</b>${(pe.kas||[]).map((x,i)=>`<div class="row"><span>${fmtD(x.from)}${x.to?' – '+fmtD(x.to):' trở đi'}${x.note?` <span class="small muted">${esc(x.note)}</span>`:''}</span>${x.to?'':`<button class="btn sm" data-hp="kasEnd" data-id="${ed.id}" data-i="${i}">Kết thúc hôm nay</button>`}<button class="btn sm warn" data-hp="kasDel" data-id="${ed.id}" data-i="${i}">${S.confirm==='kas'+ed.id+i?'Bấm lần nữa':'Xóa đợt'}</button></div>`).join('')||'<span class="small muted">Chưa có đợt nào.</span>'}
+      <div class="row" style="gap:8px;align-items:flex-end"><label class="f">Từ ngày<input type="date" id="cdKasFrom"></label><label class="f">Đến ngày<input type="date" id="cdKasTo"></label><label class="f" style="flex:1;min-width:180px">Ghi chú<input type="text" id="cdKasNote"></label><button class="btn" data-hp="cdKasAdd" data-id="${ed.id}">Thêm đợt không ăn sáng</button></div>
+      <span class="small muted">Để trống Đến ngày là không ăn sáng từ ngày đó trở đi. Mỗi ngày trong đợt trừ tiền ăn sáng ở phiếu học phí.</span></div>
     <div class="row"><button class="btn pri" data-hp="cdSave">Lưu chế độ</button><button class="btn" data-hp="cdCancel">Hủy</button></div></section>`:'';
   const impBox=st.imp&&HP_IMP[st.imp.act].cd?hpImpBox(st.imp):'';
   return`<section class="sheet stack"><div class="row" style="justify-content:space-between"><div class="row">${hpClsPick('hpCdCls',st.cdCls)}<label class="row small" style="font-weight:500">Học sinh <input type="search" id="hpCdQ" value="${esc(st.cdQ||'')}" placeholder="Gõ tên bé" style="width:180px"></label></div>
@@ -11639,7 +11668,8 @@ function hpVCongNo(){
   <section class="sheet stack"><h3>Danh sách công nợ treo <span class="muted small">(${open.length} khoản đang treo · ${hpMoney(open.reduce((t,x)=>t+(+x.amount||0),0))} đ)</span></h3>
     ${list.length?`<div class="tablewrap"><table style="min-width:820px"><thead><tr><th>Bé</th><th>Lớp cũ</th><th>Mã định danh</th><th style="text-align:right">Số tiền</th><th>Từ tháng</th><th>Ghi chú</th><th>Trạng thái</th><th></th></tr></thead><tbody>${list.map(x=>`<tr${x.status==='dathu'?' style="opacity:.6"':''}><td><b>${esc(x.name)}</b>${x.dob?`<div class="small muted">${fmtD(x.dob)}</div>`:''}</td><td>${esc(x.cls||'')}</td><td>${esc(x.sid||'')}</td><td style="text-align:right">${hpMoney(x.amount)}</td><td>${esc(ymLabel(x.fromMonth||''))}</td><td class="small">${esc(x.note||'')}${x.phone?' · SĐT '+esc(x.phone):''}</td><td><span class="pill ${x.status==='dathu'?'st-duyet':'st-sua'}">${x.status==='dathu'?'Đã thu '+fmtD(x.paidAt?.slice(0,10)):'Đang treo'}</span></td><td><div class="row" style="flex-wrap:nowrap">${x.status==='dathu'?`<button class="btn sm" data-hp="cnOpen" data-id="${x.id}">Mở lại</button>`:`<button class="btn sm pri" data-hp="cnPaid" data-id="${x.id}">Đã thu</button>`}<button class="btn sm warn" data-hp="cnDel" data-id="${x.id}">${S.confirm==='cn'+x.id?'Bấm lần nữa':'Xóa'}</button></div></td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Chưa có khoản nợ treo nào.</div>'}</section>`}
 async function hpDebtAdd(o){return guard(async()=>{await S.db.collection('feeDebts').add({...o,status:'treo',at:new Date().toISOString(),by:S.meId||''});
-  if(o.left&&o.childId)await S.db.doc('children/'+o.childId).set({status:'Đã nghỉ',updatedAt:new Date().toISOString()},{merge:true})},'Đã đưa vào công nợ treo')}
+  if(o.left&&o.childId){const k=S.children.find(x=>x.id===o.childId),d={status:'Đã nghỉ',fromDate:k?.status==='Đã nghỉ'&&k.fromDate?k.fromDate:new Date().toISOString().slice(0,10),toDate:k?.status==='Đã nghỉ'?k.toDate||'':''};
+    await S.db.doc('children/'+o.childId).set({...d,...stuLogFV(stuLogEntry(k,d,'debt')),updatedAt:new Date().toISOString()},{merge:true});if(stuLeaving(k,d))await stuLeaveFee([{id:o.childId,date:d.fromDate}])}},'Đã đưa vào công nợ treo')}
 async function hpCnAdd(){const v=id=>(document.getElementById(id)?.value||'').trim();const k=S.children.find(x=>x.id===v('cnKid'));const amt=hpNum(v('cnAmt'));
   if(!k||!(amt>0)){toast('Cô chọn bé và ghi số tiền nợ giúp em');return}
   const {left,...o}={childId:k.id,name:k.name,dob:k.dob||'',sid:k.studentId||'',cls:clsName(k.classId),amount:amt,fromMonth:v('cnFrom'),phone:v('cnPhone'),note:v('cnNote'),left:$('#cnLeft')?.checked};
@@ -11674,7 +11704,7 @@ async function hpTsSave(){const st=hpS(),year=feeYear(st.ym),P=hpParams(year);co
 
 /* ==================== ĐIỂM DANH ==================== */
 // Bảng tháng (ddVThang) và Chấm công GV (ddVCc) đã bỏ khỏi menu theo yêu cầu; thay bằng tab Chấm công tháng (dùng chung với mục Nhân sự, Tiền lương)
-const DD_TABS=[['ngay','Điểm danh'],['siso','Sĩ số hôm nay'],['kas','Không ăn sáng'],['chamcong','Chấm công tháng'],['pdf','Nhập điểm danh cũ (PDF)']];
+const DD_TABS=[['ngay','Điểm danh'],['siso','Sĩ số hôm nay'],['chamcong','Chấm công tháng'],['pdf','Nhập điểm danh cũ (PDF)']];
 // Chấm công tháng: người có quyền Nhân sự đọc hồ sơ lương (lọc người có Lương HĐ); người chỉ được tích menu Chấm công tháng (vd Marketing)
 // không đọc hồ sơ lương, quy chế lương: danh sách lấy theo bảng chấm công tháng này hoặc tháng trước, chưa có thì lấy cả danh sách nhân viên
 const hrFull=()=>canMenu('nhansu');
@@ -11696,7 +11726,6 @@ function ddDenyMsg(tab){const D=Object.keys(HPD.deny||{});
   const att=D.filter(k=>/^(att|satt)_/.test(k)),hr=D.filter(k=>/^hr_/.test(k)),prof=D.filter(k=>/^prof/.test(k));
   if(att.length&&(tab==='ngay'||tab==='siso'))return'Firebase chưa cho tài khoản này đọc dữ liệu điểm danh: cô dán bản firestore.rules mới vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.';
   if(hr.length&&tab==='chamcong')return'Tài khoản này chưa có quyền Nhân sự, tiền lương nên không xem được Chấm công tháng (Ban giám hiệu tích quyền ở mục Phân quyền → menu Nhân sự).';
-  if(prof.length&&tab==='kas')return'Firebase chưa cho tài khoản này đọc danh sách không ăn sáng: cô dán bản firestore.rules mới vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.';
   return''}
 function vDiemDanh(){
   const tabs=DD_TABS.filter(([k])=>canMenu(k==='ngay'?'diemdanh':'diemdanh:'+k));const tab=tabs.some(t=>t[0]===S.arg)?S.arg:(tabs[0]?.[0]||'ngay');const st=ddS();const ddErr=ddDenyMsg(tab);
@@ -11704,7 +11733,7 @@ function vDiemDanh(){
   const head=`<div><h2>Điểm danh</h2><p class="muted small" style="margin:.3em 0 0">Mọi giáo viên điểm danh được (lớp mình hiện trước, chọn lớp khác khi điểm danh thay), trước 9 giờ sáng, sửa được trong 3 ngày. Kế toán, Ban giám hiệu sửa được cả tháng. Ký hiệu: có mặt (+), nghỉ có phép (P), nghỉ không phép (K).</p></div>
   <div class="row" style="gap:6px">${tabs.map(([k,l])=>`<button class="btn sm ${k===tab?'pri':''}" data-go="diemdanh" data-arg="${k}">${l}</button>`).join('')}</div>${ddErr?`<div class="sheet" style="background:var(--rose-soft)">${esc(ddErr)}</div>`:''}`;
   if(!cls.length&&tab!=='siso'&&tab!=='chamcong')return`<div class="stack">${head}<section class="sheet"><div class="empty">Chưa có lớp nào trong mục Danh sách lớp.</div></section></div>`;
-  return`<div class="stack">${head}${{ngay:ddVNgay,siso:ddVSiso,kas:ddVKas,chamcong:ddVChamCong,pdf:ddVPdf}[tab]()}</div>`}
+  return`<div class="stack">${head}${{ngay:ddVNgay,siso:ddVSiso,chamcong:ddVChamCong,pdf:ddVPdf}[tab]()}</div>`}
 const ddDocId=(iso,c)=>`${iso}_${c.id}`;
 // Ghi chú của bé lấy từ mục Học sinh: chỉ hiện ghi chú có "Học theo ngày" hoặc "Học T7, tiểu học"
 const ddStuNote=k=>{const t=String(k?.note||'').trim(),n=hpNorm(t);return /hoc theo ngay|hoc t7|tieu hoc/.test(n)?t:''};
@@ -11960,15 +11989,6 @@ function ccTbl(ym){const D=ccData(ym);if(!D)return;const {ds,rows,HT}=D;const b=
     +(HT.length?`<p><b>Giáo viên hỗ trợ</b></p><table style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:11px"><tr>${['Ngày','Giáo viên','Hỗ trợ lớp','Thời gian'].map(h=>`<th style="${b}background:#f3d6dc">${h}</th>`).join('')}</tr>${HT.map(h=>`<tr><td style="${b}">${fmtD(h.date)}</td><td style="${b}">${esc(h.name)}</td><td style="${b}">${esc(h.lop)}</td><td style="${b}">${esc(h.tg)}</td></tr>`).join('')}</table>`:'');
   const text=[['Họ tên','Lớp',...ds.map(d=>+d.slice(8)),'Công','Nghỉ (ngày)','Nghỉ (giờ)','Hỗ trợ (ngày)','Hỗ trợ (giờ)'].join('\t'),...rows.map(r=>[r.x.name||r.x.id,r.cls,...ds.map(d=>r.cell[d]?(r.cell[d].txt||'HT'):''),ccNum(r.cong),ccNum(r.nd),ccHm(r.nm),ccNum(r.hd),ccHm(r.hm)].join('\t'))].join('\n');
   return{html,text}}
-// Đợt không ăn sáng: giáo viên lớp ghi khi phụ huynh báo
-function ddVKas(){
-  const st=ddS(),c=ddCls(st.cls);if(c?._vp)return`<section class="sheet"><div class="empty">Khối Văn phòng không có học sinh.</div></section>`;const pm=hpProfMap();void S.children;if(pm===undefined||!lazyReady('children'))return`<div class="empty">Đang tải…</div>`;
-  const kids=hpKidsOn(c,hpToday());const has=kids.filter(k=>(pm[k.id]?.kas||[]).length);
-  return`<section class="sheet stack"><div class="row">${ddClasses().length>1?hpClsPick('ddCls',st.cls):`<b>Lớp ${esc(c.name)}</b>`}</div>
-    <p class="small muted" style="margin:0">Phụ huynh báo bé không ăn sáng (cả tháng, hoặc từ ngày … đến ngày …): cô ghi một đợt. Phiếu thu trừ 5.000đ mỗi ngày học trong đợt; bé nghỉ có phép từ 3 ngày liên tiếp được trả thêm 20.000đ/ngày.</p>
-    <div class="grid2"><label class="f">Bé<select id="kasKid"><option value="">Chọn bé</option>${kids.map(k=>`<option value="${k.id}">${esc(k.name)}</option>`).join('')}</select></label><label class="f">Từ ngày<input type="date" id="kasFrom" value="${hpToday()}"></label><label class="f">Đến ngày<span class="h">Để trống nếu chưa biết</span><input type="date" id="kasTo"></label><label class="f">Ghi chú<input type="text" id="kasNote" placeholder="Phụ huynh báo qua Zalo"></label></div>
-    <div><button class="btn pri" data-hp="kasAdd">Thêm đợt không ăn sáng</button></div>
-    ${has.length?`<div class="tablewrap"><table><thead><tr><th>Bé</th><th>Các đợt</th></tr></thead><tbody>${has.map(k=>`<tr><td><b>${esc(k.name)}</b></td><td>${(pm[k.id].kas||[]).map((x,i)=>`<div class="row" style="gap:6px">${fmtD(x.from)}${x.to?' – '+fmtD(x.to):' trở đi'}${x.note?` <span class="small muted">${esc(x.note)}</span>`:''}${!x.to?`<button class="btn sm" data-hp="kasEnd" data-id="${k.id}" data-i="${i}">Kết thúc hôm nay</button>`:''}<button class="btn sm warn" data-hp="kasDel" data-id="${k.id}" data-i="${i}">Xóa</button></div>`).join('')}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Lớp chưa có bé nào đăng ký không ăn sáng.</div>'}</section>`}
 async function kasWrite(id,kas){const k=S.children.find(x=>x.id===id);await guard(()=>S.db.doc('feeProfiles/'+id).set({cls:hpCode(S.classes.find(c=>c.id===k?.classId)),kas,updatedAt:new Date().toISOString()},{merge:true}),'Đã lưu đợt không ăn sáng')}
 
 /* ---------- đọc bảng điểm danh PDF của hệ thống cũ ---------- */
@@ -12080,8 +12100,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hp]'
   if(a==='ccCopy'){const r=ccTbl(dd.ym);if(!r)return;try{if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([r.html],{type:'text/html'}),'text/plain':new Blob([r.text],{type:'text/plain'})})]);else await navigator.clipboard.writeText(r.text);toast('Đã chép bảng chấm công. Cô dán (Ctrl+V) vào Excel hoặc Word.')}catch(err){toast('Trình duyệt chưa cho chép, cô bôi đen bảng rồi chép giúp em')}return}
   if(a==='ddCopy'){const {html,text}=ddSisoTbl(dd.date,dd.sisoView||[]);try{if(window.ClipboardItem&&navigator.clipboard?.write)await navigator.clipboard.write([new ClipboardItem({'text/html':new Blob([html],{type:'text/html'}),'text/plain':new Blob([text],{type:'text/plain'})})]);else await navigator.clipboard.writeText(text);toast('Đã chép bảng sĩ số. Cô dán (Ctrl+V) vào Word, Excel hoặc Zalo.')}catch(err){toast('Trình duyệt chưa cho chép, cô bôi đen bảng rồi chép giúp em')}return}
   if(a==='ddCell'){ddCell(b.dataset.id,b.dataset.d);return}
-  if(a==='kasAdd'){const v=id=>($('#'+id)?.value||'').trim();const id=v('kasKid'),from=v('kasFrom'),to=v('kasTo');if(!id||!from){toast('Cô chọn bé và ngày bắt đầu giúp em');return}if(to&&to<from){toast('Đến ngày phải sau Từ ngày');return}
-    const p=(hpProfMap()||{})[id]||{};await kasWrite(id,[...(p.kas||[]),{from,to,note:v('kasNote'),by:S.meId||'',at:new Date().toISOString()}]);return}
+  if(a==='cdKasAdd'){const v=id=>($('#'+id)?.value||'').trim();const id=b.dataset.id,from=v('cdKasFrom'),to=v('cdKasTo');if(!from){toast('Cô nhập Từ ngày của đợt không ăn sáng');return}if(to&&to<from){toast('Đến ngày phải sau Từ ngày');return}
+    const p=(hpProfMap()||{})[id]||{};await kasWrite(id,[...(p.kas||[]),{from,to,note:v('cdKasNote'),by:S.meId||'',at:new Date().toISOString()}]);lastKey='';render();return}
   if(a==='kasDel'||a==='kasEnd'){const id=b.dataset.id,i=+b.dataset.i;const p=(hpProfMap()||{})[id]||{};const kas=(p.kas||[]).slice();
     if(a==='kasDel'){if(!armConfirm('kas'+id+i))return;kas.splice(i,1)}else kas[i]={...kas[i],to:hpToday()};await kasWrite(id,kas);return}
   if(a==='pdfCancel'){dd.pdf=null;dd.pdfErr='';lastKey='';render();return}if(a==='pdfSave'){ddPdfSave(+b.dataset.i);return}
