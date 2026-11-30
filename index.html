@@ -11744,7 +11744,7 @@ function ddVItNgay(){const t=S.ddIt=S.ddIt||{ym:ymAdd(curYM(),-1),cls:''};const 
 function ddVDhp(){const t=S.ddQt=S.ddQt||{ym:ymAdd(curYM(),-1),cls:''};const C=tClasses();if(!C.some(c=>c.id===t.cls))t.cls=C[0]?.id||'';const c=C.find(x=>x.id===t.cls),ym=ymAdd(t.ym,1),pm=+t.ym.slice(5,7);
   const lab='<label style="display:flex;flex-direction:column;gap:4px;font-size:.86rem;font-weight:600">';
   const bar=`${TU_CSS}<section class="sheet stack"><div class="tu-bar" style="display:flex;flex-wrap:wrap;gap:12px;align-items:flex-end">${lab}Tháng điểm danh<select data-ddqt="ym">${hpYmList(t.ym).map(m=>`<option value="${m}"${m===t.ym?' selected':''}>Tháng ${+m.slice(5,7)}/${m.slice(0,4)}</option>`).join('')}</select></label>${lab}Lớp<select data-ddqt="cls">${tuClsOpts(t.cls)}</select></label><button class="btn sm" data-go="thu" data-arg="lapphieu">Sang Lập phiếu báo đóng tiền</button></div>
-  <p class="small muted" style="margin:0">Em tự tính: <b>Số ngày trả tiền ăn</b> = cộng các đợt nghỉ có phép liên tiếp từ ${hpParams(feeYear(ym))?.minP||3} ngày trở lên. <b>PP tính</b>: dưới 14 ngày có mặt → theo ngày (tô vàng); từ 14 đến ${TU_PP_MAX} ngày → theo tháng (tô xanh), không trả tiền ăn; trên ${TU_PP_MAX} ngày có đợt nghỉ có phép liên tiếp → trọn gói + trả tiền ăn. Cô sửa số ngày, số ngày trả tiền ăn, PP tính ngay trên bảng, em lưu luôn; bấm Xóa để về số em tự tính. Phiếu tháng ${+ym.slice(5,7)} tính theo bảng này.</p></section>`;
+  <p class="small muted" style="margin:0">Em tự tính: <b>Số ngày trả tiền ăn</b> = cộng các đợt nghỉ có phép liên tiếp từ ${hpParams(feeYear(ym))?.minP||3} ngày trở lên. <b>PP tính</b>: dưới 14 ngày có mặt → theo ngày (tô vàng); từ 14 đến ${TU_PP_MAX} ngày → theo tháng (tô xanh) = học phí trọn gói của lớp ở Tham số / số ngày học của lớp × số ngày có mặt, không trả tiền ăn; trên ${TU_PP_MAX} ngày có đợt nghỉ có phép liên tiếp → trọn gói + trả tiền ăn. Cô sửa số ngày, số ngày trả tiền ăn, PP tính ngay trên bảng, em lưu luôn; bấm Xóa để về số em tự tính. Phiếu tháng ${+ym.slice(5,7)} tính theo bảng này.</p></section>`;
   if(!c)return bar+'<section class="sheet"><div class="empty">Chưa có lớp.</div></section>';
   const X=tuCtx(ym);if(!X)return bar+'<section class="sheet"><div class="empty">Đang tải điểm danh, chế độ của bé, phiếu tháng trước…</div></section>';
   const attC=X.attBy[hpCode(c)];if(!attC?.length)return bar+`<section class="sheet"><div class="empty">Lớp ${esc(c.name)} chưa có điểm danh tháng ${pm}.</div></section>`;
@@ -11752,7 +11752,7 @@ function ddVDhp(){const t=S.ddQt=S.ddQt||{ym:ymAdd(curYM(),-1),cls:''};const C=t
   const prevAtt=hpAttGrid(attC),kids=hpKidsOn(c,ymDate(ym,ymDays(ym)));
   const all=kids.map(k=>{const E=hpExpect({P:X.P,ym,prof:X.prof,cfg:X.cfg,cfgPrev:X.cfgPrev,prevAtt,prevRun:X.prevRun},k);const fix=E.dayKid?'Học theo ngày':E.t7only?'Chỉ học thứ 7':E.tamNghi?'Tạm nghỉ':!E.muc?'Chưa gán mức phí':'';
     const Q=tuQtInfo(X,k,c),pb=X.prevB[k.id],ch=pb?tuSum((pb.lines||[]).filter(l=>['hp','giam','an','kas'].includes(l.k)).map(l=>l.amt)):0,rate=+E.muc?.ngay||0;
-    const hp=fix||!Q?null:Q.pp==='ngay'?Q.n*rate:Q.pp==='thang'?(pb&&Q.nD?up1k(ch/Q.nD*Q.n):null):null;
+    const base=E.muc?tuGoiBase(X,E):0,hp=fix||!Q?null:Q.pp==='ngay'?Q.n*rate:Q.pp==='thang'?(Q.nD&&base?up1k(base/Q.nD*Q.n):null):null;
     // Thừa, thiếu HP = đã nộp − học phí thực tế tháng (học phí thực tế + các khoản khác của phiếu tháng trước)
     const paid=pb?Math.round(tuPaid(pb)):null,bal=hp!=null&&pb?paid-Math.round(hp+(+pb.tong||0)-ch):null;return{k,Q,fix,hp,pb,paid,bal}});
   const fpp=t.pp||'',rows=all.filter(r=>!fpp||(fpp==='khac'?r.fix:!r.fix&&r.Q?.pp===fpp));
@@ -14998,10 +14998,13 @@ function tuCtx(ym){const pym=ymAdd(ym,-1),year=feeYear(ym),P=hpParams(year),prof
   const attBy={};(att||[]).forEach(d=>{(attBy[d.cls]=attBy[d.cls]||[]).push(d)});
   return{ym,pym,year,P,prof:prof||{},cfg:hpMonth(ym),cfgPrev:hpMonth(pym),prevRun:hpRun(pym),attBy,prevB:Object.fromEntries((prevB||[]).filter(b=>b.childId&&!b.old).map(b=>[b.childId,b])),reg:reg?.kids||{},ngaySel:reg?.ngay||{},qtOv:reg?.qt||{},_g:{},items:tuItems(year)}}
 // Điểm danh tháng trước của bé để tính học phí: số ngày có mặt (cả thứ 7), có phép, không phép, số ngày trả tiền ăn (đợt nghỉ có phép liên tiếp), phương pháp tính.
-// PP: ngay = theo ngày (học phí ngày × số ngày có mặt), thang = theo tháng (học phí + tiền ăn đã tính ở phiếu tháng trước / số ngày học của tháng × số ngày có mặt),
+// PP: ngay = theo ngày (học phí ngày × số ngày có mặt), thang = theo tháng (học phí trọn gói của lớp ở Tham số / số ngày học của lớp trong tháng × số ngày có mặt),
 // an = trọn gói + trả tiền ăn nghỉ có phép, goi = trọn gói. Mặc định: dưới (ngayMax+1) ngày → ngay; đến 20 ngày → thang; có đợt nghỉ có phép liên tiếp → an; còn lại goi. Cô sửa được, lưu ở tuReg/{tháng phiếu}.qt
 const TU_PP={ngay:'Theo ngày',thang:'Theo tháng',an:'Trọn gói + trả tiền ăn',goi:'Trọn gói'};
 const TU_PP_MAX=20;
+// Căn cứ PP Theo tháng: học phí trọn gói quy định ở Tham số học phí cho mức phí của lớp (không lấy số thực thu trên phiếu tháng trước).
+// Bé có chế độ giảm %: giảm phần học phí (trọn gói − tiền ăn các ngày học của tháng theo Lịch tháng), tiền ăn giữ nguyên.
+function tuGoiBase(X,E){const goi=+E.muc?.goi||0;if(!E.giam)return goi;const anN=(+X.P.an||0)*hpSchoolDays(X.pym,X.cfgPrev).length;return up1k(Math.max(0,goi-anN)*(1-E.giam/100))+anN}
 function tuQtInfo(X,k,c){const attC=X.attBy[hpCode(c)];if(!attC?.length)return null;
   const g=X._g[c.id]=X._g[c.id]||{grid:hpAttGrid(attC),nD:new Set(attC.filter(d=>Object.values(d.marks||{}).some(Boolean)).map(d=>d.date)).size};
   const m=g.grid[k.id]||{},v=Object.values(m),n0=v.filter(x=>x==='+').length,nP=v.filter(x=>x==='P').length,nK=v.filter(x=>x==='K').length;
@@ -15031,9 +15034,9 @@ function tuCalc(X,k,c){const{P,ym,pym}=X,pm=+pym.slice(5,7),days=hpSchoolDays(ym
   if(E.traN)add('tra',`Trả tiền ăn nghỉ có phép T${pm}`,E.traN,Math.round(E.tra/E.traN),E.tra,(E.traRuns||[]).length?'Nghỉ '+E.traRuns.map(fmtRun).join(', '):'');
   if(Q&&(Q.pp==='ngay'||Q.pp==='thang')){const pb=X.prevB[k.id];
     if(!pb)W.push(`Chưa có phiếu tháng ${pm} trong app nên chưa quyết toán ${TU_PP[Q.pp].toLowerCase()} được`);
-    else{const ch=tuSum((pb.lines||[]).filter(l=>['hp','giam','an','kas'].includes(l.k)).map(l=>l.amt)),rate=+E.muc?.ngay||0,hp=Q.pp==='ngay'?Q.n*rate:(Q.nD?up1k(ch/Q.nD*Q.n):0),
+    else{const ch=tuSum((pb.lines||[]).filter(l=>['hp','giam','an','kas'].includes(l.k)).map(l=>l.amt)),rate=+E.muc?.ngay||0,goiB=tuGoiBase(X,E),hp=Q.pp==='ngay'?Q.n*rate:(Q.nD?up1k(goiB/Q.nD*Q.n):0),
       other=Math.round((+pb.tong||0)-ch),thucTe=Math.round(hp+other),paid=Math.round(tuPaid(pb)),bal=paid-thucTe;
-      qt={mode:Q.pp==='ngay'?'ngay':'tl',n:Q.n,days:Q.nD,rate,base:ch,max:P.ngayMax,hp:Math.round(hp),other,thucTe,paid,bal,no:pb.no||''};
+      qt={mode:Q.pp==='ngay'?'ngay':'tl',n:Q.n,days:Q.nD,rate,base:Q.pp==='ngay'?ch:tuGoiBase(X,E),giam:E.giam||0,max:P.ngayMax,hp:Math.round(hp),other,thucTe,paid,bal,no:pb.no||''};
       if(bal>0)add('du',`Trừ tiền dư HP T${pm}`,1,-bal,-bal,`Đã nộp ${hpMoney(paid)} − thực tế ${hpMoney(thucTe)}`);
       else if(bal<0)add('no',`Nợ HP T${pm}`,1,-bal,-bal,`Thực tế ${hpMoney(thucTe)} − đã nộp ${hpMoney(paid)}`)}}
   if(E.ngay){const pb=X.prevB[k.id],ch=pb?tuSum(pb.lines.filter(l=>['hp','giam','an'].includes(l.k)).map(l=>l.amt)):(E.prevCharged||0);
@@ -15169,7 +15172,7 @@ const tuSplit=lines=>{const L=lines||[],M=L.filter(l=>!tuIsCarry(l)),C=L.filter(
 const tuMoT=ym=>'T'+(+String(ym).slice(5,7));
 // Chi tiết quyết toán tháng trước của bé đi học ít: [nhãn, số tiền hoặc chữ]
 const tuQtRows=(q,ym)=>{if(!q)return[];const t='T'+(+ymAdd(ym,-1).slice(5,7)),tail=[...(q.other?[[`Các khoản khác phiếu ${t}`,tuM(q.other)]]:[]),[`Đã nộp ${t}`,tuM(q.paid)],[q.bal>=0?`Số tiền còn dư ${t}`:`Số tiền còn nợ ${t}`,(q.bal>0?'+':'')+tuM(q.bal)]];
-  if(q.mode==='tl')return[[`Số ngày học thực tế ${t}`,`${q.n}/${q.days} ngày, tính theo tháng`],[`Học phí thực tế ${t}`,`${tuM(q.base)} / ${q.days} × ${q.n} = ${tuM(q.hp)}`],...tail];
+  if(q.mode==='tl')return[[`Số ngày học thực tế ${t}`,`${q.n}/${q.days} ngày, tính theo tháng`],[`Học phí thực tế ${t}`,`HP tháng ${tuM(q.base)}${q.giam?` (giảm ${q.giam}%)`:''} / ${q.days} × ${q.n} = ${tuM(q.hp)}`],...tail];
   return[[`Số ngày học thực tế ${t}`,`${q.n} ngày, tính theo ngày`],[`Học phí thực tế ${t}`,q.note?`${tuM(q.hp)} (${q.n} ngày, có giảm %)`:`${q.n} × ${tuM(q.rate)} = ${tuM(q.hp)}`],...(q.other?[[`Các khoản khác phiếu ${t}`,tuM(q.other)]]:[]),[`Đã nộp ${t}`,tuM(q.paid)],[q.bal>=0?`Số tiền còn dư ${t}`:`Số tiền còn nợ ${t}`,(q.bal>0?'+':'')+tuM(q.bal)]]};
 const tuLqHit=n=>{const q=hpNorm(tuS().lq||'').trim();return!q||hpNorm(n||'').includes(q)};
 const tuLqBox=()=>`<label>Tìm theo họ tên<input data-tuf="lq" value="${esc(tuS().lq||'')}" placeholder="Gõ họ tên bé"></label>`;
