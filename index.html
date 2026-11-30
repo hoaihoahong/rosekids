@@ -9422,7 +9422,9 @@ const RK_XB=[[0,0,0,'','general','center'],[0,0,0,'','left','center',1],[2,0,0,'
   [0,0,1,'','center','center',1],[0,0,1,'','left','center',1],[0,0,1,'','right','center'],[0,0,1,'#,##0','right','center'],[1,0,1,'','right','center'],[1,0,1,'#,##0','right','center'],[0,0,1,'','left','center'],
   [3,0,0,'','right','center'],[4,0,0,'','center','center',1],[1,0,0,'','center','center',1],[1,0,0,'','left','center'],
   // 18–21: chữ to (ws['!big']): thân bảng 11, dòng đầu trái đậm 12, tiêu đề đậm 15, dòng phụ nghiêng 12
-  [5,0,1,'','left','center',1],[6,0,0,'','left','center'],[7,0,0,'','center','center',1],[8,0,0,'','center','center',1]];
+  [5,0,1,'','left','center',1],[6,0,0,'','left','center'],[7,0,0,'','center','center',1],[8,0,0,'','center','center',1],
+  // 22: chữ trái không xuống dòng (ws['!topPlain']: các dòng phía trên đầu bảng để trơn, chữ tràn sang cột bên cạnh như file mẫu MISA)
+  [0,0,0,'','left','center']];
 async function rkXlsx(sheets,file){if(!await needLib('jszip')||!window.JSZip){toast('Chưa tải được thư viện Excel, kiểm tra mạng rồi thử lại');return}
   const x=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
   const cn=c=>{let s='';c++;while(c>0){const m=(c-1)%26;s=String.fromCharCode(65+m)+s;c=Math.floor((c-1)/26)}return s};
@@ -9459,7 +9461,7 @@ function rkFromSheet(ws,name){const rg=XLSX.utils.decode_range(ws['!ref']||'A1')
   let h=-1;if(ws['!rkBody']!=null)h=ws['!rkBody'];else for(let r=0;r<Math.min(R,25);r++){const k=ne(r);if(k>=2&&(k>=Math.ceil(C/2)||k>=3)&&!(k<=2&&wide(r))){h=r;break}}
   if(h<0)h=0;let he=h;if(ws['!rkBody']!=null)he=h-1;else M.forEach(m=>{if(m[0]>=h&&m[0]<=he&&m[2]>he)he=m[2]});
   let be=R-1;for(let r=he+1;r<R;r++)if(ne(r)===0){be=r-1;break}
-  const sty=rows.map((a,r)=>{if(r<h){const top=r===rows.findIndex((x,i)=>i<h&&ne(i));const cap=a.find(v=>v!=='');const s=top?17:typeof cap==='string'&&cap===cap.toUpperCase()&&/[A-ZĐ]/.test(cap)&&cap.length>6&&wide(r)?2:wide(r)?15:1;return a.map(()=>s)}
+  const sty=rows.map((a,r)=>{if(r<h&&ws['!topPlain'])return a.map(()=>r===0?17:22);if(r<h){const top=r===rows.findIndex((x,i)=>i<h&&ne(i));const cap=a.find(v=>v!=='');const s=top?17:typeof cap==='string'&&cap===cap.toUpperCase()&&/[A-ZĐ]/.test(cap)&&cap.length>6&&wide(r)?2:wide(r)?15:1;return a.map(()=>s)}
     if(r>=h&&r<=he)return a.map(()=>4);
     if(r>he&&r<=be)return a.map((v,c)=>{const o=v&&typeof v==='object'?v:null,vv=o?o.v:v;if(c===0&&Number.isInteger(vv)&&Math.abs(vv)<1000&&!o)return 7;if(typeof vv==='number'&&!(o&&o.t==='s'))return o?.z?9:Number.isInteger(vv)?(Math.abs(vv)>=1000?10:9):[9,'#,##0.##'];return typeof vv==='string'&&vv.length<=4?7:8});
     return a.map(v=>typeof v==='number'?[0,Number.isInteger(v)&&Math.abs(v)>=1000?'#,##0':'']:1)});
@@ -11541,7 +11543,7 @@ async function ptXls(ym){if(!await needLib('xlsx'))return;const R=ptList(ym),C=h
   const W=PT_HEAD.length,pad=a=>{const r=Array(W).fill('');a.forEach((v,j)=>r[j]=v);return r};
   const top=[['FILE MẪU PHIẾU THU ĐỂ NHẬP VÀO PHẦN MỀM AMIS ACCOUNTING'],['Hướng dẫn:'],['- Điền dữ liệu vào các cột tương ứng trên file này'],['- Các cột có dấu (*) là những cột bắt buộc'],['- Nếu muốn nhập nhiều thông tin hơn người dùng có thể tải mẫu đầy đủ/hoặc tự thêm cột trên mẫu cơ bản'],['- Các dòng dữ liệu phía dưới chỉ là ví dụ minh họa'],pad(Array(8).fill('').concat(['Chi tiết hạch toán']))];
   const rows=R.lines.map(l=>pad([fmtD(l.k.ngayThu),fmtD(l.k.ngayThu),l.so,l.k.hs,l.k.ten,l.k.dc,C.ptLyDo,l.txt,l.txt,C.ptTkNo,C.ptTkCo,l.amt,l.k.hs,'','']));
-  const ws=XLSX.utils.aoa_to_sheet([...top,PT_HEAD,...rows]),H=top.length+1;
+  const ws=XLSX.utils.aoa_to_sheet([...top,PT_HEAD,...rows]),H=top.length+1;ws['!topPlain']=1;// phần hướng dẫn đầu trang không xuống dòng (cột A hẹp làm dòng cao, vỡ)
   // Ngày là ô ngày thật (dd/mm/yyyy) để MISA đọc đúng, không lệch múi giờ
   const ser=d=>{const [a,b,c]=d.split('-').map(Number);return(Date.UTC(a,b-1,c)-Date.UTC(1899,11,30))/864e5};
   R.lines.forEach((l,i)=>{if(l.k.ngayThu)for(const c of [0,1])ws[XLSX.utils.encode_cell({r:H+i,c})]={t:'n',v:ser(l.k.ngayThu),z:'dd/mm/yyyy'};const a=XLSX.utils.encode_cell({r:H+i,c:11});if(ws[a])ws[a].z='#,##0'});
