@@ -15044,13 +15044,13 @@ function tuCalc(X,k,c){const{P,ym,pym}=X,pm=+pym.slice(5,7),days=hpSchoolDays(ym
     else if(!pb)W.push(`Chưa có phiếu tháng ${pm} trong app nên chưa quyết toán ${TU_PP[Q.pp].toLowerCase()} được`);
     else{const ch=tuSum((pb.lines||[]).filter(l=>['hp','giam','an','kas'].includes(l.k)).map(l=>l.amt)),rate=tuRate(X,E,c),goiB=tuGoiBase(X,E),hp=Q.pp==='ngay'?Q.n*rate:(Q.nD?up1k(goiB/Q.nD*Q.n):0),
       other=Math.round((+pb.tong||0)-ch),thucTe=Math.round(hp+other),paid=Math.round(tuPaid(pb)),bal=paid-thucTe;
-      qt={mode:Q.pp==='ngay'?'ngay':'tl',n:Q.n,days:Q.nD,rate,base:Q.pp==='ngay'?ch:tuGoiBase(X,E),giam:E.giam||0,max:P.ngayMax,hp:Math.round(hp),other,thucTe,paid,bal,no:pb.no||''};
+      qt={hpPrev:tuSum((pb.lines||[]).filter(l=>['hp','giam'].includes(l.k)).map(l=>l.amt)),anPrev:tuSum((pb.lines||[]).filter(l=>['an','kas'].includes(l.k)).map(l=>l.amt)),unpaid:Math.round((+pb.tong||0)-paid),mode:Q.pp==='ngay'?'ngay':'tl',n:Q.n,days:Q.nD,rate,base:Q.pp==='ngay'?ch:tuGoiBase(X,E),giam:E.giam||0,max:P.ngayMax,hp:Math.round(hp),other,thucTe,paid,bal,no:pb.no||''};
       if(bal>0)add('du',`Trừ tiền dư HP T${pm}`,1,-bal,-bal,`Đã nộp ${hpMoney(paid)} − thực tế ${hpMoney(thucTe)}`);
       else if(bal<0)add('no',`Nợ HP T${pm}`,1,-bal,-bal,`Thực tế ${hpMoney(thucTe)} − đã nộp ${hpMoney(paid)}`)}}
   if(E.ngay){const pb=X.prevB[k.id],ch=pb?tuSum(pb.lines.filter(l=>['hp','giam','an'].includes(l.k)).map(l=>l.amt)):(E.prevCharged||0);
     // Bé tháng trước đi học ít (không quá số ngày ở Tham số): quyết toán lại tháng trước theo ngày, so với số đã nộp; dư thì trừ, thiếu thì vào cột nợ
     if(pb&&ch>0){const other=Math.round((+pb.tong||0)-ch),thucTe=Math.round(E.ngay+other),paid=Math.round(tuPaid(pb)),bal=paid-thucTe;
-      qt={n:E.presPrev,max:P.ngayMax,rate:+E.muc?.ngay||0,hp:Math.round(E.ngay),other,thucTe,paid,bal,note:E.ngayNote||'',no:pb.no||''};
+      qt={hpPrev:tuSum(pb.lines.filter(l=>['hp','giam'].includes(l.k)).map(l=>l.amt)),anPrev:tuSum(pb.lines.filter(l=>['an','kas'].includes(l.k)).map(l=>l.amt)),unpaid:Math.round((+pb.tong||0)-paid),n:E.presPrev,max:P.ngayMax,rate:+E.muc?.ngay||0,hp:Math.round(E.ngay),other,thucTe,paid,bal,note:E.ngayNote||'',no:pb.no||''};
       if(bal>0)add('du',`Trừ tiền dư HP T${pm}`,1,-bal,-bal,`Đã nộp ${hpMoney(paid)} − thực tế ${hpMoney(thucTe)}`);
       else if(bal<0)add('no',`Nợ HP T${pm}`,1,-bal,-bal,`Thực tế ${hpMoney(thucTe)} − đã nộp ${hpMoney(paid)}`)}
     else if(ch>0)add('ngay',`Học phí ngày T${pm} (trừ phần đã tính)`,1,E.ngay-ch,E.ngay-ch,`${E.presPrev} ngày học = ${hpMoney(E.ngay)} − tháng ${pm} đã tính học phí, tiền ăn ${hpMoney(ch)}`);
@@ -15179,9 +15179,14 @@ const tuIsCarry=l=>l.k==='no'||l.k==='du'||(!l.k&&/^(nợ|trừ tiền dư|trả
 const tuSplit=lines=>{const L=lines||[],M=L.filter(l=>!tuIsCarry(l)),C=L.filter(tuIsCarry);return{M,C,mt:tuSum(M.map(l=>l.amt)),ct:tuSum(C.map(l=>l.amt))}};
 const tuMoT=ym=>'T'+(+String(ym).slice(5,7));
 // Chi tiết quyết toán tháng trước của bé đi học ít: [nhãn, số tiền hoặc chữ]
-const tuQtRows=(q,ym)=>{if(!q)return[];const t='T'+(+ymAdd(ym,-1).slice(5,7)),tail=[...(q.other?[[`Các khoản khác phiếu ${t}`,tuM(q.other)]]:[]),[`Đã nộp ${t}`,tuM(q.paid)],[q.bal>=0?`Số tiền còn dư ${t}`:`Số tiền còn nợ ${t}`,(q.bal>0?'+':'')+tuM(q.bal)]];
-  if(q.mode==='tl')return[[`Số ngày học thực tế ${t}`,`${q.n}/${q.days} ngày, tính theo tháng`],[`Học phí thực tế ${t}`,`HP tháng ${tuM(q.base)}${q.giam?` (giảm ${q.giam}%)`:''} / ${q.days} × ${q.n} = ${tuM(q.hp)}`],...tail];
-  return[[`Số ngày học thực tế ${t}`,`${q.n} ngày, tính theo ngày`],[`Học phí thực tế ${t}`,q.note?`${tuM(q.hp)} (${q.n} ngày, có giảm %)`:`${q.n} × ${tuM(q.rate)} = ${tuM(q.hp)}`],...(q.other?[[`Các khoản khác phiếu ${t}`,tuM(q.other)]]:[]),[`Đã nộp ${t}`,tuM(q.paid)],[q.bal>=0?`Số tiền còn dư ${t}`:`Số tiền còn nợ ${t}`,(q.bal>0?'+':'')+tuM(q.bal)]]};
+// Chi tiết quyết toán tháng trước: [nhãn, số tiền hoặc chữ, dòng tiền]. Học phí + tiền ăn tháng trước − học phí thực tế = số tiền còn dư (trừ vào phiếu) hoặc còn nợ (cộng vào phiếu)
+const tuQtRows=(q,ym)=>{if(!q)return[];const t='T'+(+ymAdd(ym,-1).slice(5,7));
+  const head=q.mode==='tl'?[[`Số ngày học thực tế ${t}`,`${q.n}/${q.days} ngày, tính theo tháng`]]:[[`Số ngày học thực tế ${t}`,`${q.n} ngày, tính theo ngày`]];
+  const thuc=q.mode==='tl'?`HP tháng ${tuM(q.base)}${q.giam?` (giảm ${q.giam}%)`:''} / ${q.days} × ${q.n} = ${tuM(q.hp)}`:q.note?`${tuM(q.hp)} (${q.n} ngày, có giảm %)`:`${q.n} × ${tuM(q.rate)} = ${tuM(q.hp)}`;
+  const mid=q.hpPrev!=null?[[`Học phí ${t}`,tuM(q.hpPrev)],[`Tiền ăn ${t}`,tuM(q.anPrev)],...(q.unpaid?[[`Phiếu ${t} chưa nộp`,tuM(-q.unpaid)]]:[])]:[[`Học phí, tiền ăn ${t} đã nộp`,tuM(q.hp+q.bal)]];
+  return[...head,...mid,[`Học phí thực tế ${t}`,thuc],[q.bal>=0?`Số tiền còn dư ${t}`:`Số tiền còn nợ ${t}`,tuM(-q.bal),1]]};
+// Dòng dư/nợ của quyết toán đã hiện ở dòng "Số tiền còn dư/nợ" nên bỏ khỏi phần cộng nợ
+const tuQtDrop=(q,C)=>{if(!q||!q.bal)return C;let done=0;return C.filter(l=>{if(!done&&(l.k==='du'||l.k==='no')&&Math.round(l.amt)===Math.round(-q.bal)){done=1;return false}return true})};
 const tuLqHit=n=>{const q=hpNorm(tuS().lq||'').trim();return!q||hpNorm(n||'').includes(q)};
 const tuLqBox=()=>`<label>Tìm theo họ tên<input data-tuf="lq" value="${esc(tuS().lq||'')}" placeholder="Gõ họ tên bé"></label>`;
 function tuLineCols(bills){const m=new Map();bills.forEach(b=>(b.lines||[]).forEach(l=>{if(!m.has(l.name))m.set(l.name,m.size)}));return[...m.keys()]}
@@ -15225,7 +15230,7 @@ function tuVDraft(D){const st=tuS(),R=D.rows,cnt=k=>R.filter(x=>x.st===k).length
   <div class="tablewrap tu-w"><table class="tu-t"><thead><tr><th><input type="checkbox" data-tu="dAll" ${V.every(([x])=>x.on||x.st==='giu')?'checked':''}></th><th>Lớp</th><th>Họ tên</th><th>Trạng thái</th><th>Tổng cũ</th><th>Tổng mới</th><th>Các khoản</th></tr></thead><tbody>
   ${!V.length?'<tr><td colspan="7" class="c muted">Không có bé nào khớp tên cô tìm.</td></tr>':''}${V.map(([x,i])=>`<tr><td class="c"><input type="checkbox" data-tu="dOn" data-i="${i}" ${x.on?'checked':''} ${x.st==='giu'?'disabled':''}></td><td>${esc(x.c.name)}</td><td><b>${esc(x.k.name)}</b></td><td><span class="pill ${TU_DST[x.st][1]}">${TU_DST[x.st][0]}</span></td><td class="n">${x.old?tuM(x.old.tong):''}</td><td class="n"><b>${tuM(x.R.tong)}</b></td>
     <td class="small">${(()=>{const X=tuSplit(x.R.lines),ln=l=>`${esc(l.name)}: ${l.sl!==1?`${l.sl} × ${tuM(l.gia)} = `:''}<b>${tuM(l.amt)}</b>${l.note?` <span class="tu-sub">(${esc(l.note)})</span>`:''}`;
-      return X.M.map(ln).join('<br>')+`<div style="border-top:1px solid var(--line);margin-top:3px;padding-top:2px"><b>Tổng cộng ${tuMoT(D.ym)}: ${tuM(X.mt)}</b></div>`+(x.R.qt?`<div class="tu-sub">${tuQtRows(x.R.qt,D.ym).map(([a,v])=>`${esc(a)}: ${esc(v)}`).join('<br>')}</div>`:'')+(X.C.length?X.C.map(ln).join('<br>')+`<div style="border-top:1px solid var(--line);margin-top:3px;padding-top:2px"><b>Tổng cộng: ${tuM(x.R.tong)}</b></div>`:'')})()}${x.R.warn.map(w=>`<div class="tu-warn">${esc(w)}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div></section>`}
+      return X.M.map(ln).join('<br>')+`<div style="border-top:1px solid var(--line);margin-top:3px;padding-top:2px"><b>Tổng cộng ${tuMoT(D.ym)}: ${tuM(X.mt)}</b></div>`+(x.R.qt?`<div class="tu-sub">${tuQtRows(x.R.qt,D.ym).filter(r=>!r[2]).map(([a,v])=>`${esc(a)}: ${esc(v)}`).join('<br>')}</div>${tuQtRows(x.R.qt,D.ym).filter(r=>r[2]).map(([a,v])=>`${esc(a)}: <b>${esc(v)}</b><br>`).join('')}`:'')+(X.C.length?tuQtDrop(x.R.qt,X.C).map(ln).join('<br>')+`<div style="border-top:1px solid var(--line);margin-top:3px;padding-top:2px"><b>Tổng cộng: ${tuM(x.R.tong)}</b></div>`:'')})()}${x.R.warn.map(w=>`<div class="tu-warn">${esc(w)}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div></section>`}
 function tuLineOpts(yr){const P=hpParams(yr);return[...TU_AUTO.filter(a=>a[0]!=='nk').map(a=>[a[0],a[1]]),...P.nk.map(s=>['nk_'+s.k,s.name]),...tuItems(yr).map(i=>['m_'+i.k,i.name]),['khac','Khoản khác']]}
 function tuVEdit(){const st=tuS(),e=st.ed,yr=feeYear(st.ym),tong=tuSum(e.lines.map(l=>l.amt));
   return`<section class="sheet stack tu-form"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(e.name)} · Phiếu ${esc(e.no||'')} tháng ${ymLabel(e.ym)}</h3><div class="row"><button class="btn" data-tu="edX">Thoát</button><button class="btn pri" data-tu="edSave">Lưu phiếu</button></div></div>
@@ -15407,23 +15412,23 @@ function tuPrintDoc(title,css,body){const f=document.createElement('iframe');f.s
 const tuHead=t=>`<table class="hd"><tr><td style="width:45%;font-size:11pt"><b>${esc(prm('coQuan'))}</b><br><b>${esc(prm('tenTruong'))}</b></td><td style="text-align:center">${t}</td></tr></table>`;
 /* Phiếu báo đóng tiền: 4 phiếu một trang A4 (2 x 2), có đường kẻ chia 4 góc để cắt.
    @page margin 0 để trình duyệt không in dòng giờ, tên trang ở trên cùng và đường dẫn ở dưới. */
-const TU_PB_CSS=`@page{size:A4 portrait;margin:0}body{font-size:9.5pt;padding:0}
-.pg{width:210mm;height:296mm;display:grid;grid-template-columns:1fr 1fr;grid-template-rows:1fr 1fr;page-break-after:always;overflow:hidden}.pg:last-child{page-break-after:auto}
-.q{box-sizing:border-box;padding:7mm 7mm 5mm;overflow:hidden;border:0 dashed #777}.q:nth-child(odd){border-right-width:.75pt}.q:nth-child(-n+2){border-bottom-width:.75pt}
-.q .tt{text-align:center;line-height:1.3}.q .tt .sc{font-size:9pt;font-weight:bold;text-transform:uppercase;text-align:left}.q h2{font-size:13pt;margin:3pt 0 1pt}
-.q .who{margin:4pt 0}.q .k td,.q .k th{padding:1.5pt 3pt}.q .k th{font-size:9pt}.q .k .ch td{font-size:9pt}.q .sm{font-size:8.5pt}.q .sm .k td{padding:1pt 3pt}
+const TU_PB_CSS=`@page{size:A4 portrait;margin:0}body{font-size:12pt;padding:0}
+.q{box-sizing:border-box;width:210mm;min-height:148mm;padding:6mm 22mm 4mm;border-bottom:.75pt dashed #777;break-inside:avoid;page-break-inside:avoid}.q:last-child{border-bottom:0}
+.q .tt{text-align:center;line-height:1.3}.q .tt .sc{font-size:9pt;font-weight:bold;text-transform:uppercase;text-align:left}.q h2{font-size:15pt;margin:3pt 0 1pt}
+.q .who{margin:4pt 0}.q .k td,.q .k th{padding:1.5pt 3pt}.q .k th{font-size:12pt}.q .k .ch td{font-size:12pt}.q .sm,.q .sm .k th,.q .sm .k .ch td{font-size:10pt}.q .sm .k td{padding:1pt 3pt}
 .q .sg{margin-top:5pt;width:58%;margin-left:auto}.q .sg td{width:100%}`;
 function tuBillHtml(b){const L=b.lines||[];return`<div class="q${L.length>10?' sm':''}"><div class="tt"><div class="sc">${esc(prm('tenTruong'))}</div><h2>PHIẾU BÁO ĐÓNG TIỀN</h2><b>Tháng ${ymLabel(b.ym)}</b> &nbsp; <i>Số: ${esc(b.no||'')}</i></div>
   <div class="who">Họ tên trẻ: <b>${esc(b.name)}</b><br>Lớp: <b>${esc(b.cls||'')}</b></div>
   <table class="k"><thead><tr><th style="width:7mm">TT</th><th>Khoản thu</th><th style="width:26mm">Số tiền</th></tr></thead><tbody>
   ${(()=>{const X=tuSplit(L);return X.M.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${esc(l.name)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')
     +`<tr><td colspan="2"><b>Tổng cộng ${tuMoT(b.ym)}</b></td><td class="n"><b>${tuM(X.mt)}</b></td></tr>`
-    +tuQtRows(b.qt,b.ym).map(([a,v])=>`<tr class="ch"><td></td><td><i>${esc(a)}</i></td><td class="n"><i>${esc(v)}</i></td></tr>`).join('')
-    +(X.C.length?X.C.map(l=>`<tr><td></td><td>${esc(l.name)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')+`<tr><td colspan="2"><b>Tổng cộng</b></td><td class="n"><b>${tuM(b.tong)}</b></td></tr>`:'')})()}${tuPaid(b)?`<tr><td colspan="2">Đã thu</td><td class="n">${tuM(tuPaid(b))}</td></tr><tr><td colspan="2"><b>Còn phải đóng</b></td><td class="n"><b>${tuM(Math.max(0,tuRest(b)))}</b></td></tr>`:''}
+    +tuQtRows(b.qt,b.ym).map(([a,v,m])=>m?`<tr><td></td><td>${esc(a)}</td><td class="n">${esc(v)}</td></tr>`:`<tr class="ch"><td></td><td><i>${esc(a)}</i></td><td class="n"><i>${esc(v)}</i></td></tr>`).join('')
+    +(X.C.length?tuQtDrop(b.qt,X.C).map(l=>`<tr><td></td><td>${esc(l.name)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')+`<tr><td colspan="2"><b>Tổng cộng</b></td><td class="n"><b>${tuM(b.tong)}</b></td></tr>`:'')})()}${tuPaid(b)?`<tr><td colspan="2">Đã thu</td><td class="n">${tuM(tuPaid(b))}</td></tr><tr><td colspan="2"><b>Còn phải đóng</b></td><td class="n"><b>${tuM(Math.max(0,tuRest(b)))}</b></td></tr>`:''}
   <tr class="ch"><td colspan="3"><i>Bằng chữ: ${esc(bgChu(Math.max(0,b.tong-tuPaid(b))))}.</i></td></tr></tbody></table>
   <table class="sg"><tr><td><i>${tuNgayIn()}</i><br><b>Kế toán</b><br><br><br><br><b>${esc(prm('nguoiLapHP'))}</b></td></tr></table></div>`}
 const tuNgayIn=()=>{const d=new Date();return`Ngày ${String(d.getDate()).padStart(2,'0')} tháng ${String(d.getMonth()+1).padStart(2,'0')} năm ${d.getFullYear()}`};
-function tuPrintBills(title,L){const pg=[];for(let i=0;i<L.length;i+=4)pg.push(`<div class="pg">${L.slice(i,i+4).map(tuBillHtml).join('')}</div>`);tuPrintDoc(title,TU_PB_CSS,pg.join(''))}
+// Cỡ chữ 12pt nên mỗi phiếu chiếm nửa tờ A4 (2 phiếu/tờ); phiếu dài thì tự sang trang, không cắt mất dòng
+function tuPrintBills(title,L){tuPrintDoc(title,TU_PB_CSS,L.map(tuBillHtml).join(''))}
 // Người thu: phiếu do app thu ghi tên người đăng nhập; lần thu chuyển từ SC chưa có tên thì Chuyển khoản = Hiệu trưởng, Tiền mặt = Người lập (kế toán)
 const tuByFull=p=>p.byName||(p.how==='ck'?prm('hieuTruong'):p.how==='tm'?prm('nguoiLapHP'):'');
 const tuByShort=p=>p.byName||(tuByFull(p).trim().split(/\s+/).pop()||'');
