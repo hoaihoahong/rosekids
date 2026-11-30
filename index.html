@@ -15221,7 +15221,7 @@ const tuLqBox=()=>`<label>Tìm theo họ tên<input data-tuf="lq" value="${esc(t
 function tuLineCols(bills){const m=new Map();bills.forEach(b=>(b.lines||[]).forEach(l=>{if(!m.has(l.name))m.set(l.name,m.size)}));return[...m.keys()]}
 function tuVLapPhieu(){const st=tuS(),c=tuCls(),B=tuBillsOf(st.ym);if(B===undefined)return'<div class="empty">Đang tải…</div>';
   const allB=B.filter(b=>b.classId===c?.id).sort((a,b)=>String(a.no).localeCompare(String(b.no))),bills=allB.filter(b=>tuLqHit(b.name));const D=st.draft;
-  const head=`<section class="sheet stack"><div class="tu-bar">${tuBarYmCls(st)}<button class="btn pri" data-tu="calc">Tính phiếu lớp ${esc(c?.name||'')}</button><button class="btn tu-all" data-tu="calcAll">Tính phiếu toàn trường</button>${allB.length?`<button class="btn" data-tu="printBills">In phiếu báo (${allB.filter(b=>!tuBillTamNghi(b)).length})</button><button class="btn" data-tu="xlsBills">Xuất Excel</button>`:''}${(D&&D.ym===st.ym)||allB.length?tuLqBox():''}</div>
+  const head=`<section class="sheet stack"><div class="tu-bar">${tuBarYmCls(st)}<button class="btn pri" data-tu="calc">Tính phiếu lớp ${esc(c?.name||'')}</button><button class="btn tu-all" data-tu="calcAll">Tính phiếu toàn trường</button>${allB.length?`<button class="btn" data-tu="printBills">In phiếu báo (${allB.filter(b=>!tuBillTamNghi(b)).length})</button><button class="btn" data-tu="xlsBills">Xuất Excel</button>`:''}${B.some(b=>!tuPaid(b))?`<button class="btn warn" data-tu="delMonth" title="Xóa các phiếu tháng ${+st.ym.slice(5)} chưa thu tiền của toàn trường, trả nợ/dư về phiếu tháng trước">${S.confirm==='tudm'+st.ym?'Bấm lần nữa để xóa':`Xóa phiếu T${+st.ym.slice(5)} toàn trường`}</button>`:''}${(D&&D.ym===st.ym)||allB.length?tuLqBox():''}</div>
   </section>`;
   if(D&&D.ym===st.ym)return head+tuVDraft(D);
   if(st.ed)return head+tuVEdit();
@@ -15576,6 +15576,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-tu]'
   if(a==='edSave'){await tuEdSave();return}
   if(a==='lnDel'){st.ed.lines.splice(+b.dataset.i,1);render();return}
   if(a==='lnAdd'){const k=$('#tuLnK')?.value||'khac',o=tuLineOpts(yr).find(x=>x[0]===k),it=tuItems(yr).find(i=>'m_'+i.k===k);st.ed.lines.push({k,name:k==='khac'?'':o?.[1]||'',sl:1,gia:it?+it.gia||0:0,amt:it?+it.gia||0:0,note:''});render();return}
+  if(a==='delMonth'){const ym=st.ym,B=tuBillsOf(ym)||[],del=B.filter(b=>!tuPaid(b)),kept=B.length-del.length;if(!del.length||!armConfirm('tudm'+ym))return;
+    const ids=new Set(del.map(x=>x.childId)),pv=(tuBillsAll()||[]).filter(y=>y.ym!==ym&&y.carried?.to===ym&&ids.has(y.childId)),ops=[...del.map(x=>b=>b.delete(S.db.doc('tuBills/'+x.id))),...pv.map(y=>b=>b.update(S.db.doc('tuBills/'+y.id),{carried:firebase.firestore.FieldValue.delete()}))];
+    try{for(let i=0;i<ops.length;i+=400){const bt=S.db.batch();ops.slice(i,i+400).forEach(f=>f(bt));await bt.commit()}
+      st.draft=null;st.msg=`Đã xóa ${del.length} phiếu tháng ${ymLabel(ym)}, nhả lại ${pv.length} phiếu tháng trước về trạng thái chưa chuyển nợ.${kept?` Giữ lại ${kept} phiếu đã thu tiền.`:''}`}
+    catch(e){console.warn(e);toast(tuErr(e))}render();return}
   if(a==='delBill'){const x=bill(b.dataset.id);if(!x||tuPaid(x)||!armConfirm('tudb'+x.id))return;
     const pv=(tuBillsAll()||[]).find(y=>y.childId===x.childId&&y.carried?.to===x.ym);const bt=S.db.batch();bt.delete(S.db.doc('tuBills/'+x.id));if(pv)bt.update(S.db.doc('tuBills/'+pv.id),{carried:firebase.firestore.FieldValue.delete()});await bt.commit();st.msg=`Đã xóa phiếu của ${x.name}.`;render();return}
   if(a==='printBill'){const x=bill(b.dataset.id);if(x)tuPrintBills('Phieu bao dong tien',[x]);return}
