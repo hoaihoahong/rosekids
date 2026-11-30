@@ -10515,8 +10515,9 @@ function hpExpect(ctx,k){
   // trả tiền ăn: điểm danh tháng trước
   const marks=prevAtt?.[k.id];if(prevAtt){const r=E.dayKid?{amt:0,n:0,runs:[]}:hpRefund(P,marks,pym,pr);E.tra=-r.amt;E.traN=r.n;E.traRuns=r.runs;
     const pres=Object.entries(marks||{}).filter(([d,m])=>m==='+');const offSat=pres.filter(([d])=>!pdays.includes(d));E.t7N=offSat.length;
-    // Học thứ 7 tính theo học phí ngày của mức phí (Mục 1. Biểu phí theo mức); bé chỉ học thứ 7 lấy mức phí của lớp.
-    const t7Rate=(E.t7only?P.muc.find(m=>m.k===hpLopMuc(P,S.classes.find(x=>x.id===k.classId)))?.ngay:muc?.ngay)||0;E.t7=offSat.length*t7Rate;
+    // Cả trường học thứ 7 theo quy định chung, học phí trọn gói của lớp đã gồm thứ 7: không thu thêm.
+    // Chỉ bé chỉ học thứ 7 (mức phí t7) mới tính tiền theo số buổi thứ 7 × học phí ngày của mức phí của lớp.
+    const t7Rate=(E.t7only?P.muc.find(m=>m.k===hpLopMuc(P,S.classes.find(x=>x.id===k.classId)))?.ngay:muc?.ngay)||0;E.t7=E.t7only?offSat.length*t7Rate:0;
     const presSchool=pres.length-offSat.length;E.presPrev=presSchool;
     // Tháng trước bé đi học không quá số ngày ở Tham số (mặc định 13), kể cả bé vào học giữa tháng trước: bỏ phần trả tiền ăn nghỉ 3 ngày liên tiếp,
     // tính học phí thực tế = số ngày đi học × học phí 1 ngày theo mức phí của lớp, rồi so với phiếu tháng này (K11).
@@ -15067,6 +15068,10 @@ function tuVDangKy(){const st=tuS(),c=tuCls(),yr=feeYear(st.ym),its=tuItems(yr).
   ${kids.map((k,n)=>`<tr><td class="c">${n+1}</td><td>${esc(k.name)}</td>${its.map(i=>{const g=R[k.id]?.[i.k]||{};return`<td class="c" style="white-space:nowrap"><input class="tu-s" placeholder="SL" data-tur="sl" data-id="${k.id}" data-k="${i.k}" value="${esc(g.sl??'')}"> × <input class="tu-n" placeholder="${hpMoney(i.gia)}" data-tur="gia" data-id="${k.id}" data-k="${i.k}" value="${g.gia!=null&&g.gia!==''?hpMoney(g.gia):''}"></td>`}).join('')}</tr>`).join('')}</tbody></table></div>`}</section>`}
 
 /* Lập phiếu báo đóng tiền */
+// Khoản của tháng trước (nợ, dư) để dòng riêng dưới dòng Tổng cộng tháng: Tổng cộng = Tổng tháng + nợ (hoặc − dư)
+const tuIsCarry=l=>l.k==='no'||l.k==='du'||(!l.k&&/^(nợ|trừ tiền dư|trả tiền dư|tiền dư|dư)(\s|$)/i.test(String(l.name||'').trim()));
+const tuSplit=lines=>{const L=lines||[],M=L.filter(l=>!tuIsCarry(l)),C=L.filter(tuIsCarry);return{M,C,mt:tuSum(M.map(l=>l.amt)),ct:tuSum(C.map(l=>l.amt))}};
+const tuMoT=ym=>'T'+(+String(ym).slice(5,7));
 const tuLqHit=n=>{const q=hpNorm(tuS().lq||'').trim();return!q||hpNorm(n||'').includes(q)};
 const tuLqBox=()=>`<label>Tìm theo họ tên<input data-tuf="lq" value="${esc(tuS().lq||'')}" placeholder="Gõ họ tên bé"></label>`;
 function tuLineCols(bills){const m=new Map();bills.forEach(b=>(b.lines||[]).forEach(l=>{if(!m.has(l.name))m.set(l.name,m.size)}));return[...m.keys()]}
@@ -15076,12 +15081,13 @@ function tuVLapPhieu(){const st=tuS(),c=tuCls(),B=tuBillsOf(st.ym);if(B===undefi
   <p class="small muted" style="margin:0">Em tính phiếu tháng ${ymLabel(st.ym)} theo Tham số học phí, Lịch tháng, Chế độ của bé, điểm danh tháng ${ymLabel(ymAdd(st.ym,-1))}, khoản đăng ký và phiếu tháng trước (nợ, dư). Tính xong em hiện bảng so sánh, cô xem rồi mới ghi. Phiếu đã thu tiền thì em giữ nguyên.</p></section>`;
   if(D&&D.ym===st.ym)return head+tuVDraft(D);
   if(st.ed)return head+tuVEdit();
-  const cols=tuLineCols(bills);
+  const cols0=tuLineCols(bills),cset=new Set(bills.flatMap(b=>(b.lines||[]).filter(tuIsCarry).map(l=>l.name))),ccols=cols0.filter(n=>cset.has(n)),cols=cols0.filter(n=>!cset.has(n)),mt=b=>tuSplit(b.lines).mt;
+  const cv=(b,n)=>tuSum((b.lines||[]).filter(l=>l.name===n).map(l=>l.amt));
   return head+`<section class="sheet stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Phiếu lớp ${esc(c?.name||'')} tháng ${ymLabel(st.ym)}: ${st.lq?`${bills.length}/${allB.length}`:allB.length} phiếu</h3><span class="small">Tổng ${tuM(tuSum(bills.map(b=>b.tong)))} đ</span></div>
-  ${!allB.length?'<div class="empty">Lớp này chưa có phiếu tháng này. Cô bấm Tính phiếu.</div>':!bills.length?'<div class="empty">Không có bé nào khớp tên cô tìm.</div>':`<div class="tablewrap tu-w"><table class="tu-t"><thead><tr><th>STT</th><th>Họ tên</th><th>Tổng tiền</th>${cols.map(n=>`<th>${esc(n)}</th>`).join('')}<th></th></tr></thead><tbody>
-  ${bills.map((b,i)=>`<tr><td class="c">${i+1}</td><td style="min-width:190px"><b>${esc(b.name)}</b><div class="tu-sub">${esc(b.no||'')}${b.manual&&b.src!=='sc'?' · đã sửa tay':''}</div>${tuPill(b)}${(b.warn||[]).map(w=>`<div class="tu-warn">${esc(w)}</div>`).join('')}</td><td class="n"><b>${tuM(b.tong)}</b></td>${cols.map(n=>{const v=tuSum((b.lines||[]).filter(l=>l.name===n).map(l=>l.amt));return`<td class="n">${v?tuM(v):''}</td>`}).join('')}
+  ${!allB.length?'<div class="empty">Lớp này chưa có phiếu tháng này. Cô bấm Tính phiếu.</div>':!bills.length?'<div class="empty">Không có bé nào khớp tên cô tìm.</div>':`<div class="tablewrap tu-w"><table class="tu-t"><thead><tr><th>STT</th><th>Họ tên</th><th>Tổng tiền</th>${cols.map(n=>`<th>${esc(n)}</th>`).join('')}<th>Tổng cộng ${tuMoT(st.ym)}</th>${ccols.map(n=>`<th>${esc(n)}</th>`).join('')}<th></th></tr></thead><tbody>
+  ${bills.map((b,i)=>`<tr><td class="c">${i+1}</td><td style="min-width:190px"><b>${esc(b.name)}</b><div class="tu-sub">${esc(b.no||'')}${b.manual&&b.src!=='sc'?' · đã sửa tay':''}</div>${tuPill(b)}${(b.warn||[]).map(w=>`<div class="tu-warn">${esc(w)}</div>`).join('')}</td><td class="n"><b>${tuM(b.tong)}</b></td>${cols.map(n=>{const v=cv(b,n);return`<td class="n">${v?tuM(v):''}</td>`}).join('')}<td class="n"><b>${tuM(mt(b))}</b></td>${ccols.map(n=>{const v=cv(b,n);return`<td class="n">${v?tuM(v):''}</td>`}).join('')}
     <td style="white-space:nowrap"><button class="btn sm" data-tu="ed" data-id="${b.id}">Sửa</button> <button class="btn sm" data-tu="printBill" data-id="${b.id}">In</button> ${tuPaid(b)?'':`<button class="btn sm warn" data-tu="delBill" data-id="${b.id}">${S.confirm==='tudb'+b.id?'Bấm lần nữa':'Xóa'}</button>`}</td></tr>`).join('')}
-  <tr class="tot"><td colspan="2">Tổng cộng</td><td class="n">${tuM(tuSum(bills.map(b=>b.tong)))}</td>${cols.map(n=>`<td class="n">${tuM(tuSum(bills.flatMap(b=>(b.lines||[]).filter(l=>l.name===n).map(l=>l.amt))))}</td>`).join('')}<td></td></tr></tbody></table></div>`}</section>`}
+  <tr class="tot"><td colspan="2">Tổng cộng</td><td class="n">${tuM(tuSum(bills.map(b=>b.tong)))}</td>${cols.map(n=>`<td class="n">${tuM(tuSum(bills.map(b=>cv(b,n))))}</td>`).join('')}<td class="n">${tuM(tuSum(bills.map(mt)))}</td>${ccols.map(n=>`<td class="n">${tuM(tuSum(bills.map(b=>cv(b,n))))}</td>`).join('')}<td></td></tr></tbody></table></div>`}</section>`}
 function tuVDraft(D){const st=tuS(),R=D.rows,cnt=k=>R.filter(x=>x.st===k).length,on=R.filter(x=>x.on&&x.st!=='giu'),V=R.map((x,i)=>[x,i]).filter(([x])=>tuLqHit(x.k.name));
   return`<section class="sheet stack tu-form"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Xem trước phiếu tháng ${ymLabel(D.ym)} (${D.label}): ${R.length} bé</h3>
     <div class="row"><button class="btn" data-tu="draftX">Hủy</button><button class="btn pri" data-tu="commit" ${on.length&&!st.busy?'':'disabled'}>${st.busy?'Đang ghi…':`Ghi ${on.length} phiếu`}</button></div></div>
@@ -15089,13 +15095,14 @@ function tuVDraft(D){const st=tuS(),R=D.rows,cnt=k=>R.filter(x=>x.st===k).length
   <p class="small muted" style="margin:0">Phiếu mới và phiếu tính lại có số tiền đổi được chọn sẵn. Phiếu kế toán đã sửa tay hoặc chuyển từ SC, cô tích chọn nếu muốn tính lại. Phiếu đã thu tiền em không tính lại.</p>
   <div class="tablewrap tu-w"><table class="tu-t"><thead><tr><th><input type="checkbox" data-tu="dAll" ${V.every(([x])=>x.on||x.st==='giu')?'checked':''}></th><th>Lớp</th><th>Họ tên</th><th>Trạng thái</th><th>Tổng cũ</th><th>Tổng mới</th><th>Các khoản</th></tr></thead><tbody>
   ${!V.length?'<tr><td colspan="7" class="c muted">Không có bé nào khớp tên cô tìm.</td></tr>':''}${V.map(([x,i])=>`<tr><td class="c"><input type="checkbox" data-tu="dOn" data-i="${i}" ${x.on?'checked':''} ${x.st==='giu'?'disabled':''}></td><td>${esc(x.c.name)}</td><td><b>${esc(x.k.name)}</b></td><td><span class="pill ${TU_DST[x.st][1]}">${TU_DST[x.st][0]}</span></td><td class="n">${x.old?tuM(x.old.tong):''}</td><td class="n"><b>${tuM(x.R.tong)}</b></td>
-    <td class="small">${x.R.lines.map(l=>`${esc(l.name)}: ${l.sl!==1?`${l.sl} × ${tuM(l.gia)} = `:''}<b>${tuM(l.amt)}</b>${l.note?` <span class="tu-sub">(${esc(l.note)})</span>`:''}`).join('<br>')}${x.R.warn.map(w=>`<div class="tu-warn">${esc(w)}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div></section>`}
+    <td class="small">${(()=>{const X=tuSplit(x.R.lines),ln=l=>`${esc(l.name)}: ${l.sl!==1?`${l.sl} × ${tuM(l.gia)} = `:''}<b>${tuM(l.amt)}</b>${l.note?` <span class="tu-sub">(${esc(l.note)})</span>`:''}`;
+      return X.M.map(ln).join('<br>')+`<div style="border-top:1px solid var(--line);margin-top:3px;padding-top:2px"><b>Tổng cộng ${tuMoT(D.ym)}: ${tuM(X.mt)}</b></div>`+(X.C.length?X.C.map(ln).join('<br>')+`<div style="border-top:1px solid var(--line);margin-top:3px;padding-top:2px"><b>Tổng cộng: ${tuM(x.R.tong)}</b></div>`:'')})()}${x.R.warn.map(w=>`<div class="tu-warn">${esc(w)}</div>`).join('')}</td></tr>`).join('')}</tbody></table></div></section>`}
 function tuLineOpts(yr){const P=hpParams(yr);return[...TU_AUTO.filter(a=>a[0]!=='nk').map(a=>[a[0],a[1]]),...P.nk.map(s=>['nk_'+s.k,s.name]),...tuItems(yr).map(i=>['m_'+i.k,i.name]),['khac','Khoản khác']]}
 function tuVEdit(){const st=tuS(),e=st.ed,yr=feeYear(st.ym),tong=tuSum(e.lines.map(l=>l.amt));
   return`<section class="sheet stack tu-form"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${esc(e.name)} · Phiếu ${esc(e.no||'')} tháng ${ymLabel(e.ym)}</h3><div class="row"><button class="btn" data-tu="edX">Thoát</button><button class="btn pri" data-tu="edSave">Lưu phiếu</button></div></div>
   <div class="tablewrap"><table class="tu-t"><thead><tr><th>STT</th><th>Tên khoản thu</th><th>SL</th><th>Đơn giá</th><th>Thành tiền</th><th>Ghi chú</th><th></th></tr></thead><tbody>
   ${e.lines.map((l,i)=>`<tr><td class="c">${i+1}</td><td><input class="tu-x" data-tue="name" data-i="${i}" value="${esc(l.name)}"></td><td><input class="tu-s" data-tue="sl" data-i="${i}" value="${esc(l.sl)}"></td><td><input class="tu-n" data-tue="gia" data-i="${i}" value="${hpMoney(l.gia)}"></td><td class="n"><b>${tuM(l.amt)}</b></td><td><input class="tu-x" data-tue="note" data-i="${i}" value="${esc(l.note||'')}"></td><td><button class="btn sm warn" data-tu="lnDel" data-i="${i}">Bỏ</button></td></tr>`).join('')}
-  <tr class="tot"><td colspan="4">Tổng tiền</td><td class="n">${tuM(tong)}</td><td colspan="2"></td></tr></tbody></table></div>
+  ${(()=>{const X=tuSplit(e.lines);return X.C.length?`<tr class="tot"><td colspan="4">Tổng cộng ${tuMoT(e.ym)} (không tính nợ, dư tháng trước)</td><td class="n">${tuM(X.mt)}</td><td colspan="2"></td></tr><tr class="tot"><td colspan="4">Tổng cộng (gồm nợ, dư tháng trước)</td><td class="n">${tuM(tong)}</td><td colspan="2"></td></tr>`:`<tr class="tot"><td colspan="4">Tổng cộng ${tuMoT(e.ym)}</td><td class="n">${tuM(tong)}</td><td colspan="2"></td></tr>`})()}</tbody></table></div>
   <div class="row"><select id="tuLnK">${tuLineOpts(yr).map(([k,n])=>`<option value="${k}">${esc(n)}</option>`).join('')}</select><button class="btn" data-tu="lnAdd">Thêm khoản</button></div>
   ${tuPaid(e.b)?`<p class="small" style="margin:0;color:var(--sun)">Phiếu đã thu ${tuM(tuPaid(e.b))} đ. Sửa số tiền thì phần còn phải thu thay đổi theo.</p>`:''}</section>`}
 async function tuEdSave(){const st=tuS(),e=st.ed;if(!e)return;const lines=e.lines.filter(l=>String(l.name).trim()&&Math.round(l.amt)).map(l=>({...l,name:String(l.name).trim()}));
@@ -15280,8 +15287,9 @@ const TU_PB_CSS=`@page{size:A4 portrait;margin:0}body{font-size:9.5pt;padding:0}
 function tuBillHtml(b){const L=b.lines||[];return`<div class="q${L.length>10?' sm':''}"><div class="tt"><div class="sc">${esc(prm('tenTruong'))}</div><h2>PHIẾU BÁO ĐÓNG TIỀN</h2><b>Tháng ${ymLabel(b.ym)}</b> &nbsp; <i>Số: ${esc(b.no||'')}</i></div>
   <div class="who">Họ tên trẻ: <b>${esc(b.name)}</b><br>Lớp: <b>${esc(b.cls||'')}</b></div>
   <table class="k"><thead><tr><th style="width:7mm">TT</th><th>Khoản thu</th><th style="width:26mm">Số tiền</th></tr></thead><tbody>
-  ${L.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${esc(l.name)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')}
-  <tr><td colspan="2"><b>Tổng cộng</b></td><td class="n"><b>${tuM(b.tong)}</b></td></tr>${tuPaid(b)?`<tr><td colspan="2">Đã thu</td><td class="n">${tuM(tuPaid(b))}</td></tr><tr><td colspan="2"><b>Còn phải đóng</b></td><td class="n"><b>${tuM(Math.max(0,tuRest(b)))}</b></td></tr>`:''}
+  ${(()=>{const X=tuSplit(L);return X.M.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${esc(l.name)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')
+    +`<tr><td colspan="2"><b>Tổng cộng ${tuMoT(b.ym)}</b></td><td class="n"><b>${tuM(X.mt)}</b></td></tr>`
+    +(X.C.length?X.C.map(l=>`<tr><td></td><td>${esc(l.name)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')+`<tr><td colspan="2"><b>Tổng cộng</b></td><td class="n"><b>${tuM(b.tong)}</b></td></tr>`:'')})()}${tuPaid(b)?`<tr><td colspan="2">Đã thu</td><td class="n">${tuM(tuPaid(b))}</td></tr><tr><td colspan="2"><b>Còn phải đóng</b></td><td class="n"><b>${tuM(Math.max(0,tuRest(b)))}</b></td></tr>`:''}
   <tr class="ch"><td colspan="3"><i>Bằng chữ: ${esc(bgChu(Math.max(0,b.tong-tuPaid(b))))}.</i></td></tr></tbody></table>
   <table class="sg"><tr><td><i>${tuNgayIn()}</i><br><b>Kế toán</b><br><br><br><br><b>${esc(prm('nguoiLapHP'))}</b></td></tr></table></div>`}
 const tuNgayIn=()=>{const d=new Date();return`Ngày ${String(d.getDate()).padStart(2,'0')} tháng ${String(d.getMonth()+1).padStart(2,'0')} năm ${d.getFullYear()}`};
