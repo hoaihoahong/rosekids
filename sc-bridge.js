@@ -19,6 +19,9 @@ function scBridge(RK,WANT){
   function mKey(t){var m=String(t||'').match(/(\d{1,2})\s*\/\s*(\d{4})/);return m?+m[2]*12+ +m[1]:0}
   function mPrev(t){var m=String(t||'').match(/(\d{1,2})\s*\/\s*(\d{4})/);if(!m)return'';var a=+m[1]-1,y=+m[2];if(!a){a=12;y--}return(a<10?'0':'')+a+'/'+y}
   var m2a='',m2b='';
+  /* các tháng từ a đến b (tính cả 2 đầu; a = b là 1 tháng; ghi ngược thì tự đảo) */
+  function mRange(a,b){var x=mKey(a),y=mKey(b),r=[];if(!x||!y)return r;if(x>y){var t=x;x=y;y=t}
+    for(var k=x;k<=y&&r.length<=12;k++){var mo=(k-1)%12+1,yr=Math.floor((k-1)/12);r.push((mo<10?'0':'')+mo+'/'+yr)}return r}
   /* “10” hoặc “10/2026” → “10/2026” (năm lấy theo tháng đang chọn trên SC) */
   function mFix(t,cur){var m=String(t||'').match(/^\s*(\d{1,2})\s*(?:[\/\-.]\s*(\d{4}))?\s*$/);if(!m||+m[1]<1||+m[1]>12)return'';var y=m[2]||(String(cur).match(/\d{4}/)||[''])[0];return y?(m[1].length<2?'0':'')+m[1]+'/'+y:''}
   function esc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
@@ -29,14 +32,14 @@ function scBridge(RK,WANT){
       '<div>Đã lấy <b>'+files.length+'</b> file'+(files.length?': '+fileList():'')+'</div>'+
       (note?'<div style="margin-top:6px;color:#a3214a;white-space:pre-line">'+esc(note)+'</div>'+(newP?'<div>'+bt('new','Mở tab RoseKids mới')+'</div>':''):'')+
       '<div style="margin-top:6px">'+(busy?bt('stop','Dừng'):bt('auto','Tự lấy tất cả lớp',!files.length))+'</div>'+
-      (busy?'':'<div style="margin-top:6px">Hai tháng: <input id="rk-m1" value="'+esc(m2a||mPrev(m))+'" style="width:68px"> và <input id="rk-m2" value="'+esc(m2b||m)+'" style="width:68px"> '+bt('auto2','Tự lấy 2 tháng')+'</div>')+'<div>'+
+      (busy?'':'<div style="margin-top:6px">Từ tháng <input id="rk-m1" value="'+esc(m2a||mPrev(m))+'" style="width:68px"> đến tháng <input id="rk-m2" value="'+esc(m2b||m)+'" style="width:68px"> '+bt('auto2','Tự lấy các tháng này')+'<div style="font-size:12px;color:#666">Lấy 1 tháng thì ghi 2 ô giống nhau, vd 12/2026 đến 12/2026.</div></div>')+'<div>'+
       (files.length&&!busy?bt('st','Gửi sang RoseKids (sổ thu)',true)+bt('clr','Xóa danh sách'):'')+'</div>'+
       (/theo-doi-phieu-thu/.test(location.pathname)?'<div style="margin-top:8px;border-top:1px solid #eee;padding-top:6px">'+(busy?'':bt('how','Gửi hình thức thu sang RoseKids',true))+'<div style="font-size:12px;color:#666">Đọc cột Hình thức thu (Tiền mặt, Chuyển khoản) của mọi lớp trong tháng đang chọn, gửi sang RoseKids theo số biên lai.</div></div>':'')+
       '<div style="margin-top:8px;border-top:1px solid #eee;padding-top:6px">'+bt('hs','Gửi DSHS sang RoseKids',true)+'<div style="font-size:12px;color:#666">Lấy danh sách học sinh mọi lớp của năm học đang chọn trên SC, RoseKids so sánh rồi cô duyệt mới ghi.</div></div>'+
       '<div>'+bt('dg','Chép thông tin trang')+'</div>'+
       '<div style="margin-top:6px;font-size:12px;color:#666">Cô cũng có thể tự chọn lớp rồi bấm nút Xuất Excel của SC: em giữ file lại ở đây, không lưu xuống máy.</div>'}
   box.addEventListener('click',function(e){e.stopPropagation();var b=e.target.closest('[data-rk]');if(!b)return;var a=b.getAttribute('data-rk');
-    if(a==='x'){box.style.display='none';on=false}else if(a==='auto')setTimeout(auto,50);else if(a==='auto2'){m2a=(box.querySelector('#rk-m1')||{}).value||'';m2b=(box.querySelector('#rk-m2')||{}).value||'';var cur=fText(fld('thang hoc')),ms=[m2a,m2b].map(function(t){return mFix(t,cur)}).filter(Boolean);if(ms.length<2||ms[0]===ms[1]){msg('Cô ghi 2 tháng khác nhau, dạng 10/2026 và 11/2026.');return}setTimeout(function(){auto(ms)},50)}else if(a==='stop'){busy=false;msg('Đã dừng.')}
+    if(a==='x'){box.style.display='none';on=false}else if(a==='auto')setTimeout(auto,50);else if(a==='auto2'){m2a=(box.querySelector('#rk-m1')||{}).value||'';m2b=(box.querySelector('#rk-m2')||{}).value||'';var cur=fText(fld('thang hoc')),ms=mRange(mFix(m2a,cur),mFix(m2b,cur));if(!ms.length){msg('Cô ghi tháng dạng 11/2026 (từ tháng, đến tháng). Lấy 1 tháng thì ghi 2 ô giống nhau.');return}if(ms.length>12){msg('Mỗi lần em lấy tối đa 12 tháng, cô chia nhỏ khoảng tháng giúp em.');return}setTimeout(function(){auto(ms)},50)}else if(a==='stop'){busy=false;msg('Đã dừng.')}
     else if(a==='st'||a==='kt')send('sothu');else if(a==='clr'){files=[];howBy={};msg('')}else if(a==='dg')diag();else if(a==='hs')setTimeout(sendHs,50);else if(a==='how')setTimeout(sendHow,50);else if(a==='new')openNew(newP)});
   /* ô chọn theo nhãn (Khối học/độ tuổi, Lớp học, Tháng học): ô select thường hoặc ô tự làm của SC */
   function vis(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(e.ownerDocument.defaultView||window).getComputedStyle(e).visibility!=='hidden'}
@@ -166,7 +169,7 @@ function scBridge(RK,WANT){
           if(await getOne(ls[j],month,slow))have[mk+'|'+key]=1;else nl('THIEU '+ls[j]+' (luot '+(pass+1)+')')}}}
     WANT.forEach(function(w){if(!have[mk+'|'+w])miss.push(w+(months.length>1?' ('+month+')':''))})}
     busy=false;
-    msg(miss.length?'Chưa lấy được: '+miss.join(', ')+'. Cô chọn tay các lớp này rồi bấm nút Excel của SC (em giữ file lại), hoặc bấm “Tự lấy tất cả lớp” lần nữa: em chỉ lấy thêm lớp còn thiếu.':(months.length>1?'Xong '+files.length+' file của '+months.join(' và ')+'. Cô bấm “Gửi sang RoseKids (sổ thu)” để RoseKids lưu từng tháng và lập danh sách bé mới.':'Xong '+files.length+' lớp. Cô bấm “Gửi sang RoseKids (sổ thu)”.'))}
+    msg(miss.length?'Chưa lấy được: '+miss.join(', ')+'. Cô chọn tay các lớp này rồi bấm nút Excel của SC (em giữ file lại), hoặc bấm “Tự lấy tất cả lớp” lần nữa: em chỉ lấy thêm lớp còn thiếu.':(months.length>1?'Xong '+files.length+' file của '+months.join(', ')+'. Cô bấm “Gửi sang RoseKids (sổ thu)” để RoseKids lưu từng tháng và lập danh sách bé mới.':'Xong '+files.length+' lớp. Cô bấm “Gửi sang RoseKids (sổ thu)”.'))}
   /* gửi sang RoseKids */
   function payload(p){return{rk:'sc-files',id:pid,purpose:p,files:files.map(function(f){return{name:f.name,lop:f.lop,buf:f.buf}}),how:Object.keys(howBy).map(function(m){return{month:m,rows:howBy[m]}})}}
   var pid='';
