@@ -15158,6 +15158,7 @@ const TU_CSS=`<style>
 .tu-pay{display:grid;grid-template-columns:minmax(180px,1.3fr) minmax(220px,1.3fr) minmax(150px,1fr) minmax(160px,1fr) minmax(220px,2.2fr);gap:14px;align-items:end}.tu-pay label{display:flex;flex-direction:column;gap:6px;font-size:1rem;font-weight:700}
 .tu-pay input,.tu-pay select{width:100%;box-sizing:border-box;font-size:1.15rem;padding:10px 12px;min-height:46px;border:1.5px solid var(--line);border-radius:8px}.tu-pay input:focus,.tu-pay select:focus{border-color:var(--rose);outline:2px solid var(--rose-soft)}
 .tu-pay .dmy{display:flex;gap:6px;align-items:center;width:100%}.tu-pay .dmy .dmy-tx{flex:1;min-width:0}.tu-pay .dmy .btn{min-height:46px;padding:0 12px}@media(max-width:800px){.tu-pay{grid-template-columns:1fr 1fr}}
+.tu-q{flex:1 1 320px}.tu-q input{width:100%;box-sizing:border-box;font-size:1.1rem;padding:9px 12px;min-height:42px}
 .tu-ck{width:24px;height:24px;cursor:pointer;accent-color:var(--rose);vertical-align:middle}tr.tu-on>td{background:var(--rose-soft)!important}
 .tu-acts{display:flex;flex-direction:column;gap:4px;align-items:center}.tu-acts .btn{min-width:78px;white-space:nowrap}.tu-sub{font-size:.82em;color:var(--muted)}
 </style>`;
@@ -15298,11 +15299,14 @@ async function tuCellSave(id,col,raw){const st=tuS(),x=(tuBillsOf(st.ym)||[]).fi
 
 /* Thu tiền */
 // Phiếu ở màn Thu tiền theo bộ lọc Tháng, Lớp, Trạng thái, Tìm bé
-const tuTtBills=(st,B)=>B.filter(b=>!st.cls||b.classId===st.cls).filter(b=>!st.tst||tuSt(b)===st.tst).filter(b=>!st.q||hpNorm(b.name+' '+b.no).includes(hpNorm(st.q))).sort((a,b)=>(a.cls||'').localeCompare(b.cls||'','vi')||String(a.no).localeCompare(String(b.no)));
+// Lọc lần thu: Ngày thu từ ... đến ... (mặc định đầu tháng đang chọn đến hôm nay), Người thu, Hình thức. Phiếu chưa có lần thu vẫn hiện khi Người thu và Hình thức để Tất cả
+const tuTtFrom=st=>st.tf===undefined?(st.ym<hpToday().slice(0,7)?st.ym:hpToday().slice(0,7))+'-01':st.tf,tuTtTo=st=>st.tt===undefined?hpToday():st.tt;
+const tuTtPay=(st,p)=>{const f=tuTtFrom(st),t=tuTtTo(st);return(!f||p.date>=f)&&(!t||p.date<=t)&&(!st.tby||tuByFull(p)===st.tby)&&(!st.thw||p.how===st.thw)};
+const tuTtBills=(st,B)=>B.filter(b=>!st.cls||b.classId===st.cls).filter(b=>!st.tst||tuSt(b)===st.tst).filter(b=>{const P=b.pays||[];return P.length?P.some(p=>tuTtPay(st,p)):!st.tby&&!st.thw}).filter(b=>!st.q||hpNorm(b.name+' '+b.no).includes(hpNorm(st.q))).sort((a,b)=>(a.cls||'').localeCompare(b.cls||'','vi')||String(a.no).localeCompare(String(b.no)));
 function tuVThuTien(){const st=tuS(),B=tuBillsOf(st.ym);if(B===undefined)return'<div class="empty">Đang tải…</div>';const seq=tuSeqOf(feeYear(hpToday().slice(0,7)));
   const bills=tuTtBills(st,B);
   const sel=bills.filter(b=>st.sel[b.id]&&tuRest(b)>0);
-  return`<section class="sheet stack"><div class="tu-bar">${tuBarYmCls(st,true)}<label>Trạng thái<select data-tuf="tst"><option value="">Tất cả</option>${['da','chua','mot','chuyen','am'].map(k=>`<option value="${k}"${k===st.tst?' selected':''}>${TU_ST[k][0]}</option>`).join('')}</select></label><label>Tìm bé<input data-tuf="q" value="${esc(st.q)}" placeholder="Tên bé, số phiếu"></label><button class="btn" data-tu="xlsNo" title="Các bé còn nợ theo bộ lọc đang chọn, có tiêu đề và ký tên Thủ quỹ, Hiệu trưởng">Xuất Excel DS nợ học phí</button></div>
+  return`<section class="sheet stack"><div class="tu-bar">${tuBarYmCls(st,true)}<label>Trạng thái<select data-tuf="tst"><option value="">Tất cả</option>${['da','chua','mot','chuyen','am'].map(k=>`<option value="${k}"${k===st.tst?' selected':''}>${TU_ST[k][0]}</option>`).join('')}</select></label><label>Ngày thu từ<input type="date" data-tuf="tf" value="${esc(tuTtFrom(st))}"></label><label>đến ngày<input type="date" data-tuf="tt" value="${esc(tuTtTo(st))}"></label><label>Người thu<select data-tuf="tby"><option value="">Tất cả</option>${[...new Set(B.flatMap(b=>(b.pays||[]).map(tuByFull)).filter(Boolean))].sort((a,c)=>a.localeCompare(c,'vi')).map(n=>`<option${n===st.tby?' selected':''}>${esc(n)}</option>`).join('')}</select></label><label>Hình thức<select data-tuf="thw"><option value="">Tất cả</option><option value="ck"${st.thw==='ck'?' selected':''}>CK</option><option value="tm"${st.thw==='tm'?' selected':''}>TM</option></select></label><label class="tu-q">Tìm bé<input data-tuf="q" value="${esc(st.q)}" placeholder="Gõ tên bé hoặc số phiếu"></label></div>
   <p class="small muted" style="margin:0">Bấm <b>Thu</b> ở từng phiếu để ghi số tiền phụ huynh đóng; em cấp số biên lai tiếp theo (${esc(tuBlTxt(seq,(+seq?.n||0)+1))}) và in biên lai. Tích nhiều phiếu rồi bấm Thu đủ để ghi một lần.</p>
   ${sel.length?`<div class="row"><b>${sel.length} phiếu đã chọn, ${tuM(tuSum(sel.map(tuRest)))} đ</b><button class="btn pri" data-tu="bulk" data-how="tm">Thu đủ bằng tiền mặt</button><button class="btn pri" data-tu="bulk" data-how="ck">Thu đủ bằng chuyển khoản</button><button class="btn" data-tu="selX">Bỏ chọn</button></div>`:''}
   ${st.pay?tuVPay():''}
@@ -15734,7 +15738,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-tu]'
   }catch(er){console.warn(er);st.busy=false;st.err=tuErr(er);render()}});
 document.addEventListener('change',e=>{const t=e.target,st=tuS();
   if(t.dataset.tuce){tuCellSave(t.dataset.tuce,t.dataset.col,t.value);return}
-  if(t.dataset.tuf){const f=t.dataset.tuf;st[f]=t.value;if(f==='ym'){st.draft=null;st.ed=null;st.pay=null;st.regEd=null;st.sel={};st.bl={from:'',to:'',cls:st.bl.cls,how:st.bl.how}}if(f==='cls'){st.draft=null;st.ed=null;st.regEd=null}if(f==='kidCls')st.kid='';render();return}
+  if(t.dataset.tuf){const f=t.dataset.tuf;st[f]=t.value;if(f==='ym'){st.tf=st.tt=undefined;st.draft=null;st.ed=null;st.pay=null;st.regEd=null;st.sel={};st.bl={from:'',to:'',cls:st.bl.cls,how:st.bl.how}}if(f==='cls'){st.draft=null;st.ed=null;st.regEd=null}if(f==='kidCls')st.kid='';render();return}
   if(t.dataset.tub){st.bl[t.dataset.tub]=t.value;render();return}
   if(t.dataset.tui){const its=st.itEd||(st.itEd=tuItems(feeYear(st.ym))),i=its[+t.dataset.i];if(!i)return;const f=t.dataset.tui;i[f]=f==='on'?t.checked:f==='gia'?hpNum(t.value):t.value;if(f==='gia')t.value=hpMoney(i.gia);return}
   if(t.dataset.tue){const l=st.ed?.lines[+t.dataset.i];if(!l)return;const f=t.dataset.tue;l[f]=f==='sl'?(+String(t.value).replace(',','.')||0):f==='gia'?hpNum(t.value):t.value;if(f==='sl'||f==='gia'){l.amt=Math.round((+l.sl||0)*(+l.gia||0));render()}return}
