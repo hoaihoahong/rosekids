@@ -9386,7 +9386,8 @@ function toastOpen(msg,rel,dir,pk){pk=pk||wfPathKey();const pGet=()=>{try{return
       const fx=wfFix(root,rel,dir);if(fx!==pGet()){try{localStorage.setItem(pk,fx)}catch(er){}}wfOpen(fx+'\\'+rel)}else if(ev.target.closest('[data-tfclose],.toast-x')){clearTimeout(toast.h);e.hidden=true}};clearTimeout(toast.h);toast.h=setTimeout(()=>e.hidden=true,20000)}
 /* ---- rkXlsx: hàm định dạng Excel dùng chung (cô dặn: mọi nút xuất Excel gọi hàm này để file đẹp như mẫu rồi mới xuất dữ liệu) ----
    Ghi thẳng file xlsx bằng JSZip (thư viện xlsx bản miễn phí không ghi được định dạng). Kiểu chữ Tahoma như mẫu Phiếu kê chợ của trường.
-   sheets: [{name, rows:[[giá trị hoặc {v,z,t}…]], sty:[[kiểu…]] (hoặc 1 số cho cả dòng), h:[chiều cao dòng], merges:[[r1,c1,r2,c2]] (từ 0), widths:[độ rộng cột], landscape}]
+   sheets: [{name, rows:[[giá trị hoặc {v,z,t}…]], sty:[[kiểu…]] (hoặc 1 số cho cả dòng), h:[chiều cao dòng], merges:[[r1,c1,r2,c2]] (từ 0), widths:[độ rộng cột], landscape,
+   printRows:[r1,r2] (từ 0: các dòng tiêu đề bảng in lặp lại khi sang trang 2)}]
    Kiểu ô (số trong RK_XB): 0 thường, 1 chữ trái, 2 tiêu đề 12 đậm giữa, 3 chữ giữa trên, 4 đầu bảng (đậm, nền xanh nhạt, khung), 5 nhãn nhóm (đậm, nền cam nhạt, khung),
    6 tiền nhóm, 7 ô giữa có khung, 8 chữ trái có khung, 9 số có khung, 10 tiền có khung, 11 nhãn tổng (đậm phải, khung), 12 tiền tổng, 13 chữ trái có khung không xuống dòng,
    14 chữ phải (Trang), 15 chữ nghiêng giữa, 16 đậm giữa, 17 đậm trái. Muốn định dạng số riêng thì ghi [kiểu, 'mã định dạng'] hoặc ô {v, z:'mã định dạng'}. */
@@ -9417,7 +9418,7 @@ ${sh.merges?.length?`<mergeCells count="${sh.merges.length}">${sh.merges.map(([a
   const z=new JSZip(),N=sheets.length;
   z.file('[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${sheets.map((_,i)=>`<Override PartName="/xl/worksheets/sheet${i+1}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`);
   z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
-  const used=new Set();z.file('xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh,i)=>{let nm=String(sh.name||'Sheet'+(i+1)).replace(/[\\\/?*\[\]:]/g,' ').slice(0,31)||'Sheet'+(i+1);while(used.has(nm.toLowerCase()))nm=nm.slice(0,28)+'_'+(i+1);used.add(nm.toLowerCase());return`<sheet name="${x(nm)}" sheetId="${i+1}" r:id="rId${i+1}"/>`}).join('')}</sheets></workbook>`);
+  const used=new Set();z.file('xl/workbook.xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheets.map((sh,i)=>{let nm=String(sh.name||'Sheet'+(i+1)).replace(/[\\\/?*\[\]:]/g,' ').slice(0,31)||'Sheet'+(i+1);while(used.has(nm.toLowerCase()))nm=nm.slice(0,28)+'_'+(i+1);used.add(nm.toLowerCase());sheets[i]._nm=nm;return`<sheet name="${x(nm)}" sheetId="${i+1}" r:id="rId${i+1}"/>`}).join('')}</sheets>${(pt=>pt.length?`<definedNames>${pt.join('')}</definedNames>`:'')(sheets.map((sh,i)=>sh.printRows?`<definedName name="_xlnm.Print_Titles" localSheetId="${i}">'${x(sh._nm.replace(/'/g,"''"))}'!$${sh.printRows[0]+1}:$${sh.printRows[1]+1}</definedName>`:'').filter(Boolean))}</workbook>`);
   z.file('xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${sheets.map((_,i)=>`<Relationship Id="rId${i+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i+1}.xml"/>`).join('')}<Relationship Id="rId${N+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
   z.file('xl/styles.xml',styles);xmls.forEach((s,i)=>z.file(`xl/worksheets/sheet${i+1}.xml`,s));
   return dlSave(await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),file)}
@@ -11739,7 +11740,7 @@ function ddVNgay(){
       <div class="ddc ddb">${['+','P','K'].map(t=>{const on=M[k.id]===t;return`<button class="btn sm" data-hp="ddMark" data-id="${k.id}" data-t="${t}" ${can?'':'disabled'} title="${ATT_MARK[t][0]}" style="${on?`background:${MC[t]};border-color:${MC[t]};color:#fff`:`color:${MC[t]}`}">${t==='+'?'C':t}</button>`}).join('')}</div>
       <div class="ddc ddn" style="flex-wrap:wrap">${ddStuNote(k)&&!String(NT[k.id]||'').trim()?`<span class="pill st-nhap">${esc(ddStuNote(k))}</span>`:''}${M[k.id]==='P'||M[k.id]==='K'||NT[k.id]||ddStuNote(k)?`<input type="text" data-ddnote="${k.id}" value="${esc(NT[k.id]||'')}" placeholder="${M[k.id]==='P'||M[k.id]==='K'?'Lý do nghỉ':'Ghi chú hôm nay (thay ghi chú cũ)'}" ${can?'':'disabled'} style="flex:1;min-width:120px">`:''}</div>`).join('')}${ddVGv(c,st,can)}</div>
 
-    <div class="row">${can?`<button class="btn pri" data-hp="ddSave">Lưu điểm danh</button>`:''}<button class="btn" data-hp="ddPrint" title="In hoặc lưu PDF: điểm danh học sinh và giáo viên ngày này, có chữ ký giáo viên">In</button></div></section>`}
+    <div class="row">${can?`<button class="btn pri" data-hp="ddSave">Lưu điểm danh</button>`:''}${c._vp?'':`<button class="btn" data-hp="ddXlsMonth" title="Xuất file Excel điểm danh cả tháng của lớp (in ngang, in được ngay)">Xuất Excel tháng ${ymOf(iso).slice(5,7)}/${ymOf(iso).slice(0,4)}</button>`}<button class="btn" data-hp="ddPrint" title="In hoặc lưu PDF: điểm danh học sinh và giáo viên ngày này, có chữ ký giáo viên">In</button></div></section>`}
 // In điểm danh học sinh và giáo viên trong ngày (A4 dọc): tiêu đề cơ quan (xã), trường; bảng học sinh, bảng giáo viên;
 // cuối trang chỉ có ô ký giáo viên. GV có mặt, nghỉ 0,5 ngày, nghỉ theo giờ, GV hỗ trợ: chèn chữ ký đã tải lên; GV nghỉ 1 ngày: không chèn chữ ký.
 async function ddPrint(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks){toast('Chưa có dữ liệu điểm danh để in');return}
@@ -11772,6 +11773,37 @@ async function ddPrint(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks){toast(
   const go=()=>{W.focus();W.print();setTimeout(()=>f.remove(),60000)};
   Promise.all([...W.document.images].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r}))).then(()=>setTimeout(go,150));
   if(st.marks.dirty)toast('Lưu ý: điểm danh trên màn hình chưa lưu, bản in lấy theo màn hình hiện tại')}
+// Xuất Excel điểm danh học sinh 1 tháng của lớp (cô yêu cầu 30/11/2026): tháng có dữ liệu thì điền +, P, K; chưa có thì xuất bảng trắng để điền tay.
+// Có tên cơ quan, trường, lớp, tên GV; dòng "ngày ... tháng ... năm ..." để trống; ô ký GV. A4 ngang, vừa bề ngang 1 trang, lớp đông thì sang trang 2 (lặp dòng tiêu đề bảng).
+// Tên file: Tháng MM-YYYY Lớp <tên lớp>.xlsx. Dùng hàm định dạng chung rkXlsx.
+async function ddXlsMonth(){const st=ddS(),c=ddCls(st.cls);if(!c||c._vp)return;const ym=ymOf(st.date),N=ymDays(ym),mm=ym.slice(5,7),yy=ym.slice(0,4);
+  const docs=hpAtt(ym,hpCode(c));if(docs===undefined){toast('Đang tải điểm danh tháng, cô bấm lại sau giây lát');return}
+  const G=hpAttGrid((docs||[]).filter(d=>d.classId===c.id||d.cls===hpCode(c))),has=Object.keys(G).length>0;
+  const first=ymDate(ym,1),last=ymDate(ym,N),ref=last<hpToday()?last:hpToday()<first?first:hpToday();
+  const k0=hpKidsOn(c,ref),ids=new Set(k0.map(k=>k.id)),kids=[...k0,...S.children.filter(k=>G[k.id]&&!ids.has(k.id)).sort(viSort)];
+  const gv=teachersOf(c).map(x=>x.name||x.id).filter(Boolean);
+  const days=Array.from({length:N},(_,i)=>ymDate(ym,i+1)),NC=2+N+3;
+  const rows=[],sty=[],h=[],M=[];const add=(r,t,ht)=>{rows.push(r);sty.push(t);h.push(ht||null);return rows.length-1};
+  const full=(v,t,ht)=>{const r=add([v],t,ht);M.push([r,0,r,NC-1])};
+  full(String(prm('coQuan')||'').toUpperCase(),17);
+  full(String(prm('tenTruong')||'Trường Mầm Non Hoa Hồng').toUpperCase(),17);
+  full(`BẢNG ĐIỂM DANH HỌC SINH THÁNG ${mm}/${yy}`,2,24);
+  full(`Lớp: ${c.name}${gv.length?`          Giáo viên: ${gv.join(', ')}`:''}`,16,18);
+  add([],0,6);
+  const h1=add(['STT','Họ và tên',...days.map((_,i)=>i+1),'Tổng hợp','',''],4,18);M.push([h1,0,h1+1,0],[h1,1,h1+1,1],[h1,2+N,h1,NC-1]);
+  add(['','',...days.map(d=>WD[wdOf(d)]),'Có mặt','Có phép','Không phép'],4,30);
+  const cnt=(k,t)=>days.filter(d=>G[k.id]?.[d]===t).length,bs=[7,13,...days.map(()=>7),7,7,7];
+  kids.forEach((k,i)=>{const any=!!G[k.id];add([i+1,k.name,...days.map(d=>G[k.id]?.[d]||''),...(any?[cnt(k,'+'),cnt(k,'P'),cnt(k,'K')]:['','',''])],bs,16)});
+  if(!kids.length)add(['','Lớp chưa có học sinh',...days.map(()=>''),'','',''],bs,16);
+  const sum=t=>has?kids.reduce((a,k)=>a+cnt(k,t),0):'';
+  const tr=add(['Tổng có mặt','',...days.map(d=>kids.some(k=>G[k.id]?.[d])?kids.filter(k=>G[k.id]?.[d]==='+').length:''),sum('+'),sum('P'),sum('K')],[11,11,...days.map(()=>7),7,7,7],16);M.push([tr,0,tr,1]);
+  full('Ký hiệu: + có mặt, P nghỉ có phép, K nghỉ không phép.',1);
+  // ô ký giáo viên bên phải; dòng ngày tháng năm để trống
+  const sc=Math.max(2,NC-14),right=(v,t)=>{const r=add([...Array(sc).fill(''),v],[...Array(sc).fill(0),t]);M.push([r,sc,r,NC-1])};
+  add([],0,8);right('.............., ngày ....... tháng ....... năm 20.......',15);right('GIÁO VIÊN',16);right('(Ký, ghi rõ họ tên)',15);
+  add([],0);add([],0);add([],0);right(gv.join('          '),16);
+  await rkXlsx([{name:`T${mm}-${yy} ${c.name}`,rows,sty,h,merges:M,widths:[4.5,24,...days.map(()=>3.3),6.5,6.5,7.5],freeze:h1+2,landscape:true,printRows:[h1,h1+1]}],`Tháng ${mm}-${yy} Lớp ${c.name}.xlsx`);
+  toast(has?`Đã xuất điểm danh tháng ${mm}/${yy} lớp ${c.name}`:`Tháng ${mm}/${yy} lớp ${c.name} chưa có điểm danh, em xuất bảng trắng để cô điền`)}
 async function ddSave(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks)return;const iso=st.date;
   if(!hpCanEditAtt(iso)){toast('Ngày này đã quá 3 ngày, cô nhờ kế toán sửa giúp');return}
   const at=new Date().toLocaleString('sv').replace(' ','T'),code=hpCode(c),own=new Set(teachersOf(c).map(x=>x.id));
@@ -12004,6 +12036,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hp]'
   if(a==='ddMark'){const M=dd.marks?.m;if(!M||M[b.dataset.id]===b.dataset.t)return;M[b.dataset.id]=b.dataset.t;dd.marks.dirty=true;render();return}
   if(a==='ddSave'){ddSave();return}
   if(a==='ddPrint'){ddPrint();return}
+  if(a==='ddXlsMonth'){ddXlsMonth();return}
   if(a==='ddSisoRefresh'){ddSisoPut(dd.date,{});toast('Đã lấy lại số liệu từ Điểm danh');render();return}
   if(a==='ddSisoClear'){if(S.confirm!=='sisoClr'){S.confirm='sisoClr';toast('Bấm Xoá toàn bộ lần nữa để xoá hết các ô');return}S.confirm=null;const E={};(dd.sisoView||[]).forEach(v=>E[v.key]={si:'',co:'',vang:'',note:''});ddSisoPut(dd.date,E);render();return}
   if(a==='ddPng'){const bl=await ddSisoPng(dd.date,dd.sisoView||[]);if(!bl){toast('Chưa tạo được ảnh');return}const f=new File([bl],`si-so-${dd.date}.png`,{type:'image/png'});
