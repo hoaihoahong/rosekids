@@ -11721,6 +11721,7 @@ function ddVGv(c,st,can){const mine=teachersOf(c),own=new Set(mine.map(x=>x.id))
     <div class="ddsec" style="${bg}"><b style="color:${Y}">GV hỗ trợ</b>${B(!htOn,Y,'data-hp="ddHtOn" data-v="0"','Không')}${B(!!htOn,Y,'data-hp="ddHtOn" data-v="1"','Có')}</div>${htRows}`}
 function ddVNgay(){
   const st=ddS(),c=ddCls(st.cls),iso=st.date;const docs=hpAtt(ymOf(iso),hpCode(c)),sdocs=hpStaffAtt(ymOf(iso),hpCode(c));void S.children;
+  if(ddAllRead()){hpAtt(ymOf(iso));hpStaffAtt(ymOf(iso))}// nạp sẵn dữ liệu toàn trường cho nút In, Excel toàn trường
   if(docs===undefined||sdocs===undefined||!lazyReady('children'))return`<div class="empty">Đang tải…</div>`;
   const doc=(docs||[]).find(d=>d.id===ddDocId(iso,c));
   // bé học theo ngày, học thứ 7 xếp xuống cuối danh sách
@@ -11731,7 +11732,7 @@ function ddVNgay(){
     if(c._vp&&can&&w!==0&&!Object.keys(st.marks.gv).length)st.marks.dirty=true;
     if(can&&w!==0)kids.forEach(k=>{if(!st.marks.m[k.id]){st.marks.m[k.id]=k.status==='Tạm nghỉ'||ddStuNote(k)?'P':'+';st.marks.dirty=true}})}
   const M=st.marks.m,NT=st.marks.notes;const MC={'+':'var(--leaf)','P':'var(--sun)','K':'var(--rose)'};const n=t=>kids.filter(k=>M[k.id]===t).length;
-  return`<section class="sheet stack"><div class="row">${ddClasses().length>1?hpClsPick('ddCls',st.cls):`<b>Lớp ${esc(c.name)}</b>`}<label class="row small" style="font-weight:500">Ngày <input type="date" id="ddDate" value="${esc(iso)}" max="${hpToday()}"></label><span class="small muted">${WD[w]}</span><span style="flex:1"></span>${c._vp?'':`<button class="btn" data-hp="ddXlsMonth" title="Xuất file Excel điểm danh cả tháng của lớp (in ngang, in được ngay)">Xuất Excel tháng ${ymOf(iso).slice(5,7)}/${ymOf(iso).slice(0,4)}</button>`}<button class="btn" data-hp="ddPrint" title="In hoặc lưu PDF: điểm danh học sinh và giáo viên ngày này, có chữ ký giáo viên">In</button></div>
+  return`<section class="sheet stack"><div class="row">${ddClasses().length>1?hpClsPick('ddCls',st.cls):`<b>Lớp ${esc(c.name)}</b>`}<label class="row small" style="font-weight:500">Ngày <input type="date" id="ddDate" value="${esc(iso)}" max="${hpToday()}"></label><span class="small muted">${WD[w]}</span><span style="flex:1"></span>${c._vp?'':`<button class="btn" data-hp="ddXlsMonth" title="Xuất file Excel điểm danh cả tháng của lớp (in ngang, in được ngay)">Xuất Excel tháng ${ymOf(iso).slice(5,7)}/${ymOf(iso).slice(0,4)}</button>`}<button class="btn" data-hp="ddPrint" title="In hoặc lưu PDF: điểm danh học sinh và giáo viên ngày này, có chữ ký giáo viên">In</button>${ddAllRead()?`<button class="btn" data-hp="ddPrintAll" title="In điểm danh ngày này của tất cả các lớp, mỗi lớp một trang">In toàn trường</button><button class="btn" data-hp="ddXlsMonthAll" title="Xuất Excel điểm danh tháng của tất cả các lớp: một file, mỗi lớp một sheet">Excel toàn trường</button>`:''}</div>
     ${c._vp?'':`<div class="row small"><span class="pill st-duyet">Có mặt ${n('+')}</span><span class="pill st-cho">Có phép ${n('P')}</span><span class="pill st-sua">Không phép ${n('K')}</span><span class="pill st-nhap">Chưa điểm danh ${kids.length-n('+')-n('P')-n('K')}</span>${doc?`<span class="small muted">Đã lưu lúc ${esc((doc.at||'').slice(11,16))} ${fmtD((doc.at||'').slice(0,10))}${doc.src==='pdf'?' (từ file PDF)':''}</span>`:''}</div>`}
     ${!can?`<p class="small" style="margin:0;color:var(--rose)">Ngày này đã quá 3 ngày, giáo viên không sửa được nữa. Cần sửa cô nhờ kế toán.</p>`:''}
     ${w===0?`<p class="small muted" style="margin:0">Hôm nay là chủ nhật.</p>`:''}
@@ -11743,13 +11744,13 @@ function ddVNgay(){
     ${can?`<div><button class="btn pri" data-hp="ddSave">Lưu điểm danh</button></div>`:''}</section>`}
 // In điểm danh học sinh và giáo viên trong ngày (A4 dọc): tiêu đề cơ quan (xã), trường; bảng học sinh, bảng giáo viên;
 // cuối trang chỉ có ô ký giáo viên. GV có mặt, nghỉ 0,5 ngày, nghỉ theo giờ, GV hỗ trợ: chèn chữ ký đã tải lên; GV nghỉ 1 ngày: không chèn chữ ký.
-async function ddPrint(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks){toast('Chưa có dữ liệu điểm danh để in');return}
-  const iso=st.date,w=wdOf(iso),M=st.marks.m||{},NT=st.marks.notes||{},G=st.marks.gv||{};
+// Một trang in điểm danh của lớp c ngày iso; mk={m,notes,gv,htOn,none} (none: lớp chưa điểm danh ngày này)
+async function ddPageHtml(c,iso,mk){const st={marks:mk},w=wdOf(iso),M=mk.m||{},NT=mk.notes||{},G=mk.gv||{};
   const kids0=c._vp?[]:hpKidsOn(c,iso),kids=[...kids0.filter(k=>!ddStuNote(k)),...kids0.filter(k=>ddStuNote(k))];
   const own=new Set(teachersOf(c).map(x=>x.id)),gvs=ddGvList(c,st).filter(x=>own.has(x.id)||st.marks.htOn!==false);
-  const gTxt=x=>{const g=G[x.id]||{};if(own.has(x.id))return ddGvText(g);const k=g.k||'1';return'GV hỗ trợ '+(k==='0.5'?'0,5 ngày':k==='1'?'1 ngày':`${+g.h||0} giờ${+g.p?` ${+g.p} phút`:''}`)};
+  const gTxt=x=>{const g=G[x.id]||{};if(mk.none)return'Chưa điểm danh';if(own.has(x.id))return ddGvText(g);const k=g.k||'1';return'GV hỗ trợ '+(k==='0.5'?'0,5 ngày':k==='1'?'1 ngày':`${+g.h||0} giờ${+g.p?` ${+g.p} phút`:''}`)};
   const off=x=>own.has(x.id)&&G[x.id]?.t==='nghi'&&(G[x.id].k||'1')==='1';
-  const sig={};for(const x of gvs)if(!off(x))sig[x.id]=await sigGet(x.id);
+  const sig={};for(const x of gvs)if(!off(x)&&!mk.none)sig[x.id]=await sigGet(x.id);
   const n=t=>kids.filter(k=>M[k.id]===t).length,chua=kids.length-n('+')-n('P')-n('K');
   const d=iso.split('-'),thu=w===0?'Chủ nhật':'Thứ '+(w+1),C='text-align:center';
   const stuTb=c._vp?'':`<p class="sec">I. ĐIỂM DANH HỌC SINH</p><p>Sĩ số: <b>${kids.length}</b> &nbsp;·&nbsp; Có mặt: <b>${n('+')}</b> &nbsp;·&nbsp; Nghỉ có phép: <b>${n('P')}</b> &nbsp;·&nbsp; Nghỉ không phép: <b>${n('K')}</b>${chua?` &nbsp;·&nbsp; Chưa điểm danh: <b>${chua}</b>`:''}</p>
@@ -11758,26 +11759,35 @@ async function ddPrint(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks){toast(
   const gvTb=`<p class="sec">${c._vp?'':'II. '}ĐIỂM DANH ${c._vp?'NHÂN VIÊN':'GIÁO VIÊN'}</p><table class="tb"><thead><tr><th style="width:9mm">STT</th><th>Họ và tên</th><th style="width:62mm">Điểm danh</th></tr></thead><tbody>
     ${gvs.map((x,i)=>`<tr><td style="${C}">${i+1}</td><td>${esc(x.name||x.id)}</td><td>${esc(gTxt(x))}</td></tr>`).join('')||'<tr><td colspan="3" style="text-align:center"><i>Chưa có giáo viên</i></td></tr>'}</tbody></table>`;
   const ky=gvs.length?`<table class="ky"><tr>${gvs.map(x=>`<td style="width:${(100/gvs.length).toFixed(1)}%"><b>${c._vp?'NHÂN VIÊN':own.has(x.id)?'GIÁO VIÊN':'GV HỖ TRỢ'}</b><br><i>(Ký, ghi rõ họ tên)</i><div class="sg">${sig[x.id]?`<img src="${sig[x.id].png}" alt="Chữ ký">`:''}</div><b>${esc(x.name||x.id)}</b>${off(x)?'<br><i>(Nghỉ)</i>':''}</td>`).join('')}</tr></table>`:'';
-  const f=document.createElement('iframe');f.style.cssText='position:fixed;width:190mm;height:10px;border:0;left:-9999px;top:0;visibility:hidden';document.body.appendChild(f);
-  const W=f.contentWindow;W.document.open();W.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Diem danh ${esc(c.name)} ${d[2]}-${d[1]}-${d[0]}</title><style>@page{size:A4 portrait;margin:1.5cm 1.5cm 1.5cm 2cm}
+  return`<div class="pg"><table class="hd"><tr><td style="width:44%">${esc(prm('coQuan').toUpperCase())}<br><b>${esc(prm('tenTruong').toUpperCase())}</b><br>———————</td><td><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b><u>Độc lập - Tự do - Hạnh phúc</u></b></td></tr></table>
+  <h1>ĐIỂM DANH ${c._vp?'NHÂN VIÊN':'HỌC SINH VÀ GIÁO VIÊN'} NGÀY ${fmtD(iso)}</h1><p class="sub">${thu} · ${c._vp?esc(c.name):'Lớp '+esc(c.name)} · Năm học ${esc(S.year||'')}</p>
+  ${stuTb}${gvTb}<p class="nd">Long Hậu, ngày ${d[2]} tháng ${d[1]} năm ${d[0]}</p>${ky}</div>`}
+// In nhiều trang (mỗi lớp một trang A4 dọc) trong một lần in
+function ddPrintPages(pages,title){const f=document.createElement('iframe');f.style.cssText='position:fixed;width:190mm;height:10px;border:0;left:-9999px;top:0;visibility:hidden';document.body.appendChild(f);
+  const W=f.contentWindow;W.document.open();W.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>${esc(title)}</title><style>@page{size:A4 portrait;margin:1.5cm 1.5cm 1.5cm 2cm}
   body{margin:0;font-family:"Times New Roman",serif;font-size:12pt;color:#000;-webkit-print-color-adjust:exact;print-color-adjust:exact}p{margin:3pt 0}
   .hd{width:100%;border-collapse:collapse}.hd td{vertical-align:top;text-align:center;line-height:1.4}
   h1{font-size:15pt;text-align:center;margin:14pt 0 2pt}.sub{text-align:center}.sec{font-weight:700;margin-top:10pt}
   .tb{width:100%;border-collapse:collapse;margin-top:4pt}.tb th,.tb td{border:.75pt solid #000;padding:2.5pt 5pt;font-size:11.5pt;line-height:1.3}
   .tb th{background:#f3d6dc}.tb thead{display:table-header-group}.tb tr{page-break-inside:avoid}
   .nd{text-align:right;font-style:italic;margin-top:10pt}.ky{width:100%;border-collapse:collapse;page-break-inside:avoid}.ky td{text-align:center;vertical-align:top;line-height:1.4}
-  .sg{height:48pt;display:flex;justify-content:center;align-items:center}.sg img{max-height:44pt;max-width:46mm}</style></head><body>
-  <table class="hd"><tr><td style="width:44%">${esc(prm('coQuan').toUpperCase())}<br><b>${esc(prm('tenTruong').toUpperCase())}</b><br>———————</td><td><b>CỘNG HÒA XÃ HỘI CHỦ NGHĨA VIỆT NAM</b><br><b><u>Độc lập - Tự do - Hạnh phúc</u></b></td></tr></table>
-  <h1>ĐIỂM DANH ${c._vp?'NHÂN VIÊN':'HỌC SINH VÀ GIÁO VIÊN'} NGÀY ${fmtD(iso)}</h1><p class="sub">${thu} · ${c._vp?esc(c.name):'Lớp '+esc(c.name)} · Năm học ${esc(S.year||'')}</p>
-  ${stuTb}${gvTb}<p class="nd">Long Hậu, ngày ${d[2]} tháng ${d[1]} năm ${d[0]}</p>${ky}</body></html>`);W.document.close();
+  .sg{height:48pt;display:flex;justify-content:center;align-items:center}.sg img{max-height:44pt;max-width:46mm}
+  .pg{page-break-after:always}.pg:last-child{page-break-after:auto}</style></head><body>${pages.join('')}</body></html>`);W.document.close();
   const go=()=>{W.focus();W.print();setTimeout(()=>f.remove(),60000)};
-  Promise.all([...W.document.images].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r}))).then(()=>setTimeout(go,150));
+  Promise.all([...W.document.images].map(im=>im.complete?0:new Promise(r=>{im.onload=im.onerror=r}))).then(()=>setTimeout(go,150))}
+async function ddPrint(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks){toast('Chưa có dữ liệu điểm danh để in');return}const d=st.date.split('-');
+  ddPrintPages([await ddPageHtml(c,st.date,st.marks)],`Diem danh ${c.name} ${d[2]}-${d[1]}-${d[0]}`);
   if(st.marks.dirty)toast('Lưu ý: điểm danh trên màn hình chưa lưu, bản in lấy theo màn hình hiện tại')}
+// In toàn trường (BGH, kế toán, Marketing): mỗi lớp một trang, lấy điểm danh đã lưu của ngày đang chọn
+async function ddPrintAll(){const iso=ddS().date,ym=ymOf(iso),docs=hpAtt(ym),sdocs=hpStaffAtt(ym);
+  if(docs===undefined||sdocs===undefined){toast('Đang tải điểm danh toàn trường, cô bấm lại sau giây lát');return}
+  const cls=tClasses();if(!cls.length){toast('Chưa có lớp nào');return}const pages=[];
+  for(const c of cls){const doc=(docs||[]).find(x=>x.id===ddDocId(iso,c));const gv=ddStaffOf(iso,c,sdocs,doc);pages.push(await ddPageHtml(c,iso,{m:doc?.marks||{},notes:doc?.notes||{},gv,none:!doc&&!Object.keys(gv).length}))}
+  const d=iso.split('-');ddPrintPages(pages,`Diem danh toan truong ${d[2]}-${d[1]}-${d[0]}`)}
 // Xuất Excel điểm danh học sinh 1 tháng của lớp (cô yêu cầu 30/11/2026): tháng có dữ liệu thì điền +, P, K; chưa có thì xuất bảng trắng để điền tay.
 // Có tên cơ quan, trường, lớp, tên GV; dòng "ngày ... tháng ... năm ..." để trống; ô ký GV. A4 ngang, vừa bề ngang 1 trang, lớp đông thì sang trang 2 (lặp dòng tiêu đề bảng).
 // Tên file: Tháng MM-YYYY Lớp <tên lớp>.xlsx. Dùng hàm định dạng chung rkXlsx.
-async function ddXlsMonth(){const st=ddS(),c=ddCls(st.cls);if(!c||c._vp)return;const ym=ymOf(st.date),N=ymDays(ym),mm=ym.slice(5,7),yy=ym.slice(0,4);
-  const docs=hpAtt(ym,hpCode(c));if(docs===undefined){toast('Đang tải điểm danh tháng, cô bấm lại sau giây lát');return}
+function ddMonthSheet(c,ym,docs){const N=ymDays(ym),mm=ym.slice(5,7),yy=ym.slice(0,4);
   const G=hpAttGrid((docs||[]).filter(d=>d.classId===c.id||d.cls===hpCode(c))),has=Object.keys(G).length>0;
   const first=ymDate(ym,1),last=ymDate(ym,N),ref=last<hpToday()?last:hpToday()<first?first:hpToday();
   const k0=hpKidsOn(c,ref),ids=new Set(k0.map(k=>k.id)),kids=[...k0,...S.children.filter(k=>G[k.id]&&!ids.has(k.id)).sort(viSort)];
@@ -11802,8 +11812,18 @@ async function ddXlsMonth(){const st=ddS(),c=ddCls(st.cls);if(!c||c._vp)return;c
   const sc=Math.max(2,NC-14),right=(v,t)=>{const r=add([...Array(sc).fill(''),v],[...Array(sc).fill(0),t]);M.push([r,sc,r,NC-1])};
   add([],0,8);right('.............., ngày ....... tháng ....... năm 20.......',15);right('GIÁO VIÊN',16);right('(Ký, ghi rõ họ tên)',15);
   add([],0);add([],0);add([],0);right(gv.join('          '),16);
-  await rkXlsx([{name:`T${mm}-${yy} ${c.name}`,rows,sty,h,merges:M,widths:[4.5,24,...days.map(()=>3.3),6.5,6.5,7.5],freeze:h1+2,landscape:true,printRows:[h1,h1+1]}],`Tháng ${mm}-${yy} Lớp ${c.name}.xlsx`);
-  toast(has?`Đã xuất điểm danh tháng ${mm}/${yy} lớp ${c.name}`:`Tháng ${mm}/${yy} lớp ${c.name} chưa có điểm danh, em xuất bảng trắng để cô điền`)}
+  return{has,sheet:{name:`T${mm}-${yy} ${c.name}`,rows,sty,h,merges:M,widths:[4.5,24,...days.map(()=>3.3),6.5,6.5,7.5],freeze:h1+2,landscape:true,printRows:[h1,h1+1]}}}
+const ddXlsName=(c,ym)=>`Tháng ${ym.slice(5,7)}-${ym.slice(0,4)} Lớp ${c.name}.xlsx`;
+async function ddXlsMonth(){const st=ddS(),c=ddCls(st.cls);if(!c||c._vp)return;const ym=ymOf(st.date),mm=ym.slice(5,7),yy=ym.slice(0,4);
+  const docs=hpAtt(ym,hpCode(c));if(docs===undefined){toast('Đang tải điểm danh tháng, cô bấm lại sau giây lát');return}
+  const r=ddMonthSheet(c,ym,docs);await rkXlsx([r.sheet],ddXlsName(c,ym));
+  toast(r.has?`Đã xuất điểm danh tháng ${mm}/${yy} lớp ${c.name}`:`Tháng ${mm}/${yy} lớp ${c.name} chưa có điểm danh, em xuất bảng trắng để cô điền`)}
+// Excel toàn trường: một file, mỗi lớp một sheet (cô dặn 30/11/2026), tên file Tháng MM-YYYY Toàn trường.xlsx
+async function ddXlsMonthAll(){const ym=ymOf(ddS().date),docs=hpAtt(ym);if(docs===undefined){toast('Đang tải điểm danh toàn trường, cô bấm lại sau giây lát');return}
+  const cls=tClasses();if(!cls.length){toast('Chưa có lớp nào');return}
+  const R=cls.map(c=>{const r=ddMonthSheet(c,ym,docs);r.sheet.name=c.name;return r}),blank=R.filter(r=>!r.has).length;
+  await rkXlsx(R.map(r=>r.sheet),`Tháng ${ym.slice(5,7)}-${ym.slice(0,4)} Toàn trường.xlsx`);
+  toast(`Đã xuất điểm danh tháng ${ym.slice(5,7)}/${ym.slice(0,4)} toàn trường, ${cls.length} lớp (mỗi lớp một sheet)${blank?`; ${blank} lớp chưa có điểm danh nên để trắng`:''}`)}
 async function ddSave(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks)return;const iso=st.date;
   if(!hpCanEditAtt(iso)){toast('Ngày này đã quá 3 ngày, cô nhờ kế toán sửa giúp');return}
   const at=new Date().toLocaleString('sv').replace(' ','T'),code=hpCode(c),own=new Set(teachersOf(c).map(x=>x.id));
@@ -12037,6 +12057,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hp]'
   if(a==='ddSave'){ddSave();return}
   if(a==='ddPrint'){ddPrint();return}
   if(a==='ddXlsMonth'){ddXlsMonth();return}
+  if(a==='ddXlsMonthAll'){ddXlsMonthAll();return}
+  if(a==='ddPrintAll'){ddPrintAll();return}
   if(a==='ddSisoRefresh'){ddSisoPut(dd.date,{});toast('Đã lấy lại số liệu từ Điểm danh');render();return}
   if(a==='ddSisoClear'){if(S.confirm!=='sisoClr'){S.confirm='sisoClr';toast('Bấm Xoá toàn bộ lần nữa để xoá hết các ô');return}S.confirm=null;const E={};(dd.sisoView||[]).forEach(v=>E[v.key]={si:'',co:'',vang:'',note:''});ddSisoPut(dd.date,E);render();return}
   if(a==='ddPng'){const bl=await ddSisoPng(dd.date,dd.sisoView||[]);if(!bl){toast('Chưa tạo được ảnh');return}const f=new File([bl],`si-so-${dd.date}.png`,{type:'image/png'});
