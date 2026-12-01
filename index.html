@@ -10407,11 +10407,12 @@ const hpCode=c=>String(c?.code||c?.id||'').trim().toUpperCase();
 /* ---------- dữ liệu (nghe Firestore theo nhu cầu) ---------- */
 const HPD={sess:null,w:{},v:{}};
 function hpGet(key,mk){
-  const sess=S.db&&S.meId;if(HPD.sess!==sess){for(const k in HPD.w)try{HPD.w[k]()}catch(e){}HPD.w={};HPD.v={};HPD.deny={};HPD.err='';HPD.sess=sess}
+  const sess=S.db&&S.meId;if(HPD.sess!==sess){for(const k in HPD.w)try{HPD.w[k]()}catch(e){}HPD.w={};HPD.v={};HPD.deny={};HPD.ek={};HPD.err='';HPD.sess=sess}
   if(!S.db)return null;
   if(!(key in HPD.w)){HPD.v[key]=undefined;let ref;try{ref=mk(S.db)}catch(e){HPD.v[key]=null;return null}
-    const off=ref.onSnapshot(s=>{HPD.v[key]=s.docs?s.docs.map(d=>({id:d.id,...d.data()})):(s.exists?{id:s.id,...s.data()}:null);if(HPD.deny)delete HPD.deny[key];renderSoon()},
-      e=>{console.warn(key,e);HPD.v[key]=null;if(e.code==='permission-denied')(HPD.deny=HPD.deny||{})[key]=1;HPD.err=e.code==='permission-denied'?'Firebase chưa cho đọc dữ liệu học phí, điểm danh: cô dán bản firestore.rules mới vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.':'';renderSoon()});
+    const off=ref.onSnapshot(s=>{if(!s.docs&&!s.exists&&s.metadata?.fromCache&&/^kp_/.test(key))return; // khẩu phần: bộ nhớ đệm của máy chưa có thì chờ bản trên Firebase, không coi là trống
+    HPD.v[key]=s.docs?s.docs.map(d=>({id:d.id,...d.data()})):(s.exists?{id:s.id,...s.data()}:null);if(HPD.deny)delete HPD.deny[key];if(HPD.ek)delete HPD.ek[key];renderSoon()},
+      e=>{console.warn(key,e);HPD.v[key]=null;(HPD.ek=HPD.ek||{})[key]=e.code||e.message||'lỗi';if(e.code==='permission-denied')(HPD.deny=HPD.deny||{})[key]=1;HPD.err=e.code==='permission-denied'?'Firebase chưa cho đọc dữ liệu học phí, điểm danh: cô dán bản firestore.rules mới vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.':'';renderSoon()});
     HPD.w[key]=off;unsubs.push(off)}
   return HPD.v[key]}
 const hpProfiles=()=>{if(hpFee())return hpGet('prof',db=>db.collection('feeProfiles'));const code=myCls();return code?hpGet('prof_'+code,db=>db.collection('feeProfiles').where('cls','==',code)):[]};
@@ -16253,8 +16254,11 @@ function vKp(){const st=kpS(),tab=KP_TABS.some(t=>t[0]===S.arg)?S.arg:'thucdon';
   const deny=HPD.deny?.kp_cfg||HPD.deny?.kp_foods?`<div class="kp-errb">Firebase chưa cho đọc dữ liệu khẩu phần: cô dán bản firestore.rules mới (có kpLib, kpMenu) vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.</div>`:'';
   const cfg=kpCfg(),F=kpFoods(),D=kpDishes();
   const wait=cfg===undefined||F===undefined||D===undefined;
+  // không tải được danh mục (lỗi mạng, hết hạn mức đọc, tài khoản bị khóa…) hoặc danh mục trống: báo rõ thay vì hiện bảng trống
+  const kE=['cfg','foods','dishes','map'].map(k=>HPD.ek?.['kp_'+k]).find(Boolean);
+  const load=!deny&&(kE||(!wait&&!F.length))?`<div class="kp-errb kp-noprint">${kE?`Máy này chưa tải được dữ liệu khẩu phần từ Firebase (mã lỗi: ${esc(kE)}).`:'Máy này đang thấy danh mục Thực phẩm trống (0 thực phẩm), nên bảng thực phẩm và ô Thực phẩm RoseKids của hóa đơn không có gì.'} Cô kiểm tra mạng, đăng nhập đúng tài khoản đang hoạt động rồi <button class="btn sm" onclick="location.reload()">🔄 Tải lại trang</button></div>`:'';
   const body=wait?'<div class="empty">Đang tải dữ liệu khẩu phần…</div>':tab==='tuan'?kpVWeek(cfg):tab==='kecho'?kpVKeCho(cfg):tab==='kiemthuc'?kpVCheck(cfg):tab==='sotre'?kpVSoTre(cfg):tab==='tiencho'?kpVTienCho(cfg):tab==='kho'?kpVKho(cfg):tab==='baocao'?kpVRp(cfg):tab==='monan'?kpVDishes(cfg):tab==='thucpham'?kpVFoods(cfg):tab==='ncc'?kpVSup():tab==='danhmuc'?kpVCfg(cfg):kpVMenu(cfg);
-  return`<div class="stack">${KP_CSS}<div class="kp-noprint"><h2>Khẩu phần dinh dưỡng · ${esc(KP_TABS.find(t=>t[0]===tab)[1])}</h2></div>${tabs}${deny}${st.err?`<div class="kp-errb">${esc(st.err)}</div>`:''}${st.msg?`<p class="kp-msg">${esc(st.msg)}</p>`:''}${wait?'':kpVHist()}${body}</div>`}
+  return`<div class="stack">${KP_CSS}<div class="kp-noprint"><h2>Khẩu phần dinh dưỡng · ${esc(KP_TABS.find(t=>t[0]===tab)[1])}</h2></div>${tabs}${deny}${load}${st.err?`<div class="kp-errb">${esc(st.err)}</div>`:''}${st.msg?`<p class="kp-msg">${esc(st.msg)}</p>`:''}${wait?'':kpVHist()}${body}</div>`}
 // vẽ lại, giữ con trỏ ở ô đang gõ (ô nhập của khẩu phần không có id, đánh dấu bằng data-kpk)
 // vẽ sau sự kiện hiện tại (ô vừa rời có thể đang bị gỡ khỏi trang), gộp nhiều lần gọi liền nhau làm một
 function kpRender(){if(kpRender.t)return;kpRender.t=setTimeout(()=>{kpRender.t=0;const a=document.activeElement,k=a?.dataset?.kpk,sel=k&&a.selectionStart!=null?[a.selectionStart,a.selectionEnd]:null;render();
