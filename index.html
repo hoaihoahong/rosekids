@@ -16968,7 +16968,15 @@ async function kpSaveMenu(m){const id=m.date+'_'+m.g;
   try{const hdTb=String(m.hdTb||'').trim(),hdCoop=String(m.hdCoop||'').trim();
     await S.db.doc('kpMenu/'+id).set({date:m.date,g:m.g,siso:+m.siso||0,tien:+m.tien||0,dishes:m.dishes,lines,svc:m.svc||[],hd:m.hd||[],hdTb,hdCoop,at:new Date().toISOString(),by:S.meId||'',upd:firebase.firestore.FieldValue.serverTimestamp()});
     // số hóa đơn là của cả ngày: ghi luôn sang nhóm kia (nếu đã có thực đơn)
-    for(const [g] of KP_G)if(g!==m.g&&kpMenuOf(m.date,g))await S.db.doc('kpMenu/'+m.date+'_'+g).set({hdTb,hdCoop},{merge:true})}finally{}}
+    for(const [g] of KP_G)if(g!==m.g&&kpMenuOf(m.date,g))await S.db.doc('kpMenu/'+m.date+'_'+g).set({hdTb,hdCoop},{merge:true});
+    await kpSyncPrice(m,lines)}finally{}}
+// cô dặn (04/12/2026): cùng ngày, cùng thực phẩm thì Nhà trẻ và Mẫu giáo chung 1 đơn giá. Ghi (hoặc cân) nhóm này xong thì
+// cập nhật đơn giá thực phẩm chợ (không phải kho, giá kho theo FIFO) cùng tên, cùng ĐVT, cùng nhà cung cấp ở thực đơn nhóm kia.
+const kpPriceK=(l,FM)=>{const f=FM[l.f]||{},sup=l.sup||f.sup||'';return kpTbNK(l.name||f.name||'')+'|'+hpNorm(l.unit||f.unit||'')+'|'+(kpIsTB({sup})?'tb':hpNorm(sup))};
+async function kpSyncPrice(m,lines){const FM=kpFoodMap()||{},P=new Map();for(const l of lines)if(!l.kho&&+l.price>0)P.set(kpPriceK(l,FM),+l.price);if(!P.size)return;
+  for(const [g] of KP_G){if(g===m.g)continue;const o=kpMenuOf(m.date,g);if(!o?.lines?.length)continue;let ch=0;
+    const L=o.lines.map(l=>{if(l.kho)return l;const p=P.get(kpPriceK(l,FM));if(p==null||p===+l.price)return l;ch=1;return{...l,price:p}});
+    if(ch)await S.db.doc('kpMenu/'+m.date+'_'+g).set({lines:L},{merge:true})}}
 async function kpLeave(){const E=kpS().ed;if(E?.dirty&&!await askYes('Thực đơn đang sửa chưa bấm Ghi. Bỏ các thay đổi?','Bỏ thay đổi'))return false;return true}
 
 /* ================= THỰC ĐƠN TUẦN ================= */
