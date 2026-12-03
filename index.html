@@ -17756,7 +17756,7 @@ async function kpBook(sheets,file){if(!await needLib('xlsx'))return;const wb=XLS
     const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!merges']=[0,1,2].map(r=>({s:{r,c:0},e:{r,c:n-1}})).concat(ytSpans(D.head).filter(s=>s.rs>1||s.cs>1).map(s=>({s:{r:top.length+s.r,c:s.c},e:{r:top.length+s.r+s.rs-1,c:s.c+s.cs-1}})));
     ws['!cols']=D.head[0].map((h,j)=>({wch:j===0?6:Math.max(8,Math.min(34,Math.max(...[h,...D.head.slice(1).map(r=>r[j]),...D.rows.slice(0,60).map(r=>r[j])].map(v=>String(v??'').length))+2))}));
     XLSX.utils.book_append_sheet(wb,ws,name.slice(0,31))}dlXlsx(wb,file)}
-const kpTblHtml=(D,cls='')=>`<div class="tablewrap"><table class="kp-t ${cls}"${D.head.length>1?' data-nofix':''}><thead>${ytHeadHtml(D)}</thead><tbody>${D.rows.map(r=>`<tr${r._c?` class="${r._c}"`:''}>${r.map((v,j)=>`<td class="${typeof v==='number'?'n':j===0?'c':''}">${typeof v==='number'?(Number.isInteger(v)?hpMoney(v):kpF(v,2)):esc(v??'')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+const kpTblHtml=(D,cls='')=>{const H=D.head1?[D.head1]:D.head;return`<div class="tablewrap"><table class="kp-t ${cls}"${H.length>1?' data-nofix':''}><thead>${ytHeadHtml({head:H})}</thead><tbody>${D.rows.map(r=>`<tr${r._c?` class="${r._c}"`:''}>${r.map((v,j)=>`<td class="${typeof v==='number'?'n':j===0?'c':''}">${typeof v==='number'?(Number.isInteger(v)?hpMoney(v):kpF(v,2)):esc(v??'')}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`};
 const kpDayBar=(f='date')=>{const st=kpS();return`<label>Ngày<span class="row" style="gap:4px"><button class="btn sm" data-kq="day" data-v="-1">◀</button><input type="date" data-kqf="${f}" value="${esc(st.date)}"><button class="btn sm" data-kq="day" data-v="1">▶</button></span></label>`};
 
 /* ---- Phiếu kê chợ & tiếp phẩm: gộp thực đơn 2 nhóm trong ngày, tách thực phẩm kho / thực phẩm chợ ---- */
@@ -17866,32 +17866,74 @@ function kpLedger(cfg,toIso){const L=kpMenus(kpY0(),toIso);if(L===undefined)retu
       const tc=su*(+m.tien||cfg.groups[g].tien),kho=bs.filter(b=>b.kho).reduce((s,b)=>s+b.money,0),cho=bs.filter(b=>!b.kho).reduce((s,b)=>s+b.money,0),dv=svc.reduce((s,x)=>s+x.money,0);
       const dau=bal[g],duoc=dau+tc,chi=dv+kho+cho;bal[g]=duoc-chi;o[g]={m,su,tien:+m.tien||cfg.groups[g].tien,tc,dau,duoc,chi,dv,kho,cho,cuoi:bal[g],svc,bs}}}
   return out}
+/* Sổ tính tiền chợ: viết lại theo SC (cô dặn 03/12/2026), 3 mục như menu Sổ tính tiền chợ của SC:
+   - Lập sổ: Chênh lệch đầu ngày, Xuất ăn và tiêu chuẩn, Được chi, Đã chi; Tổng tiền dịch vụ; Tổng tiền thực phẩm (A. Tiền xuất kho, B. Tiền đi chợ)
+     theo từng thực phẩm + nhà cung cấp (Tổng lượng, Tổng tiền; mỗi nhóm Đơn giá, S.lượng, Thành tiền); cuối sổ lũy kế từ đầu tháng và Chênh lệch cuối ngày.
+     Danh sách nhóm trẻ: Số dư đầu kỳ (chênh lệch đầu ngày) và Chọn in (bỏ chọn thì sổ, bản in, Excel không có nhóm đó).
+   - Tổng hợp sổ: theo nhóm trẻ, mỗi ngày Thu (Số suất, Tổng thu), Chi (Dịch vụ, Xuất kho, Chợ, Tổng chi) trong ngày và lũy kế trong tháng.
+   - Bảng kê thực phẩm (Mẫu 14): như tab Báo cáo (theo thực phẩm, ngày, loại, nhà cung cấp, nhà cung cấp và loại).
+   Trên màn hình bảng dùng 1 dòng tiêu đề (để kéo giãn, kéo thả cột, giữ tiêu đề và cột Diễn giải); Excel giữ tiêu đề 2, 3 tầng như SC. */
+const KP_TCM=[['ngay','Lập sổ tính tiền chợ'],['thang','Tổng hợp sổ tính tiền chợ'],['bk','Bảng kê thực phẩm (Mẫu 14)']];
+const kpTcIn=g=>(kpS().tcIn||{})[g]!==false;
 function kpVTienCho(cfg){const st=kpS();if(!st.date)st.date=today();const mode=st.tcMode||'ngay';
-  const bar=`<div class="kp-bar kp-noprint"><label>Xem<span class="kp-seg"><button data-kq="tcMode" data-v="ngay" class="${mode==='ngay'?'on':''}">Theo ngày</button><button data-kq="tcMode" data-v="thang" class="${mode==='thang'?'on':''}">Tổng hợp tháng</button></span></label>
-    ${mode==='ngay'?kpDayBar():`<label>Tháng<input type="month" data-kqf="ym" value="${esc(st.ym||st.date.slice(0,7))}"></label>`}<span style="flex:1"></span><button class="btn" data-kq="tcXls">📊 Xuất Excel</button><button class="btn" data-kq="print">🖨 In</button></div>`;
-  const D=kpTienChoD(cfg);if(D===undefined)return`<section class="sheet stack">${bar}<div class="empty">Đang tải sổ…</div></section>`;
+  const tabs=`<div class="kp-tabs kp-noprint">${KP_TCM.map(([k,l])=>`<button class="btn ${k===mode?'on':''}" data-kq="tcMode" data-v="${k}">${l}</button>`).join('')}</div>`;
+  if(mode==='bk')return tabs+kpVRp(cfg,true);
+  const tg=st.tcG||'nt';
+  const bar=`<div class="kp-bar kp-noprint">${mode==='ngay'?kpDayBar():`<label>Nhóm trẻ<select data-kqf="tcG">${KP_G.map(([k,l])=>`<option value="${k}"${k===tg?' selected':''}>${l}</option>`).join('')}<option value="all"${tg==='all'?' selected':''}>Cả trường</option></select></label><label>Tháng<input type="month" data-kqf="ym" value="${esc(st.ym||st.date.slice(0,7))}"></label>`}<span style="flex:1"></span><button class="btn" data-kq="tcXls">📊 Xuất Excel</button><button class="btn" data-kq="print">🖨 In</button></div>`;
+  const D=kpTienChoD(cfg);if(D===undefined)return`${tabs}<section class="sheet stack">${bar}<div class="empty">Đang tải sổ…</div></section>`;
   const op=cfg.open0||{};
-  return`<section class="sheet stack">${bar}<h3 style="margin:0;text-align:center">${D.title}<br><span class="small" style="font-weight:400">${esc(D.sub)}</span></h3>
-    ${D.rows.length?kpTblHtml(D):'<div class="empty">Chưa có thực đơn đã ghi trong '+(mode==='ngay'?'ngày':'tháng')+' này.</div>'}
+  // danh sách nhóm trẻ như SC: số dư đầu kỳ + chọn in
+  const grp=mode==='ngay'?`<div class="row kp-noprint" style="gap:10px;flex-wrap:wrap">${KP_G.map(([g,l])=>{const o=D.O?.[g];return`<div class="kp-box" style="padding:8px 12px;min-width:220px"><b>${l}</b><div class="row small" style="gap:8px;align-items:center;margin-top:4px">Số dư đầu kỳ <span style="font-weight:700;color:#fff;background:${o&&o.dau<0?'var(--rose)':'var(--leaf)'};border-radius:10px;padding:0 8px">${o?hpMoney(o.dau):'—'}</span><span style="flex:1"></span><label class="row" style="gap:4px;align-items:center"><input type="checkbox" data-kqtcin="${g}"${kpTcIn(g)?' checked':''}> Chọn in</label></div></div>`}).join('')}</div>`:'';
+  return`${tabs}<section class="sheet stack">${bar}${grp}<h3 style="margin:0;text-align:center">${D.title}<br><span class="small" style="font-weight:400">${esc(D.sub)}</span></h3>
+    ${D.rows.length?kpTblHtml(D):'<div class="empty">'+(mode==='ngay'?'Chưa lập sổ thực ăn trong ngày (chưa có thực đơn đã ghi).':'Chưa có dữ liệu sổ tính tiền chợ trong tháng này.')+'</div>'}
     <div class="row small kp-noprint" style="gap:8px;align-items:center;flex-wrap:wrap">Chênh lệch đầu năm học (chuyển từ năm trước): Nhà trẻ <input class="kp-n" data-kpk="op:nt" data-kqop="nt" value="${esc(hpMoney(op.nt||0))}"> Mẫu giáo <input class="kp-n" data-kpk="op:mg" data-kqop="mg" value="${esc(hpMoney(op.mg||0))}"><button class="btn sm" data-kq="opSave">Ghi</button>
       <span class="muted">Chênh lệch cuối ngày tự chuyển sang ngày sau, tính liền từ ${fmtD(kpY0())}. Số suất lấy theo sĩ số thực tế ở Sổ trẻ thực ăn.</span></div></section>`}
+// cộng dồn từ đầu tháng đến hết ngày iso của nhóm g
+function kpTcLk(O,iso,g){const z={su:0,tc:0,chi:0,dv:0,kho:0,cho:0,svc:{}};for(const d of Object.keys(O))if(d.slice(0,7)===iso.slice(0,7)&&d<=iso){const o=O[d][g];if(!o)continue;
+    for(const k of ['su','tc','chi','dv','kho','cho'])z[k]+=o[k];for(const s of o.svc)z.svc[s.name]=(z.svc[s.name]||0)+s.money}return z}
 function kpTienChoD(cfg){const st=kpS(),mode=st.tcMode||'ngay';
-  if(mode==='ngay'){const iso=st.date,O=kpLedger(cfg,iso);if(O===undefined)return undefined;const o=O[iso]||{},n=o.nt,m=o.mg;const v=(x,k)=>x?x[k]:'';const tot=k=>(n?.[k]||0)+(m?.[k]||0);
-    const rows=[];const R=(r,c)=>{if(c)r._c=c;rows.push(r)};
-    if(n||m){R(['1','Chênh lệch đầu ngày','','',tot('dau'),'','',v(n,'dau'),'','',v(m,'dau')],'kp-sec');
-      R(['2','Xuất ăn và tiêu chuẩn trong ngày','','',tot('tc'),v(n,'tien'),v(n,'su'),v(n,'tc'),v(m,'tien'),v(m,'su'),v(m,'tc')],'kp-sec');
-      R(['3','Được chi trong ngày','','',tot('duoc'),'','',v(n,'duoc'),'','',v(m,'duoc')],'kp-sec');R(['4','Đã chi trong ngày','','',tot('chi'),'','',v(n,'chi'),'','',v(m,'chi')],'kp-sec');
-      R(['5','Chênh lệch cuối ngày','','',tot('cuoi'),'','',v(n,'cuoi'),'','',v(m,'cuoi')],'kp-sec');
-      R(['','Tổng tiền dịch vụ','','',tot('dv'),'','',v(n,'dv'),'','',v(m,'dv')],'kp-sub');
-      const svn=[...new Set([...(n?.svc||[]),...(m?.svc||[])].map(s=>s.name))];svn.forEach((s,i)=>{const a=n?.svc.find(x=>x.name===s),b=m?.svc.find(x=>x.name===s);R([i+1,s,'','',(a?.money||0)+(b?.money||0),a?.v??'',a?n.su:'',a?.money??'',b?.v??'',b?m.su:'',b?.money??''])});
-      for(const [t,k,flag] of [['A. Tiền xuất kho','kho',true],['B. Tiền chợ','cho',false]]){R(['',t,'','',tot(k),'','',v(n,k),'','',v(m,k)],'kp-sub');
-        const F={};for(const [gi,x] of [[0,n],[1,m]])for(const b of x?.bs||[])if(b.kho===flag){const key=b.f+'|'+b.price;const y=F[key]=F[key]||{...b,q:[0,0],mo:[0,0]};y.q[gi]=kpR2(y.q[gi]+b.buy);y.mo[gi]+=b.money}
-        Object.values(F).sort((a,b)=>a.name.localeCompare(b.name,'vi')).forEach((y,i)=>R([i+1,y.name,y.unit,y.sup,y.mo[0]+y.mo[1],y.q[0]?y.price:'',y.q[0]||'',y.mo[0]||'',y.q[1]?y.price:'',y.q[1]||'',y.mo[1]||'']))}}
-    return{title:'SỔ TÍNH TIỀN CHỢ',sub:`${kpThu(iso)}, ngày ${fmtD(iso)}`,head:[['STT','Diễn giải','Đơn vị tính','Nhà cung cấp','Tổng tiền','Nhà trẻ','','','Mẫu giáo','',''],['','','','','','Đơn giá','S.lượng','Thành tiền','Đơn giá','S.lượng','Thành tiền']],rows}}
-  const ym=st.ym||st.date.slice(0,7),O=kpLedger(cfg,kpYmEnd(ym));if(O===undefined)return undefined;
-  const rows=Object.keys(O).filter(d=>d.startsWith(ym)).sort().map(d=>{const o=O[d],n=o.nt,m=o.mg,s=k=>(n?.[k]||0)+(m?.[k]||0);return[fmtD(d),s('dau'),s('su'),s('tc'),s('dv'),s('kho'),s('cho'),s('chi'),s('cuoi')]});
-  if(rows.length){const sum=j=>rows.reduce((a,r)=>a+(+r[j]||0),0);const t=['Cộng tháng',rows[0][1],sum(2),sum(3),sum(4),sum(5),sum(6),sum(7),rows[rows.length-1][8]];t._c='kp-sec';rows.push(t)}
-  return{title:'TỔNG HỢP SỔ TÍNH TIỀN CHỢ',sub:`Tháng ${+ym.slice(5)}/${ym.slice(0,4)} · cả 2 nhóm`,head:[['Ngày','Chênh lệch đầu ngày','Số suất','Tiêu chuẩn','Dịch vụ','Xuất kho','Chợ','Tổng chi','Chênh lệch cuối ngày']],rows}}
+  if(mode==='ngay'){const iso=st.date,O=kpLedger(cfg,iso);if(O===undefined)return undefined;const o=O[iso]||{};
+    const G=KP_G.filter(([g])=>kpTcIn(g)),Gs=G.map(([g])=>o[g]),has=Gs.some(Boolean);
+    const sum=f=>Gs.reduce((s,x)=>s+(x?f(x)||0:0),0);const rows=[];
+    // r(stt, diễn giải, ĐVT, NCC, tổng lượng, tổng tiền, mỗi nhóm → [đơn giá, s.lượng, thành tiền])
+    const R=(c,stt,l,u,ncc,tl,tt,per)=>{const r=[stt,l,u,ncc,tl,tt,...Gs.flatMap((x,i)=>x?per(x,G[i][0]):['','',''])];if(c)r._c=c;rows.push(r)};
+    const LK=Object.fromEntries(G.map(([g])=>[g,kpTcLk(O,iso,g)])),lk=(g,k)=>LK[g]?.[k]||0;
+    if(has){R('kp-sec','1','Chênh lệch đầu ngày','','','',sum(x=>x.dau),x=>['','',x.dau]);
+      R('kp-sec','2','Xuất ăn và tiêu chuẩn trong ngày','','',sum(x=>x.su),sum(x=>x.tc),x=>[x.tien,x.su,x.tc]);
+      R('kp-sec','3','Được chi trong ngày','','','',sum(x=>x.duoc),x=>['','',x.duoc]);
+      R('kp-sec','4','Đã chi trong ngày','','','',sum(x=>x.chi),x=>['','',x.chi]);
+      R('kp-sub','','Tổng tiền dịch vụ','','','',sum(x=>x.dv),x=>['','',x.dv]);
+      const svn=[...new Set(Gs.flatMap(x=>(x?.svc||[]).map(s=>s.name)))];
+      svn.forEach((s,i)=>{const sv=x=>x.svc.find(y=>y.name===s);R('',i+1,s,'','',sum(x=>sv(x)?x.su:0),sum(x=>sv(x)?.money),x=>{const v=sv(x);return v?[v.v,x.su,v.money]:['','','']})});
+      R('kp-sub','','Tổng tiền thực phẩm','','','',sum(x=>x.kho+x.cho),x=>['','',x.kho+x.cho]);
+      for(const [abc,t,k,flag] of [['A','Tiền xuất kho','kho',true],['B','Tiền đi chợ','cho',false]]){R('kp-sub',abc,t,'','','',sum(x=>x[k]),x=>['','',x[k]]);
+        // mỗi thực phẩm + nhà cung cấp một dòng, cộng 2 nhóm vào Tổng lượng, Tổng tiền
+        const F={};Gs.forEach((x,gi)=>{for(const b of x?.bs||[])if(b.kho===flag){const key=b.f+'|'+hpNorm(b.sup);const y=F[key]=F[key]||{name:b.name,unit:b.unit,sup:b.sup,q:Gs.map(()=>0),mo:Gs.map(()=>0),p:Gs.map(()=>0)};y.q[gi]=kpR2(y.q[gi]+b.buy);y.mo[gi]+=b.money;y.p[gi]=b.price}});
+        Object.values(F).sort((a,b)=>a.name.localeCompare(b.name,'vi')).forEach((y,i)=>{const tm=y.mo.reduce((s,v)=>s+v,0);
+          R('',i+1,y.name,y.unit,y.sup,kpR2(y.q.reduce((s,v)=>s+v,0)),tm,(x,g)=>{const j=G.findIndex(z=>z[0]===g);return y.q[j]?[y.q[j]&&Math.abs(y.mo[j]-y.q[j]*y.p[j])>1?Math.round(y.mo[j]/y.q[j]):y.p[j],y.q[j],y.mo[j]]:['','','']})})}
+      // lũy kế từ đầu tháng (cuối sổ SC)
+      const lsum=k=>G.reduce((s,[g])=>s+lk(g,k),0);
+      R('kp-sec','1','Suất ăn và tiêu chuẩn lũy kế từ đầu tháng','','',lsum('su'),lsum('tc'),(x,g)=>['',lk(g,'su'),lk(g,'tc')]);
+      R('kp-sec','2','Đã chi lũy kế từ đầu tháng','','','',lsum('chi'),(x,g)=>['','',lk(g,'chi')]);
+      let n=3;R('',String(n++),'+ Chi dịch vụ từ đầu tháng','','','',lsum('dv'),(x,g)=>['','',lk(g,'dv')]);
+      const sn=[...new Set(G.flatMap(([g])=>Object.keys(LK[g].svc)))];
+      for(const s of sn)R('',String(n++),'- Chi '+s,'','','',G.reduce((a,[g])=>a+(LK[g].svc[s]||0),0),(x,g)=>['','',LK[g].svc[s]||0]);
+      R('',String(n++),'+ Chi xuất kho từ đầu tháng','','','',lsum('kho'),(x,g)=>['','',lk(g,'kho')]);
+      R('',String(n++),'+ Chi tiền đi chợ từ đầu tháng','','','',lsum('cho'),(x,g)=>['','',lk(g,'cho')]);
+      R('kp-sec',String(n++),'Chênh lệch cuối ngày','','','',sum(x=>x.cuoi),x=>['','',x.cuoi])}
+    const C3=['Đơn giá','S.lượng','Thành tiền'],gh=G.flatMap(([,l])=>[l,'','']),gh2=G.flatMap(()=>C3);
+    return{O:o,title:'SỔ TÍNH TIỀN CHỢ',sub:`${kpThu(iso)}, ngày ${fmtD(iso)}`,
+      head:[['STT','Diễn giải','Tổng cộng','','','',...gh],['','','Đơn vị tính','Nhà cung cấp','Tổng lượng','Tổng tiền',...gh2]],
+      head1:['STT','Diễn giải','Đơn vị tính','Nhà cung cấp','Tổng lượng','Tổng tiền',...G.flatMap(([,l])=>C3.map(h=>l+' · '+h))],rows}}
+  // Tổng hợp sổ tính tiền chợ theo nhóm trẻ (như SC), thêm Cả trường
+  const ym=st.ym||st.date.slice(0,7),O=kpLedger(cfg,kpYmEnd(ym));if(O===undefined)return undefined;const tg=st.tcG||'nt',gs=tg==='all'?KP_G.map(x=>x[0]):[tg];
+  const z={su:0,tc:0,dv:0,kho:0,cho:0,chi:0},rows=[];
+  for(const d of Object.keys(O).filter(d=>d.startsWith(ym)).sort()){const os=gs.map(g=>O[d][g]).filter(Boolean);if(!os.length)continue;const s=k=>os.reduce((a,o)=>a+o[k],0);
+    for(const k in z)z[k]+=s(k);rows.push([fmtD(d),s('dau'),s('su'),s('tc'),s('dv'),s('kho'),s('cho'),s('chi'),z.su,z.tc,z.dv,z.kho,z.cho,z.chi,s('cuoi')])}
+  const C=['Số suất','Tổng thu','Dịch vụ','Xuất kho','Chợ','Tổng chi'];
+  return{title:'TỔNG HỢP SỔ TÍNH TIỀN CHỢ',sub:`Tháng ${+ym.slice(5)}/${ym.slice(0,4)} · ${tg==='all'?'Cả trường':kpGName(tg)}`,
+    head:[['Ngày','Chênh lệch đầu ngày','Tiêu chuẩn trong ngày','','','','','','Tiêu chuẩn lũy kế trong tháng','','','','','','Chênh lệch cuối ngày'],['','','Thu','','Chi','','','','Thu','','Chi','','','',''],['','',...C,...C,'']],
+    head1:['Ngày','Chênh lệch đầu ngày',...C.map(c=>c+' trong ngày'),...C.map(c=>c+' lũy kế tháng'),'Chênh lệch cuối ngày'],rows}}
 
 /* ---- Sổ kiểm thực 3 bước (QĐ 1246/QĐ-BYT): điền sẵn từ thực đơn, cô sửa chỗ khác ---- */
 const KP_CK=[
@@ -17974,7 +18016,7 @@ function kpVPnForm(){const st=kpS(),e=st.pn;if(!e)return'';const FM=kpFoodMap()|
 
 /* ---- Báo cáo: Bảng kê thực phẩm (Mẫu 14) 5 cách xem, Tổng hợp khẩu phần dinh dưỡng tuần ---- */
 const KP_RP=[['tp','Bảng kê theo thực phẩm'],['ngay','Bảng kê theo ngày'],['loai','Bảng kê theo loại thực phẩm'],['ncc','Bảng kê theo nhà cung cấp'],['nccloai','Bảng kê theo nhà cung cấp và loại'],['dd','Tổng hợp khẩu phần dinh dưỡng tuần']];
-function kpRpD(cfg){const st=kpS(),rp=st.rp||'tp';if(!st.rpFrom){const m=kpMon(today());st.rpFrom=m;st.rpTo=kpAdd(m,5)}const a=st.rpFrom,b=st.rpTo;
+function kpRpD(cfg,inTc){const st=kpS(),rp=inTc&&st.rp==='dd'?'tp':st.rp||'tp';if(!st.rpFrom){const m=kpMon(today());st.rpFrom=m;st.rpTo=kpAdd(m,5)}const a=st.rpFrom,b=st.rpTo;
   const L=kpMenus(a,b);if(L===undefined)return undefined;const FM=kpFoodMap()||{},sub=`Từ ngày ${fmtD(a)} đến ngày ${fmtD(b)}`;
   if(rp==='dd'){const gs=st.rpG?[st.rpG]:['nt','mg'];const rows=[];
     for(const g of gs){const gc=cfg.groups[g],sd=kpStd(gc),ms=(L||[]).filter(m=>m.g===g).sort((x,y)=>x.date.localeCompare(y.date));if(!ms.length)continue;const sec=[`Nhóm ${gc.name}`,'','','','','','','','','','',''];sec._c='kp-sec';rows.push(sec);
@@ -17982,22 +18024,26 @@ function kpRpD(cfg){const st=kpS(),rp=st.rp||'tp';if(!st.rpFrom){const m=kpMon(t
       const av=j=>kpR2(Rs.reduce((s,R)=>s+R.nut[j],0)/Rs.length),ap=k=>kpR2(Rs.reduce((s,R)=>s+R.pct[k],0)/Rs.length);const t=['Trung bình 1 ngày',...[0,1,2,3,4,5].map(av),ap('dam'),ap('beo'),ap('duong'),ap('calo'),''];t._c='kp-sub';rows.push(t);
       rows.push(['Nhu cầu ở trường',...[0,1,2,3,4,5].map(j=>`${kpF(sd.lo[j],2)}–${kpF(sd.hi[j],2)}`),`${gc.dat.join('–')}%`,`${gc.dat.join('–')}%`,`${gc.dat.join('–')}%`,`${gc.dat.join('–')}%`,gc.plg.join(':')])}
     return{title:'TỔNG HỢP KHẨU PHẦN DINH DƯỠNG',sub,head:[['Ngày','Đạm ĐV (g)','Đạm TV (g)','Béo ĐV (g)','Béo TV (g)','Đường (g)','Calo (kcal)','Đạt Đạm %','Đạt Béo %','Đạt Đường %','Đạt Calo %','P:L:G']],rows}}
-  const all=[];for(const m of L||[])for(const b of kpBuys(m,FM))all.push({...b,date:m.date});
-  const agg=(arr,key)=>{const M={};for(const x of arr){const k=key(x);const y=M[k]=M[k]||{...x,buy:0,money:0};y.buy=kpR2(y.buy+x.buy);y.money+=x.money}return Object.values(M)};
-  const line=(x,i)=>[i+1,x.name,x.kho?'Kho':'Chợ',x.unit,kpR2(x.buy),x.price,x.money];const head=[['STT','Tên thực phẩm','Hình thức','ĐVT','Số lượng','Đơn giá','Thành tiền']];
-  const sec=(t,arr)=>{const h=[t,'','','','','',arr.reduce((s,x)=>s+x.money,0)];h._c='kp-sec';return[h,...arr.map(line)]};let rows=[];
-  const byName=(p,q)=>p.name.localeCompare(q.name,'vi');
-  if(rp==='tp')rows=agg(all,x=>x.f+'|'+x.price).sort(byName).map(line);
-  else if(rp==='ngay'){for(const d of [...new Set(all.map(x=>x.date))].sort())rows.push(...sec(`${kpThu(d)} ${fmtD(d)}`,agg(all.filter(x=>x.date===d),x=>x.f+'|'+x.price).sort(byName)))}
-  else if(rp==='loai'){for(const [t,f] of [['Thực phẩm kho',true],['Thực phẩm chợ',false]]){const a2=agg(all.filter(x=>x.kho===f),x=>x.f+'|'+x.price).sort(byName);if(a2.length)rows.push(...sec(t,a2))}}
-  else{for(const s of [...new Set(all.map(x=>x.sup||'Chưa có nhà cung cấp'))].sort((p,q)=>p.localeCompare(q,'vi'))){const A=all.filter(x=>(x.sup||'Chưa có nhà cung cấp')===s);
-      if(rp==='ncc')rows.push(...sec(s,agg(A,x=>x.f+'|'+x.price).sort(byName)));else for(const [t,f] of [['kho',true],['chợ',false]]){const a2=agg(A.filter(x=>x.kho===f),x=>x.f+'|'+x.price).sort(byName);if(a2.length)rows.push(...sec(`${s} · thực phẩm ${t}`,a2))}}}
-  if(rows.length){const t=['','Tổng cộng','','','','',all.reduce((s,x)=>s+x.money,0)];t._c='kp-sec';rows.push(t)}
+  // Mẫu 14 như SC: lọc Hình thức (Xuất kho / Đi chợ), theo thực phẩm có cột Nhà cung cấp, theo ngày chia tiếp theo nhà cung cấp
+  const ht=st.rpHt||'',all=[];for(const m of L||[])for(const b of kpBuys(m,FM))if(!ht||(ht==='kho')===b.kho)all.push({...b,date:m.date});
+  const agg=(arr)=>{const M={};for(const x of arr){const k=x.f+'|'+hpNorm(x.sup)+'|'+x.price;const y=M[k]=M[k]||{...x,buy:0,money:0};y.buy=kpR2(y.buy+x.buy);y.money+=x.money}return Object.values(M)};
+  const tp=rp==='tp',W=tp?8:7,line=(x,i)=>[i+1,x.name,...(tp?[x.sup||'']:[]),x.kho?'Xuất kho':'Chợ',x.unit,kpR2(x.buy),x.price,x.money];
+  const head=[['STT','Tên thực phẩm',...(tp?['Nhà cung cấp']:[]),'Hình thức','Đơn vị tính','Số lượng','Đơn giá','Thành tiền']];
+  const hrow=(t,arr,c)=>{const h=Array(W).fill('');h[0]=t;h[W-1]=arr.reduce((s,x)=>s+x.money,0);h._c=c;return h};
+  const sec=(t,arr,c='kp-sec')=>[hrow(t,arr,c),...arr.map(line)];let rows=[];
+  const byName=(p,q)=>p.name.localeCompare(q.name,'vi'),supN=x=>x.sup||'Chưa có nhà cung cấp',sups=A=>[...new Set(A.map(supN))].sort((p,q)=>p.localeCompare(q,'vi'));
+  if(tp)rows=agg(all).sort(byName).map(line);
+  else if(rp==='ngay'){for(const d of [...new Set(all.map(x=>x.date))].sort()){const A=all.filter(x=>x.date===d);rows.push(hrow(fmtD(d),A,'kp-sec'));for(const sp of sups(A))rows.push(...sec(sp,agg(A.filter(x=>supN(x)===sp)).sort(byName),'kp-sub'))}}
+  else if(rp==='loai'){for(const [t,f] of [['Thực phẩm xuất kho',true],['Thực phẩm đi chợ',false]]){const a2=agg(all.filter(x=>x.kho===f)).sort(byName);if(a2.length)rows.push(...sec(t,a2))}}
+  else{for(const sp of sups(all)){const A=all.filter(x=>supN(x)===sp);
+      if(rp==='ncc')rows.push(...sec(sp,agg(A).sort(byName)));else{rows.push(hrow(sp,A,'kp-sec'));for(const [t,f] of [['Xuất kho',true],['Đi chợ',false]]){const a2=agg(A.filter(x=>x.kho===f)).sort(byName);if(a2.length)rows.push(...sec(t,a2,'kp-sub'))}}}}
+  if(rows.length){const t=hrow('Tổng cộng',all,'kp-sec');rows.push(t)}
   return{title:'BẢNG KÊ THỰC PHẨM (MẪU 14) · '+KP_RP.find(x=>x[0]===rp)[1].replace('Bảng kê ','').toUpperCase(),sub,head,rows}}
-function kpVRp(cfg){const st=kpS(),rp=st.rp||'tp';const D=kpRpD(cfg);
-  const bar=`<div class="kp-tabs kp-noprint">${KP_RP.map(([k,l])=>`<button class="btn ${k===rp?'on':''}" data-kq="rp" data-v="${k}">${l}</button>`).join('')}</div>
+function kpVRp(cfg,inTc){const st=kpS(),rp=inTc&&st.rp==='dd'?'tp':st.rp||'tp';const D=kpRpD(cfg,inTc);
+  const bar=`<div class="kp-tabs kp-noprint">${KP_RP.filter(x=>!inTc||x[0]!=='dd').map(([k,l])=>`<button class="btn ${k===rp?'on':''}" data-kq="rp" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="kp-bar kp-noprint"><label>Từ ngày<input type="date" data-kqf="rpFrom" value="${esc(st.rpFrom)}"></label><label>Đến ngày<input type="date" data-kqf="rpTo" value="${esc(st.rpTo)}"></label>
       <button class="btn sm" data-kq="rpWk" data-v="-7">◀ Tuần trước</button><button class="btn sm" data-kq="rpWk" data-v="7">Tuần sau ▶</button><button class="btn sm" data-kq="rpMonth">Cả tháng</button>
+      ${rp!=='dd'?`<label>Hình thức<select data-kqf="rpHt"><option value="">Tất cả</option><option value="kho"${st.rpHt==='kho'?' selected':''}>Xuất kho</option><option value="cho"${st.rpHt==='cho'?' selected':''}>Đi chợ</option></select></label>`:''}
       ${rp==='dd'?`<label>Nhóm<select data-kqf="rpG"><option value="">Cả 2 nhóm</option>${KP_G.map(([k,l])=>`<option value="${k}"${k===st.rpG?' selected':''}>${l}</option>`).join('')}</select></label>`:''}<span style="flex:1"></span>
       <button class="btn" data-kq="rpXls" ${D?.rows?.length?'':'disabled'}>📊 Xuất Excel</button><button class="btn" data-kq="print">🖨 In</button></div>`;
   if(D===undefined)return`<section class="sheet stack">${bar}<div class="empty">Đang tải…</div></section>`;
@@ -18023,7 +18069,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kq]'
   if(a==='ttSave'){const ed=st.stEd||{};st.busy=true;render();try{const bt=S.db.batch();for(const [id,v] of Object.entries(ed))bt.set(S.db.doc('kpMenu/'+id),{sisoTT:+v>0?Math.round(+v):0},{merge:true});await bt.commit();st.stEd={};st.msg='Đã ghi sĩ số thực tế.';st.err=''}catch(er){st.err='Chưa ghi được: '+kpErr(er)}st.busy=false;render();return}
   // sổ tính tiền chợ
   if(a==='tcMode'){st.tcMode=b.dataset.v;render();return}
-  if(a==='tcXls'){const D=kpTienChoD(cfg);if(D)kpBook([{name:'So tinh tien cho',D}],`So tinh tien cho ${(st.tcMode||'ngay')==='ngay'?st.date:(st.ym||st.date.slice(0,7))}.xlsx`);return}
+  if(a==='tcXls'){const D=kpTienChoD(cfg);if(D)kpBook([{name:'So tinh tien cho',D}],`${(st.tcMode||'ngay')==='ngay'?'So tinh tien cho '+st.date:'Tong hop so tinh tien cho '+((st.tcG||'nt')==='all'?'ca truong':kpGName(st.tcG||'nt'))+' '+(st.ym||st.date.slice(0,7))}.xlsx`);return}
   if(a==='opSave'){const v={nt:hpNum(document.querySelector('[data-kqop="nt"]')?.value),mg:hpNum(document.querySelector('[data-kqop="mg"]')?.value)};await kpSaveDoc('kpLib/cfg',{open0:v},'Đã ghi chênh lệch đầu năm học.');return}
   // sổ kiểm thực
   if(a==='ckStep'){st.ckStep=b.dataset.v;render();return}
@@ -18047,7 +18093,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kq]'
   if(a==='rp'){st.rp=b.dataset.v;render();return}
   if(a==='rpWk'){st.rpFrom=kpAdd(kpMon(st.rpFrom),+b.dataset.v);st.rpTo=kpAdd(st.rpFrom,5);render();return}
   if(a==='rpMonth'){const ym=st.rpFrom.slice(0,7);st.rpFrom=ym+'-01';st.rpTo=kpYmEnd(ym);render();return}
-  if(a==='rpXls'){const D=kpRpD(cfg);if(D)kpBook([{name:'Bao cao',D}],`${ytFile(D.title)} ${st.rpFrom}_${st.rpTo}.xlsx`);return}
+  if(a==='rpXls'){const D=kpRpD(cfg,S.arg==='tiencho');if(D)kpBook([{name:'Bao cao',D}],`${ytFile(D.title)} ${st.rpFrom}_${st.rpTo}.xlsx`);return}
   }catch(er){console.warn(er);st.busy=false;st.err=kpErr(er);render()}});
 document.addEventListener('change',async e=>{const t=e.target,st=kpS();if(!t.dataset)return;
   if(t.dataset.kqf){const f=t.dataset.kqf;if(f==='date'){if(!t.value)return;st.date=t.value;st.ckEd=null;st.stEd={};st.ed=null;render();return}
@@ -18056,7 +18102,8 @@ document.addEventListener('change',async e=>{const t=e.target,st=kpS();if(!t.dat
   if(t.dataset.kqck){const [s,k,f]=t.dataset.kqck.split('|');const ed=st.ckEd=st.ckEd?.date===st.date?st.ckEd:{date:st.date,v:{}};((ed.v[s]=ed.v[s]||{})[k]=ed.v[s][k]||{})[f]=t.value;kpRender();return}
   if(t.dataset.kqp&&st.pn){st.pn[t.dataset.kqp]=t.value;return}
   if(t.dataset.kqpl&&st.pn){const l=st.pn.lines[+t.dataset.i];if(l){l[t.dataset.kqpl]=t.dataset.kqpl==='qty'?kpR2(kpNum(t.value)):Math.round(kpNum(t.value))}kpRender();return}
-  if(t.dataset.kqop){t.value=hpMoney(hpNum(t.value));return}});
+  if(t.dataset.kqop){t.value=hpMoney(hpNum(t.value));return}
+  if(t.dataset.kqtcin){st.tcIn={...(st.tcIn||{}),[t.dataset.kqtcin]:t.checked};if(!KP_G.some(([g])=>kpTcIn(g)))st.tcIn[t.dataset.kqtcin]=true;render();return}});
 document.addEventListener('keydown',e=>{const t=e.target;if(e.key!=='Enter'||!t.dataset)return;if(t.dataset.kqpf){e.preventDefault();document.querySelector('[data-kq="pnAdd"]')?.click()}});
 
 
@@ -18161,7 +18208,8 @@ function rkTblOne(t){const hr=t.tHead?.rows[0];if(!hr||t.dataset.nofix!==undefin
     if(!th.querySelector(':scope>.rk-rz')){const h=document.createElement('span');h.className='rk-rz';h.title='Kéo để đổi độ rộng cột, bấm đúp để trả về';if(th.classList.contains('rk-dg')&&!th.title)th.title='Bấm giữ rồi kéo thả để đổi vị trí cột';th.appendChild(h)}});
   // cột giữ cố định khi cuộn ngang
   if(!one)return;const tb=t.tBodies[0];if(tb&&[...tb.rows].slice(0,3).some(r=>[...r.cells].some(c=>getComputedStyle(c).position==='sticky'&&!c.classList.contains('rk-fx'))))return;
-  const ni=ths.findIndex(th=>/^(họ (và )?tên|tên (bé|trẻ|học sinh|thực phẩm|món ăn|nhà cung cấp|văn bản|tệp)|học sinh|trẻ)\b/i.test(rkCellTxt(th)));
+  let ni=ths.findIndex(th=>/^(họ (và )?tên|tên (bé|trẻ|học sinh|thực phẩm|món ăn|nhà cung cấp|văn bản|tệp)|học sinh|trẻ)\b/i.test(rkCellTxt(th)));
+  if(ni<0)ni=ths.findIndex(th=>/^diễn giải\b/i.test(rkCellTxt(th))); // sổ không có cột tên (vd Sổ tính tiền chợ): giữ STT + Diễn giải
   const fix=ni<0?[0]:ni<=1?[...Array(ni+1).keys()]:[ni];
   t.querySelectorAll('.rk-fx').forEach(c=>{c.classList.remove('rk-fx','rk-fm');c.style.left=''});const lastFix=fix[fix.length-1];
   if(ni>=0&&!ths[ni].style.width&&ths[ni].offsetWidth<150)ths[ni].style.minWidth='150px';
