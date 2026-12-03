@@ -800,6 +800,11 @@ function askYes(msg,yes='Xoá'){return new Promise(res=>{const d=document.create
   d.innerHTML=`<p style="margin:0 0 16px;white-space:pre-line;max-height:60vh;overflow:auto">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button class="btn" value="0">Huỷ</button><button class="btn pri" value="1">${esc(yes)}</button></div>`;
   d.addEventListener('click',e=>{const v=e.target.closest('button')?.value;if(v!==undefined||e.target===d){d.close();d.remove();res(v==='1')}});
   d.addEventListener('cancel',()=>{d.remove();res(false)});document.body.appendChild(d);d.showModal();d.querySelector('[value="0"]').focus()})}
+// Hộp thông báo một nút (chỉ để đọc)
+function askOk(msg,ok='Đã hiểu'){return new Promise(res=>{const d=document.createElement('dialog');d.className='ask';
+  d.innerHTML=`<p style="margin:0 0 16px;white-space:pre-line;max-height:60vh;overflow:auto">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button class="btn pri" value="1">${esc(ok)}</button></div>`;
+  d.addEventListener('click',e=>{if(e.target.closest('button')||e.target===d){d.close();d.remove();res(true)}});
+  d.addEventListener('cancel',()=>{d.remove();res(true)});document.body.appendChild(d);d.showModal();d.querySelector('button').focus()})}
 // Hộp nhiều nút: trả về giá trị nút đã bấm, '' nếu Huỷ. btns: [[giá trị, nhãn, 'pri'?]]
 function askPick(msg,btns){return new Promise(res=>{const d=document.createElement('dialog');d.className='ask';
   d.innerHTML=`<p style="margin:0 0 16px;white-space:pre-line">${esc(msg)}</p><div class="row" style="justify-content:flex-end"><button class="btn" value="">Huỷ</button>${btns.map(([v,l,c])=>`<button class="btn ${c||''}" value="${esc(v)}">${esc(l)}</button>`).join('')}</div>`;
@@ -15051,6 +15056,9 @@ const tuRegOf=ym=>hpGet('tu_reg_'+ym,db=>db.doc('tuReg/'+ym));
 const tuSeqOf=yr=>hpGet('tu_seq_'+yr,db=>db.doc('tuSeq/'+yr));
 const tuItems=yr=>{const c=tuCfgOf(yr);return(c?.items?.length?c.items:TU_ITEM_DEF).map(x=>({...x}))};
 const tuPaid=b=>(b?.pays||[]).reduce((a,p)=>a+(+p.amt||0),0);
+const tuHasPay=b=>(b?.pays||[]).length>0;
+const TU_HUY_HD='Muốn tính lại phiếu đã thu, cô hủy lần thu trước:\n1. Vào tab Thu tiền, chọn tháng và tìm tên bé.\n2. Ở cột Đã thu, bấm Sửa bên cạnh lần thu.\n3. Bấm Hủy lần thu này (trả về chưa thu).\n4. Quay lại Lập phiếu báo đóng tiền, tích chọn bé rồi bấm Tính lại.\nSau khi tính lại, cô thu lại tiền cho bé ở tab Thu tiền.';
+const tuNmList=a=>a.slice(0,30).map(x=>'• '+(x.cls?x.cls+': ':'')+x.name).join('\n')+(a.length>30?`\n… và ${a.length-30} bé khác`:'');
 const tuRest=b=>Math.round((+b.tong||0)-tuPaid(b)-(+b.carried?.amt||0));
 const tuSt=b=>{const p=tuPaid(b),t=Math.round(+b.tong||0);if(t<=0&&!p)return b.carried?'chuyen':'am';const r=tuRest(b);if(r<0&&!b.carried)return'tra';if(r===0&&(b.pays||[]).some(y=>+y.amt<0))return'datra';if(r<=0)return b.carried&&p<t?'chuyen':'da';return p>0?'mot':'chua'};
 const tuPill=b=>{const[t,c]=TU_ST[tuSt(b)];return`<span class="pill ${c}">${t}</span>`};
@@ -15160,7 +15168,7 @@ const tuSig=b=>JSON.stringify((b.lines||[]).map(l=>[l.k,Math.round(l.amt)]));
 function tuDraft(ym,clsIds){const X=tuCtx(ym);if(!X)return null;const ex=Object.fromEntries((tuBillsOf(ym)||[]).map(b=>[b.id,b]));const out=[];
   for(const cid of clsIds){const c=S.classes.find(x=>x.id===cid);if(!c)continue;
     tuKidsOn(c,ym).forEach(k=>{const id=`${ym}_${k.id}`,old=ex[id],R=tuCalc(X,k,c);
-      const st=!old?'moi':tuPaid(old)>0?'giu':tuSig(old)===tuSig(R)?'same':old.manual||old.src==='sc'?'sua':'doi';
+      const st=!old?'moi':tuHasPay(old)?'giu':tuSig(old)===tuSig(R)?'same':old.manual||old.src==='sc'?'sua':'doi';
       out.push({id,k,c,R,old,st,on:st==='moi'||st==='doi'})})}
   return out}
 // Tính phiếu: tự chờ tải đủ dữ liệu rồi tính từng lớp, hiện thanh tiến độ, xong tự hiện bảng xem trước (không bắt cô bấm lại)
@@ -15182,7 +15190,8 @@ async function tuCalcRun(all){const st=tuS(),ym=st.ym;if(st.calcBusy)return;cons
     const rows=[];for(let j=0;j<cls.length;j++){tuCalcBar(L,NS,(NS+j/cls.length)/N*100,`Đang tính lớp ${cls[j].name} (${j+1}/${cls.length})…`);await wait(30);
       const r=tuDraft(ym,[cls[j].id]);if(!r){j--;await wait(250);if(Date.now()-t0>90000){tuCalcBar(L,NS,NS/N*100,'Mạng chậm, cô bấm Tính phiếu lại.',1);return}continue}rows.push(...r)}
     tuCalcBar(L,N,100,`Xong: ${rows.length} bé.`);await wait(300);document.getElementById('tuCalcOv')?.remove();
-    if(tuS().ym!==ym)return;st.draft={ym,label:all?'toàn trường':'lớp '+c.name,rows};st.ed=null;st.msg='';st.lq='';lastKey='';render()}
+    if(tuS().ym!==ym)return;st.draft={ym,label:all?'toàn trường':'lớp '+c.name,rows};st.ed=null;st.msg='';st.lq='';lastKey='';render();
+    const giu=rows.filter(x=>x.st==='giu').map(x=>x.old);if(giu.length)askOk(`Có ${giu.length} bé đã thu tiền phiếu tháng ${ymLabel(ym)}, em KHÔNG tính lại các phiếu này:\n${tuNmList(giu)}\n\n${TU_HUY_HD}`)}
   catch(e){console.warn(e);tuCalcBar(L,N-1,(N-1)/N*100,'Lỗi khi tính phiếu: '+(e?.message||e),1)}
   finally{st.calcBusy=false}}
 const TU_DST={moi:['Phiếu mới','st-duyet'],doi:['Tính lại, số tiền đổi','st-cho'],same:['Không đổi','st-nhap'],giu:['Đã thu tiền, giữ nguyên','st-nhap'],sua:['Phiếu đã sửa tay hoặc chuyển từ SC','st-sua']};
@@ -15301,7 +15310,7 @@ function tuVLapPhieu(){const st=tuS(),c=tuCls(),B=tuBillsOf(st.ym);if(B===undefi
   const allB=B.filter(b=>b.classId===c?.id).sort((a,b)=>String(a.no).localeCompare(String(b.no))),bills=allB.filter(b=>tuLqHit(b.name));const D=st.draft;let miss=[];try{if(c&&allB.length&&lazyReady('children')){const have=new Set(allB.map(b=>b.childId));miss=tuKidsOn(c,st.ym).filter(k=>!have.has(k.id)&&tuLqHit(k.name))}}catch(e){}
   const pkV=[...bills.map(b=>b.id),...miss.map(k=>`${st.ym}_${k.id}`)];st.pkV=pkV;const pkN=pkV.filter(id=>st.pk?.[id]).length,pk1=pkN===1&&allB.find(b=>st.pk?.[b.id]&&pkV.includes(b.id));
   const pkBar=allB.length?`<span class="tu-pkb"><span class="small">${pkN?`Đã chọn <b>${pkN}</b> bé:`:'Chọn bé ở cột ô vuông:'}</span><button class="btn sm" data-tu="pkEd" ${pk1?'':'disabled'} title="Sửa phiếu (chọn 1 bé)">Sửa</button><button class="btn sm pri" data-tu="pkCalc" ${pkN?'':'disabled'}>Tính lại${pkN?` (${pkN})`:''}</button><button class="btn sm" data-tu="pkPrint" ${pkN?'':'disabled'}>In${pkN?` (${pkN})`:''}</button><button class="btn sm warn" data-tu="pkDel" ${pkN?'':'disabled'}>${S.confirm==='tupd'+st.ym?'Bấm lần nữa để xóa':`Xóa${pkN?` (${pkN})`:''}`}</button>${pkN?'<button class="btn sm" data-tu="pkNone">Bỏ chọn</button>':''}</span>`:'';
-  const head=`<section class="sheet stack"><div class="tu-bar">${tuBarYmCls(st)}<button class="btn pri" data-tu="calc">Tính phiếu lớp ${esc(c?.name||'')}</button><button class="btn tu-all" data-tu="calcAll">Tính phiếu toàn trường</button>${allB.length?`<button class="btn" data-tu="printBills">In phiếu báo (${allB.filter(b=>!tuNoPrint(b)).length})</button><button class="btn" data-tu="xlsBills">Xuất Excel</button>`:''}${B.some(b=>!tuPaid(b))?`<button class="btn warn" data-tu="delMonth" title="Xóa các phiếu tháng ${+st.ym.slice(5)} chưa thu tiền của toàn trường, trả nợ/dư về phiếu tháng trước">${S.confirm==='tudm'+st.ym?'Bấm lần nữa để xóa':`Xóa phiếu T${+st.ym.slice(5)} toàn trường`}</button>`:''}${(D&&D.ym===st.ym)||allB.length?tuLqBox():''}</div>${D&&D.ym===st.ym?'':pkBar}
+  const head=`<section class="sheet stack"><div class="tu-bar">${tuBarYmCls(st)}<button class="btn pri" data-tu="calc">Tính phiếu lớp ${esc(c?.name||'')}</button><button class="btn tu-all" data-tu="calcAll">Tính phiếu toàn trường</button>${allB.length?`<button class="btn" data-tu="printBills">In phiếu báo (${allB.filter(b=>!tuNoPrint(b)).length})</button><button class="btn" data-tu="xlsBills">Xuất Excel</button>`:''}${B.length?`<button class="btn warn" data-tu="delMonth" title="Xóa toàn bộ phiếu tháng ${+st.ym.slice(5)} của toàn trường, trả nợ/dư về phiếu tháng trước. Không xóa được khi đã có bé thu tiền.">${S.confirm==='tudm'+st.ym?'Bấm lần nữa để xóa':`Xóa phiếu T${+st.ym.slice(5)} toàn trường`}</button>`:''}${(D&&D.ym===st.ym)||allB.length?tuLqBox():''}</div>${D&&D.ym===st.ym?'':pkBar}
   </section>`;
   if(D&&D.ym===st.ym)return head+tuVDraft(D);
   if(st.ed)return head+tuVEdit();
@@ -15336,7 +15345,7 @@ function tuVDraft(D){const st=tuS(),R=D.rows,cnt=k=>R.filter(x=>x.st===k).length
   return`<section class="sheet stack tu-form"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Xem trước phiếu tháng ${ymLabel(D.ym)} (${D.label}): ${R.length} bé</h3>
     <div class="row"><button class="btn" data-tu="draftX">Hủy</button><button class="btn pri" data-tu="commit" ${on.length&&!st.busy?'':'disabled'}>${st.busy?'Đang ghi…':`Ghi ${on.length} phiếu`}</button></div></div>
   <p class="small" style="margin:0">${Object.entries(TU_DST).map(([k,[t,cl]])=>cnt(k)?`<span class="pill ${cl}">${t}: ${cnt(k)}</span>`:'').join(' ')} · Tổng phiếu đã chọn: <b>${tuM(tuSum(on.map(x=>x.R.tong)))}</b> đ</p>
-  <p class="small muted" style="margin:0">Phiếu mới và phiếu tính lại có số tiền đổi được chọn sẵn. Phiếu kế toán đã sửa tay hoặc chuyển từ SC, cô tích chọn nếu muốn tính lại. Phiếu đã thu tiền em không tính lại.</p>
+  <p class="small muted" style="margin:0">Phiếu mới và phiếu tính lại có số tiền đổi được chọn sẵn. Phiếu kế toán đã sửa tay hoặc chuyển từ SC, cô tích chọn nếu muốn tính lại. Phiếu đã thu tiền em không tính lại; muốn tính lại cô vào tab Thu tiền hủy lần thu trước.</p>
   <div class="tablewrap tu-w"><table class="tu-t"><thead><tr><th><input type="checkbox" data-tu="dAll" ${V.every(([x])=>x.on||x.st==='giu')?'checked':''} style="width:39px;height:39px;margin:0;cursor:pointer;accent-color:var(--rose)"></th><th>Lớp</th><th>Họ tên</th><th>Trạng thái</th><th>Tổng cũ</th><th>Tổng mới</th><th>Các khoản</th></tr></thead><tbody>
   ${!V.length?'<tr><td colspan="7" class="c muted">Không có bé nào khớp tên cô tìm.</td></tr>':''}${V.map(([x,i])=>`<tr><td class="c"><input type="checkbox" data-tu="dOn" data-i="${i}" ${x.on?'checked':''} ${x.st==='giu'?'disabled':''} style="width:39px;height:39px;margin:0;cursor:pointer;accent-color:var(--rose)"></td><td>${esc(x.c.name)}</td><td><b>${esc(x.k.name)}</b></td><td><span class="pill ${TU_DST[x.st][1]}">${TU_DST[x.st][0]}</span></td><td class="n">${x.old?tuM(x.old.tong):''}</td><td class="n"><b>${tuM(x.R.tong)}</b></td>
     <td class="small">${(()=>{const X=tuSplit(x.R.lines),ln=l=>`${esc(l.name)}: ${l.sl!==1?`${l.sl} × ${tuM(l.gia)} = `:''}<b>${tuM(l.amt)}</b>${l.note?` <span class="tu-sub">(${esc(l.note)})</span>`:''}`;
@@ -15818,18 +15827,20 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-tu]'
   if(a==='pkEd'||a==='pkPrint'||a==='pkDel'||a==='pkCalc'){const ids=(st.pkV||[]).filter(id=>st.pk?.[id]);if(!ids.length)return;const all=tuBillsOf(st.ym)||[],sel=ids.map(id=>all.find(x=>x.id===id)).filter(Boolean);
     if(a==='pkEd'){const x=sel.length===1&&ids.length===1?sel[0]:null;if(!x)return;st.ed={id:x.id,b:x,ym:x.ym,name:x.name,no:x.no,lines:(x.lines||[]).map(l=>({...l}))};st.draft=null;render();window.scrollTo(0,0);return}
     if(a==='pkPrint'){const L=sel.filter(x=>Math.round(+x.tong||0)!==0);if(!L.length){toast(sel.length?'Các phiếu đã chọn bằng 0 đ, không cần in':'Các bé đã chọn chưa có phiếu để in');return}if(L.length<sel.length)toast(`Bỏ qua ${sel.length-L.length} phiếu bằng 0 đ`);tuPrintBills('Phieu bao dong tien',L);return}
-    if(a==='pkDel'){const del=sel.filter(x=>!tuPaid(x));if(!del.length){toast('Các phiếu đã chọn đã thu tiền hoặc chưa có phiếu, không xóa được');return}if(!armConfirm('tupd'+st.ym))return;
+    if(a==='pkDel'){const del=sel.filter(x=>!tuHasPay(x));if(!del.length){toast('Các phiếu đã chọn đã thu tiền hoặc chưa có phiếu, không xóa được');return}if(!armConfirm('tupd'+st.ym))return;
       const cids=new Set(del.map(x=>x.childId)),pv=(tuBillsAll()||[]).filter(y=>y.ym!==st.ym&&y.carried?.to===st.ym&&cids.has(y.childId));
       try{const bt=S.db.batch();del.forEach(x=>bt.delete(S.db.doc('tuBills/'+x.id)));pv.forEach(y=>bt.update(S.db.doc('tuBills/'+y.id),{carried:firebase.firestore.FieldValue.delete()}));await bt.commit();
         st.pk={};st.msg=`Đã xóa ${del.length} phiếu: ${del.map(x=>x.name).join(', ')}.${sel.length>del.length?` Giữ lại ${sel.length-del.length} phiếu đã thu tiền.`:''}`}catch(e){console.warn(e);toast(tuErr(e))}render();return}
     if(a==='pkCalc'){const c=tuCls();if(!c||st.busy)return;const X=tuCtx(st.ym);if(!X){toast('Em đang tải dữ liệu học phí, cô bấm Tính lại sau vài giây nhé');return}
-      const rows=[],skip=[];for(const id of ids){const old=all.find(x=>x.id===id),kid=old?.childId||id.slice(st.ym.length+1),k=(S.children||[]).find(x=>x.id===kid);if(!k)continue;if(old&&tuPaid(old)){skip.push(old.name);continue}
+      const rows=[],skip=[];for(const id of ids){const old=all.find(x=>x.id===id),kid=old?.childId||id.slice(st.ym.length+1),k=(S.children||[]).find(x=>x.id===kid);if(!k)continue;if(old&&tuHasPay(old)){skip.push(old);continue}
         rows.push({id:old?.id||`${st.ym}_${k.id}`,k,c,R:tuCalc(X,k,c),old:old||null,st:old?'doi':'moi',on:true})}
-      if(!rows.length){toast(skip.length?'Các phiếu đã chọn đã thu tiền, em giữ nguyên':'Không có bé nào để tính lại');return}
-      st.draft={ym:st.ym,label:rows.length+' bé',rows};await tuCommit();if(!st.draft){st.pk={};st.msg=`Đã tính lại phiếu tháng ${ymLabel(st.ym)} cho ${rows.length} bé: ${rows.map(r=>r.k.name).join(', ')}.${skip.length?` Giữ nguyên phiếu đã thu tiền của ${skip.join(', ')}.`:''}`}render();return}}
+      if(skip.length)await askOk(`${rows.length?'Em chỉ tính lại các bé chưa thu. ':''}Các bé sau đã thu tiền nên không được tính lại:\n${tuNmList(skip)}\n\n${TU_HUY_HD}`);if(!rows.length){if(!skip.length)toast('Không có bé nào để tính lại');return}
+      st.draft={ym:st.ym,label:rows.length+' bé',rows};await tuCommit();if(!st.draft){st.pk={};st.msg=`Đã tính lại phiếu tháng ${ymLabel(st.ym)} cho ${rows.length} bé: ${rows.map(r=>r.k.name).join(', ')}.${skip.length?` Giữ nguyên phiếu đã thu tiền của ${skip.map(x=>x.name).join(', ')}.`:''}`}render();return}}
   if(a==='calcKid'){const c=tuCls(),k=(S.children||[]).find(x=>x.id===b.dataset.k);if(!c||!k||st.busy)return;const X=tuCtx(st.ym);if(!X){toast('Em đang tải dữ liệu học phí, cô bấm Tính lại sau vài giây nhé');return}
     const R=tuCalc(X,k,c);st.draft={ym:st.ym,label:'bé '+k.name,rows:[{id:`${st.ym}_${k.id}`,k,c,R,old:null,st:'moi',on:true}]};await tuCommit();if(!st.draft)st.msg=`Đã tính lại phiếu tháng ${ymLabel(st.ym)} cho bé ${k.name}.`;render();return}
-  if(a==='delMonth'){const ym=st.ym,B=tuBillsOf(ym)||[],del=B.filter(b=>!tuPaid(b)),kept=B.length-del.length;if(!del.length||!armConfirm('tudm'+ym))return;
+  if(a==='delMonth'){const ym=st.ym,B=tuBillsOf(ym)||[],paid=B.filter(tuHasPay),del=B,kept=0;if(!del.length)return;
+    if(paid.length){await askOk(`KHÔNG xóa được phiếu tháng ${ymLabel(ym)} toàn trường vì đã có ${paid.length} bé đã thu tiền:\n${tuNmList(paid.sort((p,q)=>(p.cls||'').localeCompare(q.cls||'','vi')))}\n\nCô hủy các lần thu này ở tab Thu tiền (bấm Sửa bên cạnh lần thu, rồi Hủy lần thu này) trước khi xóa toàn trường. Nếu chỉ cần xóa phiếu của vài bé chưa thu, cô tích chọn các bé đó rồi bấm Xóa.`);return}
+    if(!armConfirm('tudm'+ym))return;
     const ids=new Set(del.map(x=>x.childId)),pv=(tuBillsAll()||[]).filter(y=>y.ym!==ym&&y.carried?.to===ym&&ids.has(y.childId)),ops=[...del.map(x=>b=>b.delete(S.db.doc('tuBills/'+x.id))),...pv.map(y=>b=>b.update(S.db.doc('tuBills/'+y.id),{carried:firebase.firestore.FieldValue.delete()}))];
     try{for(let i=0;i<ops.length;i+=400){const bt=S.db.batch();ops.slice(i,i+400).forEach(f=>f(bt));await bt.commit()}
       st.draft=null;st.msg=`Đã xóa ${del.length} phiếu tháng ${ymLabel(ym)}, nhả lại ${pv.length} phiếu tháng trước về trạng thái chưa chuyển nợ.${kept?` Giữ lại ${kept} phiếu đã thu tiền.`:''}`}
