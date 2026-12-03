@@ -16519,9 +16519,11 @@ function kpVMenu(cfg){const st=kpS();const E=kpEdit(cfg);if(E===undefined)return
   const svcSec=`<section class="sheet" style="padding:10px"><h3 style="margin:0 0 6px">Dịch vụ (1 trẻ/ngày)</h3>${svcRows||'<div class="small muted">Không có</div>'}</section>`;
   // bảng thực phẩm
   // chia 3 phần: Cửa hàng Thái Bình, Siêu thị CO.OP, Thực phẩm kho (giữ số thứ tự dòng gốc để sửa)
-  const sec=l=>{if(l.kho)return 2;const f=FM[l.f];return kpIsTB({sup:l.sup||f?.sup||''})?0:1},SEC=['Cửa hàng Thái Bình','Siêu thị CO.OP','Thực phẩm kho'];
-  let stt=0;const rows=[0,1,2].map(k=>{const ix=m.lines.map((l,i)=>i).filter(i=>sec(m.lines[i])===k);if(!ix.length)return'';const sub=ix.reduce((a,i)=>a+R.lines[i].money,0);
-    return`<tr class="kp-sec"><td colspan="8" style="background:var(--rose-soft,#fbe9ee)"><b>${SEC[k]}</b> <span class="small muted">(${ix.length} dòng${k===1?' · 🔒 dòng theo hóa đơn giữ nguyên':k===2?' · giá FIFO, chỉ sửa khối lượng':' · giá ±5%'})</span></td><td class="n" style="background:var(--rose-soft,#fbe9ee)"><b>${hpMoney(sub)}</b></td><td colspan="2" style="background:var(--rose-soft,#fbe9ee)"></td></tr>`+ix.map(i=>{const l=m.lines[i],r=R.lines[i],f=r.f,src=kpSrc(l,FM),lk=src==='coop',ro=' readonly tabindex="-1" class="kp-n kp-ro"',band=src==='tb'?kpTbBand(f):null,fi=r.fifo;stt++;
+  // hàng theo hóa đơn tách nhóm theo nhà cung cấp: Siêu thị CO.OP, Huệ Thiên Phú… (mỗi nhà cung cấp 1 nhóm)
+  const sec=l=>{if(l.kho)return 2;const f=FM[l.f],sp=String(l.sup||f?.sup||'').trim();if(kpIsTB({sup:sp}))return 0;return/co\.?\s?op/i.test(sp)?1:'n:'+sp},SEC={0:'Cửa hàng Thái Bình',1:'Siêu thị CO.OP',2:'Thực phẩm kho'};
+  const KS=[0,1,...[...new Set(m.lines.map(sec).filter(k=>typeof k==='string'))].sort((a,b)=>a.localeCompare(b,'vi')),2];for(const k of KS)if(typeof k==='string')SEC[k]='Nhà cung cấp: '+k.slice(2);
+  let stt=0;const rows=KS.map(k0=>{const k=typeof k0==='string'?1:k0,ix=m.lines.map((l,i)=>i).filter(i=>sec(m.lines[i])===k0);if(!ix.length)return'';const sub=ix.reduce((a,i)=>a+R.lines[i].money,0);
+    return`<tr class="kp-sec"><td colspan="8" style="background:var(--rose-soft,#fbe9ee)"><b>${esc(SEC[k0])}</b> <span class="small muted">(${ix.length} dòng${k===1?' · 🔒 dòng theo hóa đơn giữ nguyên':k===2?' · giá FIFO, chỉ sửa khối lượng':' · giá ±5%'})</span></td><td class="n" style="background:var(--rose-soft,#fbe9ee)"><b>${hpMoney(sub)}</b></td><td colspan="2" style="background:var(--rose-soft,#fbe9ee)"></td></tr>`+ix.map(i=>{const l=m.lines[i],r=R.lines[i],f=r.f,src=kpSrc(l,FM),lk=src==='coop',ro=' readonly tabindex="-1" class="kp-n kp-ro"',band=src==='tb'?kpTbBand(f):null,fi=r.fifo;stt++;
     return`<tr><td class="c">${stt}</td><td class="wr"><b>${esc(f?.name||l.name||'?')}</b>${f?.abbr?`<br><span class="small muted">${esc(f.abbr)}</span>`:''}${!f?'<br><span class="small kp-hi">Không còn trong danh mục Thực phẩm (đã xóa hoặc đổi): cô bấm × bỏ dòng này rồi thêm lại thực phẩm đúng</span>':r.miss?'<br><span class="small kp-hi">Chưa có thành phần dinh dưỡng</span>':''}</td>
       <td>${esc(l.unit||f?.unit||'')}</td>
       <td>${lk?`<input${ro} value="${esc(kpF(+l.g||0,2))}" title="Hàng CO.OP: giữ đúng hóa đơn, không sửa">`:`<input class="kp-n" data-kpk="g:${i}" data-kpl="g" data-i="${i}" inputmode="decimal" value="${esc(kpF(+l.g||0,2))}">`}</td>
@@ -16868,7 +16870,8 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
   const vat=hdNum(g2(/Thuế suất GTGT\s*:\s*(\d+(?:[.,]\d+)?)\s*%/i).replace('.',','));
   for(const l of lines)if(l.tax==null){l.tax=vat;l.after=Math.round(l.amt*(1+vat/100))}
   const sel=rows.map(r=>r.join(' ')).find(x=>/^(CÔNG TY|CHI NHÁNH|CỬA HÀNG|HỘ KINH DOANH|DOANH NGHIỆP|HTX|HỢP TÁC XÃ|LIÊN HIỆP)/i.test(x));
-  return{date:d?`${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`:'',no:g2(/(?:^|\n)Số\s*:\s*0*(\d+)/),kh:g2(/Ký hiệu\s*:\s*(\S+)/i),
+  const mst=(all2.match(/Mã số thuế\s*:\s*([\d][\d\s-]*)/i)||[])[1]||''; // dòng Mã số thuế đầu tiên là của người bán ("0 3 1 3 5 3 3 0 8 4")
+  return{sellerTax:mst.replace(/[^\d-]/g,'').replace(/^-+|-+$/g,''),date:d?`${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`:'',no:g2(/(?:^|\n)Số\s*:\s*0*(\d+)/),kh:g2(/Ký hiệu\s*:\s*(\S+)/i),
     seller:(/HÓA ĐƠN/i.test(rows[0]?.join(' ')||'')&&sel)||rows[0]?.join(' ')||'',store:g(/Xuất tại\s*:\s*([^\n]+)/i),maTc:g2(/Mã tra cứu\s*:\s*(\S+)/i),
     total:tot?hdNum(tot[3]):tot1?hdNum(tot1[1]):lines.reduce((a,l)=>a+l.after,0),lines}}
 // khóa nhớ thực phẩm theo dòng hóa đơn: mã hàng; hóa đơn không có mã (MISA) thì theo tên hàng
@@ -16924,7 +16927,9 @@ async function kpHdSave(){const st=kpS(),H=st.hd,cfg=kpCfg(),FM=kpFoodMap()||{};
     const cs={};for(const f of kpFoods()||[])if(/co\.?\s?op/i.test(f.sup||''))cs[f.sup]=(cs[f.sup]||0)+1;
     // hóa đơn nhà cung cấp khác (Huệ Thiên Phú…): nhà cung cấp = tên trong danh mục khớp với người bán, không có thì tên người bán trên hóa đơn
     const isCoop=/co\.?\s?op|lien hiep htx thuong mai/.test(hpNorm((H.seller||'')+' '+(H.store||''))),sn=hpNorm(H.seller||''),sups=[...new Set((kpFoods()||[]).map(f=>String(f.sup||'').trim()).filter(Boolean))];
-    const hdSup=isCoop?(Object.entries(cs).sort((a,b)=>b[1]-a[1])[0]?.[0]||String(H.store||H.seller||'CO.OP').trim()):(sups.find(x=>{const k=hpNorm(x).replace(/^(cong ty|cty|tnhh|thuong mai|dich vu|tm|dv|\s)+/g,'');return k.length>3&&sn.includes(k)})||String(H.seller||'Nhà cung cấp').trim());
+    // nối người bán với danh mục Nhà cung cấp theo mã số thuế (cô dặn 04/12/2026), rồi mới đoán theo tên
+    const tk=x=>String(x||'').replace(/\D/g,''),bySup=tk(H.sellerTax)?(kpSups()||[]).find(x=>tk(x.tax)&&tk(x.tax)===tk(H.sellerTax)):null;
+    const hdSup=bySup&&!isCoop?bySup.name:isCoop?(Object.entries(cs).sort((a,b)=>b[1]-a[1])[0]?.[0]||String(H.store||H.seller||'CO.OP').trim()):(sups.find(x=>{const k=hpNorm(x).replace(/^(cong ty|cty|tnhh|thuong mai|dich vu|tm|dv|\s)+/g,'');return k.length>3&&sn.includes(k)})||String(H.seller||'Nhà cung cấp').trim());
     for(const g of ['nt','mg']){const m=JSON.parse(JSON.stringify(M[g])),per={};
       R.forEach(r=>{const q=g==='nt'?r.nt:r.mg;if(!r.f||!(q>0))return;const o=per[r.f]=per[r.f]||{q:0,money:0};o.q+=q;o.money+=q*r.price});
       if(!Object.keys(per).length&&!kpMenuOf(H.date,g))continue;
@@ -16936,7 +16941,7 @@ async function kpHdSave(){const st=kpS(),H=st.hd,cfg=kpCfg(),FM=kpFoodMap()||{};
       const hd=[...new Set([...(m.hd||[]),id])];
       const cNo=[...new Set([...String(m.hdCoop||'').split(/\s*,\s*/),isCoop?String(H.no||'').trim():''].filter(Boolean))].join(', ');
       b.set(S.db.doc('kpMenu/'+H.date+'_'+g),{date:H.date,g,siso:+m.siso||0,tien:+m.tien||0,dishes:m.dishes||[],lines,svc:m.svc||[],hd,hdCoop:cNo,hdTb:m.hdTb||'',at,by,upd:firebase.firestore.FieldValue.serverTimestamp()});done[g]=Object.keys(per).length}
-    const hdDoc={date:H.date,hdDate:H.date0||H.date,no:H.no||'',kh:H.kh||'',seller:H.seller||'',store:H.store||'',maTc:H.maTc||'',total:+H.total||0,file:H.file||'',
+    const hdDoc={date:H.date,hdDate:H.date0||H.date,sellerTax:H.sellerTax||'',sup:hdSup,no:H.no||'',kh:H.kh||'',seller:H.seller||'',store:H.store||'',maTc:H.maTc||'',total:+H.total||0,file:H.file||'',
       lines:H.lines.map((L,i)=>({code:L.code,name:L.name,unit:L.unit,qty:L.qty,price:L.price,amt:L.amt,ck:L.ck||0,tax:L.tax,after:L.after,f:R[i].f,k:R[i].k,buy:R[i].buy,unitPrice:R[i].price,nt:R[i].nt,mg:R[i].mg})),at,by};
     const map={...(kpMap()||{})};R.forEach((r,i)=>{if(r.f)map[kpHdKey(H.lines[i])]={f:r.f,k:r.k,name:H.lines[i].name}});
     b.set(S.db.doc('kpLib/map'),{json:JSON.stringify(map),at,by});
