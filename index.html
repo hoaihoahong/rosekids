@@ -17749,8 +17749,9 @@ const kpTblHtml=(D,cls='')=>`<div class="tablewrap"><table class="kp-t ${cls}"${
 const kpDayBar=(f='date')=>{const st=kpS();return`<label>Ngày<span class="row" style="gap:4px"><button class="btn sm" data-kq="day" data-v="-1">◀</button><input type="date" data-kqf="${f}" value="${esc(st.date)}"><button class="btn sm" data-kq="day" data-v="1">▶</button></span></label>`};
 
 /* ---- Phiếu kê chợ & tiếp phẩm: gộp thực đơn 2 nhóm trong ngày, tách thực phẩm kho / thực phẩm chợ ---- */
+// xếp theo tên: cùng tên 1 dòng dù khác nhà cung cấp (CO.OP + Thái Bình), cộng khối lượng và thành tiền; xếp theo nhà cung cấp: tách theo nhà cung cấp
 function kpKeChoData(iso,by){const FM=kpFoodMap()||{},ms=KP_G.map(([g])=>kpMenuOf(iso,g));if(ms.some(m=>m===undefined))return undefined;
-  const M={};ms.forEach((m,gi)=>{if(!m)return;for(const b of kpBuys(m,FM)){const k=(b.kho?'K':'C')+'|'+(kpTbNK(b.name)||b.f)+'|'+hpNorm(b.unit)+'|'+(b.kho?'':kpIsTB({sup:b.sup})?'tb':hpNorm(b.sup));const x=M[k]=M[k]||{...b,q:[0,0],m:[0,0],buy:0,money:0};if(x.price!==b.price)x.mix=1;x.q[gi]+=b.buy;x.m[gi]+=b.money;x.buy=kpR2(x.buy+b.buy);x.money+=b.money}});
+  const M={};ms.forEach((m,gi)=>{if(!m)return;for(const b of kpBuys(m,FM)){const k=(b.kho?'K':'C')+'|'+(kpTbNK(b.name)||b.f)+'|'+hpNorm(b.unit)+'|'+(b.kho||by!=='ncc'?'':kpIsTB({sup:b.sup})?'tb':hpNorm(b.sup));const x=M[k]=M[k]||{...b,q:[0,0],m:[0,0],buy:0,money:0};if(x.price!==b.price)x.mix=1;x.q[gi]+=b.buy;x.m[gi]+=b.money;x.buy=kpR2(x.buy+b.buy);x.money+=b.money}});
   // cùng tên mà 2 nhóm (hoặc 2 bản trùng tên) khác đơn giá: vẫn 1 dòng, cộng tổng lượng và tổng tiền, đơn giá = tổng tiền ÷ tổng lượng
   for(const x of Object.values(M))if(x.mix&&x.buy>0)x.price=Math.round(x.money/x.buy);
   const L=Object.values(M).sort((a,b)=>(by==='ncc'?a.sup.localeCompare(b.sup,'vi'):0)||a.name.localeCompare(b.name,'vi'));
@@ -17993,7 +17994,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kq]'
     st.date=kpAdd(st.date||today(),+b.dataset.v);st.ckEd=null;st.stEd={};st.ed=null;render();return}
   if(a==='print'){window.print();return}
   if(a==='kcXls'){const R=kpKeChoData(st.date,st.kcBy);await kpKcXlsx(st.date,R);return}
-  if(a==='kcCode'){await kpKcAmisXlsx(st.date,kpKeChoData(st.date,st.kcBy));return}
+  if(a==='kcCode'){await kpKcAmisXlsx(st.date,kpKeChoData(st.date,'ncc'));return} // file Thái Bình: luôn tách theo nhà cung cấp để chỉ lấy phần mua ở Thái Bình
   if(a==='kcZalo'){const R=kpKeChoData(st.date,'ncc'),C=R.L.filter(x=>!x.kho),G={};for(const x of C)(G[x.sup||'Chưa có nhà cung cấp']=G[x.sup||'Chưa có nhà cung cấp']||[]).push(x);
     const t=Object.entries(G).map(([s,L])=>`${s} (${kpThu(st.date).toLowerCase()} ${fmtD(st.date)}):\n`+L.map((x,i)=>`${i+1}. ${x.name}: ${kpF(x.buy,2)} ${x.unit}`).join('\n')).join('\n\n');
     try{await navigator.clipboard.writeText(t);toast('Đã chép đơn đặt hàng chợ, cô dán vào Zalo gửi từng nhà cung cấp.')}catch(er){toast('Trình duyệt chưa cho chép: '+er.message)}return}
