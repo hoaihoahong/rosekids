@@ -15275,6 +15275,8 @@ function tuVDangKy(){const st=tuS(),c=tuCls(),yr=feeYear(st.ym),its=tuItems(yr).
 // Khoản của tháng trước (nợ, dư) để dòng riêng dưới dòng Tổng cộng tháng: Tổng cộng = Tổng tháng + nợ (hoặc − dư)
 const tuIsCarry=l=>l.k==='no'||l.k==='du'||(!l.k&&/^(nợ|trừ tiền dư|trả tiền dư|tiền dư|dư)(\s|$)/i.test(String(l.name||'').trim()));
 const tuSplit=lines=>{const L=lines||[],M=L.filter(l=>!tuIsCarry(l)),C=L.filter(tuIsCarry);return{M,C,mt:tuSum(M.map(l=>l.amt)),ct:tuSum(C.map(l=>l.amt))}};
+// Số lượng của khoản trên phiếu in: tiền ăn, trả tiền ăn nghỉ có phép, học phí ngày ghi rõ số ngày
+const tuSlTxt=l=>{const d=['an','tra','ngay','t7'].includes(l.k);return l.sl&&(+l.sl!==1||d)&&+l.gia?` <i>(${l.sl}${d?' ngày':''} × ${tuM(Math.abs(+l.gia))})</i>`:''};
 const tuMoT=ym=>'T'+(+String(ym).slice(5,7));
 // Chi tiết quyết toán tháng trước của bé đi học ít: [nhãn, số tiền hoặc chữ]
 // Chi tiết quyết toán tháng trước: [nhãn, số tiền hoặc chữ, dòng tiền]. Học phí + tiền ăn tháng trước − học phí thực tế = số tiền còn dư (trừ vào phiếu) hoặc còn nợ (cộng vào phiếu)
@@ -15587,7 +15589,7 @@ const TU_QR_HTML=`<div class="qr">${TU_QR_SVG}<div><b>Quét mã để chuyển k
 function tuBillHtml(b){const L=b.lines||[];return`<div class="q${L.length>10?' sm':''}"><div class="tt"><div class="sc">${esc(prm('tenTruong'))}</div><h2>PHIẾU BÁO ĐÓNG TIỀN</h2><b>Tháng ${ymLabel(b.ym)}</b> &nbsp; <i>Số: ${esc(b.no||'')}</i></div>
   <div class="who">Họ tên trẻ: <b>${esc(b.name)}</b><br>Lớp: <b>${esc(b.cls||'')}</b></div>
   <table class="k"><thead><tr><th style="width:6mm">TT</th><th>Khoản thu</th><th style="width:1%">Số tiền</th></tr></thead><tbody>
-  ${(()=>{const X=tuSplit(L);return X.M.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${esc(l.name)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')
+  ${(()=>{const X=tuSplit(L);return X.M.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${esc(l.name)}${tuSlTxt(l)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')
     +`<tr><td colspan="2"><b>Tổng cộng ${tuMoT(b.ym)}</b></td><td class="n"><b>${tuM(X.mt)}</b></td></tr>`
     +tuQtRows(b.qt,b.ym).map(([a,v,m])=>m?`<tr><td></td><td><i>${esc(a)}</i></td><td class="n">${esc(v)}</td></tr>`:`<tr class="ch"><td></td><td><i>${esc(a)}</i></td><td class="n"><i>${esc(v)}</i></td></tr>`).join('')
     +(X.C.length?tuQtDrop(b.qt,X.C).map(l=>`<tr><td></td><td>${esc(l.name)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')+`<tr><td colspan="2"><b>Tổng cộng</b></td><td class="n"><b>${tuM(b.tong)}</b></td></tr>`:'')})()}${tuPaid(b)?`<tr><td colspan="2">Đã thu</td><td class="n">${tuM(tuPaid(b))}</td></tr><tr><td colspan="2"><b>Còn phải đóng</b></td><td class="n"><b>${tuM(Math.max(0,tuRest(b)))}</b></td></tr>`:''}
@@ -15618,7 +15620,7 @@ const TU_BL_CSS=`@page{size:A5 landscape;margin:0}html,body{margin:0;padding:0}b
 .sl-w{margin-top:4pt;font-style:italic;font-size:11.5pt;line-height:1.35}.sl-f{margin-top:auto}.sl-sg{display:grid;grid-template-columns:1fr 1fr 1fr;text-align:center;padding-top:2pt;font-size:11.5pt}.sl-sg i{font-size:10.5pt}.sl-sg .nm{margin-top:15mm;font-weight:bold}.sl.sm .sl-sg .nm{margin-top:8mm}.sl.sm .sl-i{margin:2pt 0 3pt;padding:2pt 0}.sl.sm .sl-t{margin:1pt 0}.sl.xs table.k td,.sl.xs table.k th{font-size:9.5pt;padding:0 4pt;height:12pt}.sl.xs .sl-sg .nm{margin-top:5mm}.pb.sl.xs{padding-top:4mm;padding-bottom:3mm}.sl.xs .sl-d{margin-top:0}.sl.xs .sl-top{font-size:10pt}.sl.xs .sl-t h2{font-size:14pt}.sl-d{text-align:right;font-style:italic;font-size:11pt;margin-top:4pt}`;
 // Phiếu gộp: phiếu báo đóng tiền kiêm biên lai thu tiền, A5 ngang. p = lần thu (không có p: phiếu báo chưa thu)
 function tuSlipHtml(b,p,day){const L=b.lines||[],X=tuSplit(L),P=b.pays||[],ix=p?P.findIndex(y=>y.id===p.id):-1,PV=ix<0?(p?[]:P):P.slice(0,ix),prev=tuSum(PV.map(y=>y.amt)),hw=h=>h==='tm'?'TM':h==='ck'?'CK':'theo SC',now=p?Math.round(+p.amt||0):0,ret=now<0,pl=y=>+y.amt<0?`Trả lại ngày ${fmtD(y.date)} (${hw(y.how)})`:`Thu ngày ${fmtD(y.date)} (${hw(y.how)})`,rest=Math.round(+b.tong||0)-prev-now;
-  const rows=X.M.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${esc(l.name)}${l.sl&&l.sl!==1?` <i>(${l.sl} × ${tuM(l.gia)})</i>`:''}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')
+  const rows=X.M.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${esc(l.name)}${tuSlTxt(l)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')
     +`<tr class="tot"><td colspan="2">Tổng cộng ${tuMoT(b.ym)}</td><td class="n">${tuM(X.mt)}</td></tr>`
     +tuQtRows(b.qt,b.ym).map(([a,v,m])=>`<tr class="${m?'':'ch'}"><td></td><td>${esc(a)}</td><td class="n">${esc(v)}</td></tr>`).join('')
     +(X.C.length?tuQtDrop(b.qt,X.C).map(l=>`<tr><td></td><td>${esc(l.name)}</td><td class="n">${tuM(l.amt)}</td></tr>`).join('')+`<tr class="tot"><td colspan="2">Tổng phải đóng</td><td class="n">${tuM(b.tong)}</td></tr>`:'');
