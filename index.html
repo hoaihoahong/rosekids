@@ -16498,7 +16498,7 @@ function kpBlank(iso,g,cfg){const s=kpSiso(g,iso,cfg);return{date:iso,g,siso:s.s
 function kpEdit(cfg){const st=kpS();if(!st.date)st.date=today();const key=st.date+'_'+st.g;
   if(st.ed?.key===key&&(st.ed.dirty||st.ed.saved||!kpMenuOf(st.date,st.g)))return st.ed;const saved=kpMenuOf(st.date,st.g);if(saved===undefined)return undefined;
   if(!S.children)return undefined;
-  st.ed={key,dirty:false,saved:!!saved,m:saved?JSON.parse(JSON.stringify({date:saved.date,g:saved.g,siso:saved.siso,tien:saved.tien,dishes:saved.dishes||[],lines:saved.lines||[],svc:saved.svc||cfg.svc,hd:saved.hd||[],hdTb:saved.hdTb||'',hdCoop:saved.hdCoop||''})):kpBlank(st.date,st.g,cfg)};return st.ed}
+  st.ed={key,dirty:false,saved:!!saved,m:saved?JSON.parse(JSON.stringify({date:saved.date,g:saved.g,siso:saved.siso,tien:saved.tien,dishes:saved.dishes||[],lines:saved.lines||[],svc:saved.svc||cfg.svc,hd:saved.hd||[],hdTb:saved.hdTb||'',hdCoop:saved.hdCoop||'',xf:saved.xf||[]})):kpBlank(st.date,st.g,cfg)};return st.ed}
 function kpVMenu(cfg){const st=kpS();const E=kpEdit(cfg);if(E===undefined)return'<div class="empty">Đang tải thực đơn…</div>';
   const m=E.m,FM=kpFoodMap()||{},D=kpDishes()||[],F=kpFoods()||[],R=kpCalc(m,cfg,FM),si=kpSiso(m.g,m.date,cfg);
   const other=st.g==='mg'?'nt':'mg';const om=kpMenuOf(st.date,other);
@@ -16674,12 +16674,13 @@ function kpBal(m,R,FM,o={}){const F=kpFoods()||[],N=R.N;if(!(N>0)||!(m.lines||[]
   // chỉ dùng thực phẩm (và giá) của cửa hàng Thái Bình; không có bản Thái Bình thì không bù, báo cô thêm thực phẩm đó cho Thái Bình
   // thực phẩm Thái Bình cùng tên đã có dòng trong bảng thì dùng luôn dòng đó (SC có bản trùng tên: BANHPHO / BANHPHO_VDD), không thêm dòng thứ 2
   const same=f=>{if(!f)return null;const k=kpTbNK(f.name||'');if(!k)return null;for(const l of m.lines||[]){const x=FM[l.f];if(x&&!l.kho&&kpSrc(l)!=='coop'&&kpIsTB(x)&&fresh(x)&&kpTbNK(x.name||'')===k)return x}return null};
+  const XF=new Set(m.xf||[]),gone=f=>!!f&&XF.has(kpXK(f.name)); // thực phẩm cô đã xóa: không đưa lại
   const cand=new Map(),miss=[],noTB=[];(m.lines||[]).forEach(l=>{const f=FM[l.f];if(!f||f.kho)return;
-    let tb=kpIsTB(f)&&fresh(f)?f:TB.find(x=>x.abbr&&x.abbr===f.abbr&&x.id!==f.id);if(!tb){const id=kpHdGuess(f.name,TB,new Set());tb=id?FM[id]:null}tb=same(f)||same(tb)||tb;
+    let tb=kpIsTB(f)&&fresh(f)?f:TB.find(x=>x.abbr&&x.abbr===f.abbr&&x.id!==f.id);if(!tb){const id=kpHdGuess(f.name,TB,new Set());tb=id?FM[id]:null}tb=same(f)||same(tb)||tb;if(gone(tb)&&!same(tb))return;
     if(!(tb&&fresh(tb))){if(fresh(f))noTB.push(f);else miss.push(f);return}if(!cand.has(tb.id)){const g0=+l.g||0,base=Math.max(g0,norm(f,tb));cand.set(tb.id,{tb,from:f,g0,base,cap:Math.max(X*base-g0,0)})}});
   // thực phẩm trong định lượng các món của ngày (Thư viện món ăn) mà chưa có dòng trong bảng
-  for(const d of m.dishes||[]){const dish=kpDishById(d.d)||(kpDishes()||[]).find(x=>x.name===d.name);for(const it of dish?.items||[]){const f=FM[it.f];if(!f||f.kho||!fresh(f)||(m.lines||[]).some(l=>l.f===f.id))continue;
-    let tb=kpIsTB(f)?f:TB.find(x=>x.abbr&&x.abbr===f.abbr&&x.id!==f.id);if(!tb){const id=kpHdGuess(f.name,TB,new Set());tb=id?FM[id]:null}const tb2=same(f)||same(tb);if(tb2){if(cand.has(tb2.id))continue;tb=tb2}if(!(tb&&fresh(tb))){if(!noTB.includes(f))noTB.push(f);continue}if(!cand.has(tb.id)){const base=Math.max(ng(it),norm(f,tb));cand.set(tb.id,{tb,from:f,dish:dish.name,g0:0,base,cap:X*base})}}}
+  for(const d of m.dishes||[]){const dish=kpDishById(d.d)||(kpDishes()||[]).find(x=>x.name===d.name);for(const it of dish?.items||[]){const f=FM[it.f];if(!f||f.kho||!fresh(f)||gone(f)||(m.lines||[]).some(l=>l.f===f.id))continue;
+    let tb=kpIsTB(f)?f:TB.find(x=>x.abbr&&x.abbr===f.abbr&&x.id!==f.id);if(!tb){const id=kpHdGuess(f.name,TB,new Set());tb=id?FM[id]:null}const tb2=same(f)||same(tb);if(tb2){if(cand.has(tb2.id))continue;tb=tb2}if(gone(tb))continue;if(!(tb&&fresh(tb))){if(!noTB.includes(f))noTB.push(f);continue}if(!cand.has(tb.id)){const base=Math.max(ng(it),norm(f,tb));cand.set(tb.id,{tb,from:f,dish:dish.name,g0:0,base,cap:X*base})}}}
   // Cân tiếp: dòng Thái Bình đang có trong bảng được bớt (tối đa một nửa), mức trần tính trên tổng lượng của dòng
   if(o.tb)for(const c of cand.values()){const tl=(m.lines||[]).find(l=>l.f===c.tb.id&&!l.kho&&kpSrc(l)!=='coop');if(!tl)continue;const g0=+tl.g||0;c.tl=tl;c.lo=-KP_BAL_DEC*g0;c.g0=g0;c.base=Math.max(c.base||0,g0);c.cap=Math.max(X*c.base-g0,0)}
   // Cân tiếp (ưu tiên Đạt): mỗi thực phẩm được tăng tới mức trần hợp lý theo loại; Cân đối thường: thêm giới hạn X lần định lượng
@@ -16756,7 +16757,7 @@ function kpBal(m,R,FM,o={}){const F=kpFoods()||[],N=R.N;if(!(N>0)||!(m.lines||[]
 // Cân tiếp: nhóm nào Chưa đạt thì cân lại chỉ bằng hàng Cửa hàng Thái Bình (tăng hoặc bớt), rồi ghi luôn cả 2 nhóm
 async function kpBalMore(E,cfg,FM){const st=kpS();if(st.busy)return;const msg=[],save=[],EVR0=[[13,20],[30,40],[40,60]];
   const judge=Q=>{const EVR=Q.gc.evr||EVR0,c=(v,a,b)=>v<a-1e-9?'Thiếu':v>b+1e-9?'Thừa':'';const L=[['Calo',Q.nut[5],Q.st.lo[5],Q.st.hi[5]],...['Đạm','Béo','Đường'].map((n,i)=>[n,Q.plg[i],EVR[i][0],EVR[i][1]])].map(([n,v,a,b])=>c(v,a,b)?n+' '+c(v,a,b).toLowerCase():'').filter(Boolean);return L.length?'vẫn chưa đạt ('+L.join(', ')+')':'Đạt'};
-  for(const [g,nm] of KP_G){let m;if(g===E.m.g)m=E.m;else{const om=kpMenuOf(E.m.date,g);if(!om||!(om.lines||[]).length||!(+om.siso>0))continue;m=JSON.parse(JSON.stringify({date:om.date,g:om.g,siso:om.siso,tien:om.tien,dishes:om.dishes||[],lines:om.lines||[],svc:om.svc||cfg.svc,hd:om.hd||[],hdTb:om.hdTb||'',hdCoop:om.hdCoop||''}))}
+  for(const [g,nm] of KP_G){let m;if(g===E.m.g)m=E.m;else{const om=kpMenuOf(E.m.date,g);if(!om||!(om.lines||[]).length||!(+om.siso>0))continue;m=JSON.parse(JSON.stringify({date:om.date,g:om.g,siso:om.siso,tien:om.tien,dishes:om.dishes||[],lines:om.lines||[],svc:om.svc||cfg.svc,hd:om.hd||[],hdTb:om.hdTb||'',hdCoop:om.hdCoop||'',xf:om.xf||[]}))}
     let R=kpCalc(m,cfg,FM);if(!(R.N>0)||!(m.lines||[]).length)continue;
     // gạo về đúng g/trẻ (45 g/trẻ) trước khi cân
     const gz=kpGaoFix(m);if(gz)R=kpCalc(m,cfg,FM);
@@ -16817,7 +16818,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kbal
   const st=kpS();if(st.busy)return;const R=kpCalc(E.m,cfg,FM),B=kpBalOv(E.m,kpBal(E.m,R,FM),R.N)||{rows:[]};
   // cân đối và ghi luôn cho cả 2 nhóm: nhóm đang xem theo bảng Cân đối (kể cả số cô sửa), nhóm kia theo số app đề xuất
   kpBalApply(E.m,B.rows);st.balOv=null;st.balHide=kpBalOvK(E.m);E.dirty=true;const msg=[`${KP_G.find(x=>x[0]===E.m.g)[1]}: thêm ${B.rows.length} dòng`],other=E.m.g==='mg'?'nt':'mg',om=kpMenuOf(E.m.date,other);let m2=null;
-  if(om&&(om.lines||[]).length&&+om.siso>0){m2=JSON.parse(JSON.stringify({date:om.date,g:om.g,siso:om.siso,tien:om.tien,dishes:om.dishes||[],lines:om.lines||[],svc:om.svc||cfg.svc,hd:om.hd||[],hdTb:E.m.hdTb||om.hdTb||'',hdCoop:E.m.hdCoop||om.hdCoop||''}));
+  if(om&&(om.lines||[]).length&&+om.siso>0){m2=JSON.parse(JSON.stringify({date:om.date,g:om.g,siso:om.siso,tien:om.tien,dishes:om.dishes||[],lines:om.lines||[],svc:om.svc||cfg.svc,hd:om.hd||[],hdTb:E.m.hdTb||om.hdTb||'',hdCoop:E.m.hdCoop||om.hdCoop||'',xf:om.xf||[]}));
     const R2=kpCalc(m2,cfg,FM),B2=kpBal(m2,R2,FM),nm=KP_G.find(x=>x[0]===other)[1];
     if(B2?.rows?.length){kpBalApply(m2,B2.rows);msg.push(`${nm}: thêm ${B2.rows.length} dòng`)}
     else{m2=null;msg.push(`${nm}: ${B2?.why?'chưa cân được ('+B2.why+')':'không cần thêm'}`)}}
@@ -16940,7 +16941,7 @@ async function kpHdSave(){const st=kpS(),H=st.hd,cfg=kpCfg(),FM=kpFoodMap()||{};
       const lines=m.lines.map(l=>{const o={f:l.f,name:l.name||'',unit:l.unit||'',ug:+l.ug||1000,g:kpR2(l.g),waste:+l.waste||0,price:+l.price||0,kho:!!l.kho};if(l.sup)o.sup=l.sup;if(l.bal!=null)o.bal=+l.bal;if(l.balBuy!=null)o.balBuy=+l.balBuy;if(l.balNew)o.balNew=1;if(l.n)o.n=l.n;if(l.buy!=null&&l.buy!=='')o.buy=+l.buy;return o});
       const hd=[...new Set([...(m.hd||[]),id])];
       const cNo=[...new Set([...String(m.hdCoop||'').split(/\s*,\s*/),isCoop?String(H.no||'').trim():''].filter(Boolean))].join(', ');
-      b.set(S.db.doc('kpMenu/'+H.date+'_'+g),{date:H.date,g,siso:+m.siso||0,tien:+m.tien||0,dishes:m.dishes||[],lines,svc:m.svc||[],hd,hdCoop:cNo,hdTb:m.hdTb||'',at,by,upd:firebase.firestore.FieldValue.serverTimestamp()});done[g]=Object.keys(per).length}
+      b.set(S.db.doc('kpMenu/'+H.date+'_'+g),{date:H.date,g,siso:+m.siso||0,tien:+m.tien||0,dishes:m.dishes||[],lines,svc:m.svc||[],hd,hdCoop:cNo,hdTb:m.hdTb||'',xf:m.xf||[],at,by,upd:firebase.firestore.FieldValue.serverTimestamp()});done[g]=Object.keys(per).length}
     const hdDoc={date:H.date,hdDate:H.date0||H.date,sellerTax:H.sellerTax||'',sup:hdSup,no:H.no||'',kh:H.kh||'',seller:H.seller||'',store:H.store||'',maTc:H.maTc||'',total:+H.total||0,file:H.file||'',
       lines:H.lines.map((L,i)=>({code:L.code,name:L.name,unit:L.unit,qty:L.qty,price:L.price,amt:L.amt,ck:L.ck||0,tax:L.tax,after:L.after,f:R[i].f,k:R[i].k,buy:R[i].buy,unitPrice:R[i].price,nt:R[i].nt,mg:R[i].mg})),at,by};
     const map={...(kpMap()||{})};R.forEach((r,i)=>{if(r.f)map[kpHdKey(H.lines[i])]={f:r.f,k:r.k,name:H.lines[i].name}});
@@ -16986,6 +16987,16 @@ async function kpHdUndo(id){const st=kpS(),h=(kpHdOf(st.date)||[]).find(x=>x.id=
 function kpAddDish(E,meal,name,cfg){name=String(name||'').trim();if(!name)return;const D=kpDishes()||[],FM=kpFoodMap()||{};
   const d=D.find(x=>x.name===name)||D.find(x=>hpNorm(x.name)===hpNorm(name));E.m.dishes.push({meal,name:d?.name||name,d:d?.id||''});
   for(const it of d?.items||[]){const g=E.m.g==='nt'&&it.gNt!=null&&it.gNt!==''?+it.gNt:+it.g||0;kpAddFood(E,it.f,g,FM)}E.dirty=true}
+// cô dặn (04/12/2026): xóa thực phẩm ở nhóm này thì xóa luôn ở nhóm kia; thêm ở nhóm này thì thêm luôn ở nhóm kia (cùng ngày).
+// thực phẩm cô đã xóa ghi vào m.xf (theo tên) ở cả 2 nhóm: Cân đối, Cân tiếp không đưa lại; cô Thêm lại thì bỏ khỏi m.xf
+const kpXK=x=>kpTbNK(x||'');
+async function kpMirror(E,op,l){if(!l)return;const FM=kpFoodMap()||{},k=kpXK(FM[l.f]?.name||l.name);if(!k)return;
+  const xs=new Set(E.m.xf||[]);if(op==='rm')xs.add(k);else xs.delete(k);E.m.xf=[...xs];
+  const g2=E.m.g==='mg'?'nt':'mg',om=kpMenuOf(E.m.date,g2),nm=KP_G.find(x=>x[0]===g2)[1];if(!om)return;
+  const lines=JSON.parse(JSON.stringify(om.lines||[])),x2=new Set(om.xf||[]),same=x=>kpSrc(x)!=='coop'&&kpXK(FM[x.f]?.name||x.name)===k;let ch=0;
+  if(op==='rm'){x2.add(k);const n0=lines.length;for(let i=lines.length-1;i>=0;i--)if(same(lines[i]))lines.splice(i,1);ch=lines.length!==n0}
+  else{x2.delete(k);if(!lines.some(x=>x.f===l.f||same(x))){const o={...JSON.parse(JSON.stringify(l)),g:0};delete o.buy;delete o.bal;delete o.balBuy;delete o.balNew;lines.push(o);ch=1}}
+  try{await S.db.doc('kpMenu/'+om.date+'_'+g2).set({lines,xf:[...x2]},{merge:true});if(ch)toast(`${op==='rm'?'Đã xóa':'Đã thêm'} “${FM[l.f]?.name||l.name}” ở cả ${nm}.`)}catch(e){toast('Chưa cập nhật được '+nm+': '+kpErr(e))}}
 function kpAddFood(E,fid,g,FM){const f=FM[fid];if(!f)return;const l=E.m.lines.find(x=>x.f===fid&&kpSrc(x)!=='coop');if(l){l.g=kpR2((+l.g||0)+g);delete l.buy;return}
   E.m.lines.push({f:fid,name:f.name,unit:f.unit||'',ug:+f.ug||kpUg(f.unit),g:kpR2(g),waste:+f.waste||0,price:+f.price||0,kho:!!f.kho,n:f.n||null})}
 function kpRmDish(E,i){const d=E.m.dishes[i];if(!d)return;E.m.dishes.splice(i,1);const dish=kpDishById(d.d)||(kpDishes()||[]).find(x=>x.name===d.name);
@@ -16999,7 +17010,7 @@ async function kpSaveMenu(m){const id=m.date+'_'+m.g;kpMergeTb(m);
   for(const l of m.lines||[])if(l.kho){const k=kpKhoL(m,l);if(k.fifo)l.price=Math.round(k.price)}
   const lines=m.lines.map(l=>{const o={f:l.f,name:l.name||'',unit:l.unit||'',ug:+l.ug||1000,g:kpR2(l.g),waste:+l.waste||0,price:+l.price||0,kho:!!l.kho};if(l.sup)o.sup=l.sup;if(l.bal!=null)o.bal=+l.bal;if(l.balBuy!=null)o.balBuy=+l.balBuy;if(l.balNew)o.balNew=1;if(l.n)o.n=l.n;if(l.buy!=null&&l.buy!=='')o.buy=+l.buy;return o});
   try{const hdTb=String(m.hdTb||'').trim(),hdCoop=String(m.hdCoop||'').trim();
-    await S.db.doc('kpMenu/'+id).set({date:m.date,g:m.g,siso:+m.siso||0,tien:+m.tien||0,dishes:m.dishes,lines,svc:m.svc||[],hd:m.hd||[],hdTb,hdCoop,at:new Date().toISOString(),by:S.meId||'',upd:firebase.firestore.FieldValue.serverTimestamp()});
+    await S.db.doc('kpMenu/'+id).set({date:m.date,g:m.g,siso:+m.siso||0,tien:+m.tien||0,dishes:m.dishes,lines,svc:m.svc||[],hd:m.hd||[],hdTb,hdCoop,xf:m.xf||[],at:new Date().toISOString(),by:S.meId||'',upd:firebase.firestore.FieldValue.serverTimestamp()});
     // số hóa đơn là của cả ngày: ghi luôn sang nhóm kia (nếu đã có thực đơn)
     for(const [g] of KP_G)if(g!==m.g&&kpMenuOf(m.date,g))await S.db.doc('kpMenu/'+m.date+'_'+g).set({hdTb,hdCoop},{merge:true});
     await kpSyncPrice(m,lines)}finally{}}
@@ -17621,8 +17632,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kp]'
     toast(L.length||gone?`Đã điền ${L.length} thực phẩm kho${gone?`, bỏ ${gone} thực phẩm không còn trong Danh mục`:''}. Cô bấm Ghi thực đơn.`:'Chưa có thực phẩm kho cố định: cô thêm ở tab Danh mục.');kpRender();return}
   if(a==='addFood'){const inp=document.querySelector('[data-kpfood]'),F=(kpFoods()||[]).filter(f=>f.kho||kpIsTB(f)),t=inp?.value.trim();if(!t)return;const f=F.find(x=>x.name===t)||F.find(x=>hpNorm(x.name)===hpNorm(t));
     if(!f){toast('Không thấy thực phẩm “'+t+'” của Thái Bình hoặc kho. Hàng CO.OP chỉ vào bảng qua hóa đơn PDF.');return}if(E.m.lines.some(l=>l.f===f.id||!l.kho&&kpSrc(l)==='tb'&&kpTbNK(kpFoodMap()?.[l.f]?.name||l.name||'')===kpTbNK(f.name||''))){toast('Thực phẩm này (hoặc thực phẩm cùng tên) đã có trong bảng.');return}
-    kpAddFood(E,f.id,0,kpFoodMap());E.dirty=true;inp.value='';render();document.querySelector(`[data-kpk="g:${E.m.lines.length-1}"]`)?.focus();return}
-  if(a==='rmLine'){if(kpSrc(E.m.lines[+b.dataset.i]||{})==='coop'){toast('Hàng CO.OP giữ đúng hóa đơn, không xóa được.');return}E.m.lines.splice(+b.dataset.i,1);E.dirty=true;kpRender();return}
+    kpAddFood(E,f.id,0,kpFoodMap());E.dirty=true;inp.value='';kpMirror(E,'add',E.m.lines[E.m.lines.length-1]);render();document.querySelector(`[data-kpk="g:${E.m.lines.length-1}"]`)?.focus();return}
+  if(a==='rmLine'){if(kpSrc(E.m.lines[+b.dataset.i]||{})==='coop'){toast('Hàng CO.OP giữ đúng hóa đơn, không xóa được.');return}const rl=E.m.lines.splice(+b.dataset.i,1)[0];E.dirty=true;kpMirror(E,'rm',rl);kpRender();return}
   // tuần
   if(a==='wk'){st.wk=kpAdd(kpMon(st.wk||today()),+b.dataset.v);render();return}
   if(a==='wg'){st.wg=b.dataset.v;render();return}
