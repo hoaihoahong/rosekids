@@ -18028,8 +18028,11 @@ function kpRpD(cfg,inTc){const st=kpS(),rp=inTc&&st.rp==='dd'?'tp':st.rp||'tp';i
     return{title:'TỔNG HỢP KHẨU PHẦN DINH DƯỠNG',sub,head:[['Ngày','Đạm ĐV (g)','Đạm TV (g)','Béo ĐV (g)','Béo TV (g)','Đường (g)','Calo (kcal)','Đạt Đạm %','Đạt Béo %','Đạt Đường %','Đạt Calo %','P:L:G']],rows}}
   // Mẫu 14 như SC: lọc Hình thức (Xuất kho / Đi chợ), theo thực phẩm có cột Nhà cung cấp, theo ngày chia tiếp theo nhà cung cấp
   const ht=st.rpHt||'',all=[];for(const m of L||[])for(const b of kpBuys(m,FM))if(!ht||(ht==='kho')===b.kho)all.push({...b,date:m.date});
-  const agg=(arr)=>{const M={};for(const x of arr){const k=x.f+'|'+hpNorm(x.sup)+'|'+x.price;const y=M[k]=M[k]||{...x,buy:0,money:0};y.buy=kpR2(y.buy+x.buy);y.money+=x.money}return Object.values(M)};
-  const tp=rp==='tp',W=tp?8:7,line=(x,i)=>[i+1,x.name,...(tp?[x.sup||'']:[]),x.kho?'Xuất kho':'Chợ',x.unit,kpR2(x.buy),x.price,x.money];
+  // mỗi thực phẩm 1 dòng (cô dặn 04/12/2026): gộp theo tên thực phẩm + ĐVT + kho/chợ (bảng theo thực phẩm thêm nhà cung cấp với hàng chợ), không tách theo mã hay giá;
+  // giá khác nhau thì Đơn giá = Thành tiền / Số lượng
+  const tp=rp==='tp',agg=(arr)=>{const M={};for(const x of arr){const k=(kpTbNK(x.name)||x.f)+'|'+hpNorm(x.unit)+'|'+(x.kho?1:0)+(tp&&!x.kho?'|'+hpNorm(x.sup):'');const y=M[k]=M[k]||{...x,buy:0,money:0};y.sup=y.sup||x.sup;if(y.price!==x.price)y.mix=1;y.buy=kpR3(y.buy+x.buy);y.money+=x.money}
+    return Object.values(M).map(y=>({...y,buy:kpR2(y.buy),price:y.mix&&y.buy?Math.round(y.money/y.buy):y.price}))};
+  const W=tp?8:7,line=(x,i)=>[i+1,x.name,...(tp?[x.sup||'']:[]),x.kho?'Xuất kho':'Chợ',x.unit,kpR2(x.buy),x.price,x.money];
   const head=[['STT','Tên thực phẩm',...(tp?['Nhà cung cấp']:[]),'Hình thức','Đơn vị tính','Số lượng','Đơn giá','Thành tiền']];
   const hrow=(t,arr,c)=>{const h=Array(W).fill('');h[0]=t;h[W-1]=arr.reduce((s,x)=>s+x.money,0);h._c=c;return h};
   const sec=(t,arr,c='kp-sec')=>[hrow(t,arr,c),...arr.map(line)];let rows=[];
