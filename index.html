@@ -16856,14 +16856,18 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
     if(/^\d{1,3}$/.test(r[0])&&/^\d{4,}$/.test(r[1]||'')&&r.length>=6){
       const ti=r.findIndex(isT);let end=ti>=0?ti:r.length,j=end-1;const nums=[];while(j>1&&isN(r[j])){nums.unshift(r[j]);j--}
       let after=ti>=0&&r[ti+1]&&isN(r[ti+1])?hdNum(r[ti+1]):0;if(ti<0&&nums.length>3)after=hdNum(nums.pop());
-      const unit=j>1?r[j]:'',name=r.slice(2,j>1?j:2).join(' ').replace(/\s+/g,' ').trim();
+      const unit=j>1?r[j]:'';let name=r.slice(2,j>1?j:2).join(' ').replace(/\s+/g,' ').trim();
+      // tên hàng xuống dòng cả trên lẫn dưới dòng số (Co.op: "Đậu xanh không vỏ Xuân Hồng" / [dòng số, tên trống] / "500g"):
+      // dòng chữ ngay trên đã bị nối vào hàng trước thì trả về cho hàng này
+      if(!name&&last?.tail?.length){const t=last.tail.join(' ');last.name=last.name.slice(0,-(t.length+1)).trim();name=t;last.tail=[]}
       const qty=hdNum(nums[0]),price=hdNum(nums[1]),amt=hdNum(nums[2])||Math.round(qty*price*100)/100,ck=nums.length>3?hdNum(nums[3]):0,tax=ti>=0?hdNum(r[ti].replace('%','').trim()):0;
       if(!after)after=Math.round((amt-ck)*(1+tax/100));
       last={code:r[1],name,unit,qty,price,amt,ck,tax,after};lines.push(last);continue}
     // hóa đơn MISA meInvoice (Huệ Thiên Phú…): STT | Tên hàng | ĐVT | Số lượng | Đơn giá | Thành tiền, không có mã hàng, thuế suất ghi một lần ở cuối
     {const n=r.length;if(/^\d{1,3}$/.test(r[0])&&n>=5&&isN(r[n-1])&&isN(r[n-2])&&isN(r[n-3])&&!isN(r[n-4])){const qty=hdNum(r[n-3]),price=hdNum(r[n-2]),amt=hdNum(r[n-1]);
       if(qty>0&&Math.abs(qty*price-amt)<=Math.max(2,amt*0.01)){last={code:'',name:r.slice(1,n-4).join(' ').replace(/\s+/g,' ').trim()||r[n-4],unit:n>5?r[n-4]:'',qty,price,amt,ck:0,tax:null,after:0};lines.push(last);continue}}}
-    if(last&&r.length===1&&!/[:%]/.test(r[0])&&!/^(Ghi chú|Thuế suất|Tổng|Cộng)/i.test(r[0]))last.name+=' '+r[0];else last=null}
+    if(last&&r.length===1&&!/[:%]/.test(r[0])&&!/^(Ghi chú|Thuế suất|Tổng|Cộng)/i.test(r[0])){last.name+=' '+r[0];(last.tail=last.tail||[]).push(r[0])}else last=null}
+  for(const l of lines)delete l.tail;
   // mẫu MISA ghi kèm tiếng Anh trong ngoặc: "Ngày (Date) 30 tháng (month) 11", "Số (No.): 00045160" → bỏ phần tiếng Anh rồi đọc lại
   const all2=all.split('\n').map(x=>x.replace(/\s*\([A-Za-z][^()]*\)/g,'').trim()).join('\n'),g2=re=>g(re)||((all2.match(re)||[])[1]||'').trim();
   const d=all.match(/Ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})/i)||all2.match(/Ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})/i);
