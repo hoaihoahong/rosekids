@@ -17908,10 +17908,17 @@ function kpCkRows(iso,cfg){const FM=kpFoodMap()||{},ms=KP_G.map(([g])=>kpMenuOf(
   const F=Object.values(fo).sort((a,b)=>a.name.localeCompare(b.name,'vi')),Ds=Object.values(di).sort((a,b)=>KP_MEALS.findIndex(x=>x[0]===a.meal)-KP_MEALS.findIndex(x=>x[0]===b.meal)||a.name.localeCompare(b.name,'vi'));
   const ck0={...KP_CK0,...(cfg.ck||{})};
   const hno=k=>ms.map(m=>m?.[k]).find(Boolean)||'';
-  const auto=(s,x,k)=>{const d=ck0[s]?.[k]??'';if(s==='s1a'||s==='s1b'){if(k==='kl')return kpF(x.buy,2)+' '+(x.unit||'');if(k==='ncc')return x.sup||'';if(k==='ct'&&!x.kho){const no=kpIsTB({sup:x.sup})?hno('hdTb'):hno('hdCoop');if(no)return'HĐ số '+no}}
+  const SL=kpSups()||[],hds=kpHdOf(iso)||[],supOf=x=>{const f=FM[x.f]||{},sp=String(x.sup||'').trim();let r=kpSupOf(sp&&f.sup===sp?f:{sup:sp},SL);
+    if(!r&&kpIsTB({sup:sp}))r=SL.find(y=>/thai binh/.test(hpNorm(y.name)));if(!r&&sp){const k=kpSupK(sp);r=SL.find(y=>{const n=kpSupK(y.name);return n&&(n.includes(k)||k.includes(n))})}
+    if(!r&&sp){const t=x=>kpSupK(x).replace(/^(chi nhanh|cong ty|cty|tnhh|co phan|thuong mai|dich vu|tm|dv|mtv|\s)+/g,'').trim(),k=t(sp);if(k.length>3)r=SL.find(y=>{const n=t(y.name);return n.length>3&&(n.includes(k)||k.includes(n))})}return r||null};
+  const auto=(s,x,k)=>{const d=ck0[s]?.[k]??'';if(s==='s1a'||s==='s1b'){if(k==='kl')return kpF(x.buy,2)+' '+(x.unit||'');if(k==='ncc')return x.sup||'';
+      // địa chỉ, người giao hàng: lấy từ danh mục Nhà cung cấp (cô dặn 04/12/2026)
+      if(k==='dc'||k==='ng'){const sp=supOf(x);if(sp){const v=(n,t)=>{const a=String(sp[n]||'').trim(),b=String(sp[t]||'').trim();return a&&a!=='0'?a+(b&&b!=='0'?' - '+b:''):''};const r=k==='dc'?String(sp.addr||'').trim():v('ship','shipTel')||v('owner','ownerTel');if(r)return r}}
+      // chứng từ: số hóa đơn đã nhập có thực phẩm này (Huệ Thiên Phú 45160, CO.OP 105876…), không có thì số HĐ Thái Bình / CO.OP của ngày
+      if(k==='ct'&&!x.kho){const h=hds.find(h=>(h.lines||[]).some(l=>l.f===x.f));if(h?.no)return'HĐ số '+h.no;const no=kpIsTB({sup:x.sup})?hno('hdTb'):/co\.?\s?op/i.test(x.sup||'')?hno('hdCoop'):'';if(no)return'HĐ số '+no}}
     if(s==='s2a'&&k==='ss'||s==='s2b'&&k==='ss')return String(x.ss);if(s==='s2a'&&k==='nl'){const dish=(kpDishes()||[]).find(y=>y.name===x.name);return(dish?.items||[]).map(it=>FM[it.f]?.name).filter(Boolean).join(', ')}return d};
   return{ms,steps:{s1a:F.filter(x=>!x.kho).map(x=>({k:x.f,l:x.name,x})),s1b:F.filter(x=>x.kho).map(x=>({k:x.f,l:x.name,x})),s2a:Ds.map(x=>({k:x.k,l:`${KP_MEALS.find(y=>y[0]===x.meal)?.[1]}: ${x.name}`,x})),s2b:Ds.map(x=>({k:x.k,l:`${KP_MEALS.find(y=>y[0]===x.meal)?.[1]}: ${x.name}`,x})),s3:Ds.map(x=>({k:x.k,l:`${KP_MEALS.find(y=>y[0]===x.meal)?.[1]}: ${x.name}`,x}))},auto}}
-function kpCkVal(C,ed,s,k,f,auto){const e=ed?.[s]?.[k];if(e&&f in e)return e[f];const v=C?.[s]?.[String(k).replace(/[./]/g,'_')]?.[f];return v!=null?v:auto}
+function kpCkVal(C,ed,s,k,f,auto){const e=ed?.[s]?.[k];if(e&&f in e)return e[f];const v=C?.[s]?.[String(k).replace(/[./]/g,'_')]?.[f];return v!=null&&String(v).trim()!==''?v:auto} // ô đã ghi mà để trống thì lấy số điền sẵn (địa chỉ, người giao hàng theo Nhà cung cấp)
 function kpVCheck(cfg){const st=kpS();if(!st.date)st.date=today();const R=kpCkRows(st.date,cfg),C=kpCheckOf(st.date);if(R===undefined||C===undefined)return'<div class="empty">Đang tải…</div>';
   const step=st.ckStep||'s1a',sp=KP_CK.find(x=>x[0]===step),rows=R.steps[step],ed=st.ckEd?.date===st.date?st.ckEd:(st.ckEd={date:st.date,v:{}}),n=Object.keys(ed.v).reduce((a,s)=>a+Object.keys(ed.v[s]).length,0);
   const body=rows.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="wr"><b>${esc(r.l)}</b></td>${sp[2].map(([f])=>{const v=kpCkVal(C,ed.v,step,r.k,f,R.auto(step,r.x,f));return`<td><input class="kp-s" style="min-width:${f==='xl'||f==='nl'?180:110}px" data-kpk="ck:${step}:${r.k}:${f}" data-kqck="${esc(step+'|'+r.k+'|'+f)}" value="${esc(v)}"></td>`}).join('')}</tr>`).join('');
