@@ -17859,7 +17859,9 @@ function kpVSoTre(cfg){const st=kpS();if(!st.date)st.date=today();const a=kpMon(
       <p class="small muted" style="margin:0">Thực phẩm đã mua theo sĩ số dự trù; sĩ số thực tế dùng để tính tiền 1 trẻ thực tế và số suất trong Sổ tính tiền chợ. Bỏ trống thì tính theo dự trù.</p>`:'<div class="empty">Tuần này chưa có thực đơn đã ghi.</div>'}</section>`}
 
 /* ---- Sổ tính tiền chợ: theo ngày (chi tiết) và tổng hợp tháng ---- */
-function kpLedger(cfg,toIso){const L=kpMenus(kpY0(),toIso);if(L===undefined)return undefined;const FM=kpFoodMap()||{};const op=cfg.open0||{};
+// cfg.open0 = {nt,mg,date}: chênh lệch đầu ngày nhập tay của ngày bắt đầu (cô làm số liệu thật từ 01/12/2026); trước ngày đó không tính,
+// từ ngày đó chênh lệch cuối ngày chuyển thành chênh lệch đầu ngày kế tiếp. Không có date thì tính từ đầu năm học.
+function kpLedger(cfg,toIso){const op=cfg.open0||{},d0=op.date&&op.date>kpY0()?op.date:kpY0();const L=kpMenus(d0,toIso);if(L===undefined)return undefined;const FM=kpFoodMap()||{};
   const byDay={};for(const m of L||[])(byDay[m.date]=byDay[m.date]||{})[m.g]=m;const bal={nt:+op.nt||0,mg:+op.mg||0},out={};
   for(const d of Object.keys(byDay).sort()){const o=out[d]={};for(const [g] of KP_G){const m=byDay[d][g];if(!m){o[g]=null;continue}
       const su=kpSu(m),bs=kpBuys(m,FM),svc=(m.svc||cfg.svc).map(s=>({name:s.name,v:+s.v||0,money:(+s.v||0)*su}));
@@ -17886,8 +17888,8 @@ function kpVTienCho(cfg){const st=kpS();if(!st.date)st.date=today();const mode=s
   const grp=mode==='ngay'?`<div class="row kp-noprint" style="gap:10px;flex-wrap:wrap">${KP_G.map(([g,l])=>{const o=D.O?.[g];return`<div class="kp-box" style="padding:8px 12px;min-width:220px"><b>${l}</b><div class="row small" style="gap:8px;align-items:center;margin-top:4px">Số dư đầu kỳ <span style="font-weight:700;color:#fff;background:${o&&o.dau<0?'var(--rose)':'var(--leaf)'};border-radius:10px;padding:0 8px">${o?hpMoney(o.dau):'—'}</span><span style="flex:1"></span><label class="row" style="gap:4px;align-items:center"><input type="checkbox" data-kqtcin="${g}"${kpTcIn(g)?' checked':''}> Chọn in</label></div></div>`}).join('')}</div>`:'';
   return`${tabs}<section class="sheet stack">${bar}${grp}<h3 style="margin:0;text-align:center">${D.title}<br><span class="small" style="font-weight:400">${esc(D.sub)}</span></h3>
     ${D.rows.length?kpTblHtml(D):'<div class="empty">'+(mode==='ngay'?'Chưa lập sổ thực ăn trong ngày (chưa có thực đơn đã ghi).':'Chưa có dữ liệu sổ tính tiền chợ trong tháng này.')+'</div>'}
-    <div class="row small kp-noprint" style="gap:8px;align-items:center;flex-wrap:wrap">Chênh lệch đầu năm học (chuyển từ năm trước): Nhà trẻ <input class="kp-n" data-kpk="op:nt" data-kqop="nt" value="${esc(hpMoney(op.nt||0))}"> Mẫu giáo <input class="kp-n" data-kpk="op:mg" data-kqop="mg" value="${esc(hpMoney(op.mg||0))}"><button class="btn sm" data-kq="opSave">Ghi</button>
-      <span class="muted">Chênh lệch cuối ngày tự chuyển sang ngày sau, tính liền từ ${fmtD(kpY0())}. Số suất lấy theo sĩ số thực tế ở Sổ trẻ thực ăn.</span></div></section>`}
+    <div class="row small kp-noprint" style="gap:8px;align-items:center;flex-wrap:wrap"><b>Chênh lệch đầu ngày nhập tay</b> của ngày <input type="date" data-kqop0="date" value="${esc(op.date||kpY0())}"> Nhà trẻ <input class="kp-n" data-kpk="op:nt" data-kqop="nt" value="${esc(hpMoney(op.nt||0))}"> Mẫu giáo <input class="kp-n" data-kpk="op:mg" data-kqop="mg" value="${esc(hpMoney(op.mg||0))}"><button class="btn sm" data-kq="opSave">Ghi</button>
+      <span class="muted">Chỉ ngày này nhập tay; các ngày sau tự lấy chênh lệch cuối ngày trước chuyển sang (tính liền từ ${fmtD(op.date&&op.date>kpY0()?op.date:kpY0())}, ngày trước đó không tính). Số suất lấy theo sĩ số thực tế ở Sổ trẻ thực ăn.</span></div></section>`}
 // cộng dồn từ đầu tháng đến hết ngày iso của nhóm g
 function kpTcLk(O,iso,g){const z={su:0,tc:0,chi:0,dv:0,kho:0,cho:0,svc:{}};for(const d of Object.keys(O))if(d.slice(0,7)===iso.slice(0,7)&&d<=iso){const o=O[d][g];if(!o)continue;
     for(const k of ['su','tc','chi','dv','kho','cho'])z[k]+=o[k];for(const s of o.svc)z.svc[s.name]=(z.svc[s.name]||0)+s.money}return z}
@@ -18070,7 +18072,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kq]'
   // sổ tính tiền chợ
   if(a==='tcMode'){st.tcMode=b.dataset.v;render();return}
   if(a==='tcXls'){const D=kpTienChoD(cfg);if(D)kpBook([{name:'So tinh tien cho',D}],`${(st.tcMode||'ngay')==='ngay'?'So tinh tien cho '+st.date:'Tong hop so tinh tien cho '+((st.tcG||'nt')==='all'?'ca truong':kpGName(st.tcG||'nt'))+' '+(st.ym||st.date.slice(0,7))}.xlsx`);return}
-  if(a==='opSave'){const v={nt:hpNum(document.querySelector('[data-kqop="nt"]')?.value),mg:hpNum(document.querySelector('[data-kqop="mg"]')?.value)};await kpSaveDoc('kpLib/cfg',{open0:v},'Đã ghi chênh lệch đầu năm học.');return}
+  if(a==='opSave'){const v={nt:hpNum(document.querySelector('[data-kqop="nt"]')?.value),mg:hpNum(document.querySelector('[data-kqop="mg"]')?.value),date:document.querySelector('[data-kqop0="date"]')?.value||''};await kpSaveDoc('kpLib/cfg',{open0:v},`Đã ghi chênh lệch đầu ngày ${v.date?fmtD(v.date):''}.`);return}
   // sổ kiểm thực
   if(a==='ckStep'){st.ckStep=b.dataset.v;render();return}
   if(a==='ckSave'||a==='ckSave0'){const R=kpCkRows(st.date,cfg),C=kpCheckOf(st.date)||{},ed=st.ckEd?.v||{},out={};
