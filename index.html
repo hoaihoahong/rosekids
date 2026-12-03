@@ -16768,15 +16768,29 @@ async function kpBalMore(E,cfg,FM){const st=kpS();if(st.busy)return;const msg=[]
     // cân đến khi Đạt cả dinh dưỡng lẫn Theo bữa; không được thì lấy lần Đạt dinh dưỡng đầu tiên
     let B=null,B1=null;for(const [mg,pm] of [[0.1,0.5],[0.2,1],[0.3,1.5],[0.4,2],[0.4,3],[0.4,4]]){const b=kpBal(m,R,FM,{tb:1,mg,rm:mg*8,pm});if(!b?.rows?.length){B=B||b;continue}const t=JSON.parse(JSON.stringify(m));kpBalApply(t,b.rows);B=b;const Rt=kpCalc(t,cfg,FM);if(kpBalOkM(Rt,t,FM)){B1=null;break}if(!B1&&kpBalOk(Rt))B1=b}
     if(B1)B=B1;
+    if(!B?.rows?.length&&!kpBalOk(R)&&R.duAll>=0&&kpBalNudge(m,cfg,FM)>0){save.push(m);if(g===E.m.g)E.dirty=true;const R3=kpCalc(m,cfg,FM);msg.push(`${nm}: nhích số mua Thái Bình, ${judge(R3)}, dư cả nhóm ${hpMoney(Math.round(R3.duAll))} đ`);continue}
     if(!B?.rows?.length){if(und){save.push(m);if(g===E.m.g)E.dirty=true}msg.push(nm+': chưa cân được'+(B?.why?' ('+B.why+')':'')+(und?'; đã bỏ phần cân cũ':''));continue}
     if(R.du*R.N-B.rows.reduce((t,r)=>t+r.money,0)<-0.5){if(und){save.push(m);if(g===E.m.g)E.dirty=true}msg.push(nm+': chưa cân được (sẽ vượt tiền ăn)'+(und?'; đã bỏ phần cân cũ':''));continue}
-    kpBalApply(m,B.rows);const R2=kpCalc(m,cfg,FM);save.push(m);if(g===E.m.g)E.dirty=true;
+    kpBalApply(m,B.rows);let R2=kpCalc(m,cfg,FM);if(!kpBalOk(R2)&&kpBalNudge(m,cfg,FM))R2=kpCalc(m,cfg,FM);save.push(m);if(g===E.m.g)E.dirty=true;
     const mb='';
     msg.push(`${nm}: chỉnh ${B.rows.length} dòng Thái Bình, ${judge(R2)}${mb?', tỷ lệ bữa chưa trong khoảng: '+mb:''}, dư cả nhóm ${hpMoney(Math.round(R2.duAll))} đ`)}
   if(!save.length){st.msg='Cân tiếp: '+msg.join('; ')+'.';kpRender();return}
   st.busy=true;st.balOv=null;st.balHide=kpBalOvK(E.m);kpRender();
   try{for(const m of save){await kpSaveMenu(m);if(m===E.m){E.dirty=false;E.saved=true}}st.msg=`Đã cân tiếp và ghi ngày ${fmtD(E.m.date)}. ${msg.join('; ')}.`;st.err=''}
   catch(er){st.err='Chưa ghi được: '+kpErr(er)}st.busy=false;kpRender()}
+// Cân tiếp còn lệch chút ít vì làm tròn số mua (0,1 kg, 1 quả/gói), hay gặp ở nhóm ít trẻ (Nhà trẻ: Đạm 20,15% > 20%):
+// nhích từng bước 0,1 kg (hoặc 1 đơn vị) các dòng Thái Bình, mỗi lần chọn bước làm chỉ tiêu lệch ít nhất, không để dư âm, tới khi Đạt (cô báo 04/12/2026)
+function kpBalNudge(m,cfg,FM){const N=+m.siso||0;if(!(N>0))return 0;const EVR0=[[13,20],[30,40],[40,60]];
+  const bad=R=>{const E=R.gc.evr||EVR0,o=(v,a,b)=>Math.max(0,a-v,v-b);return o(R.nut[5],R.st.lo[5],R.st.hi[5])/20+R.plg.reduce((s,v,i)=>s+o(v,E[i][0],E[i][1]),0)};
+  const TBL=()=>(m.lines||[]).filter(l=>!l.kho&&kpSrc(l)==='tb'&&FM[l.f]&&kpIsTB(FM[l.f])&&+l.price>0&&l.buy!=null&&l.buy!=='');
+  const step=(l,d)=>{const ug=+l.ug||kpUg(l.unit||'')||1000,w=Math.min(99,Math.max(0,+l.waste||0)),nb=kpR3(+l.buy+d);if(nb<0||nb<(+l.buy-(+l.balBuy||0))*0.5-1e-9)return false;
+    const dg=kpR2(nb*(1-w/100)*ug/N)-(+l.g||0);l.buy=nb;l.balBuy=kpR3((+l.balBuy||0)+d);l.g=kpR2((+l.g||0)+dg);l.bal=kpR2((+l.bal||0)+dg);return true};
+  let R=kpCalc(m,cfg,FM),n=0;
+  for(let k=0;k<40&&!kpBalOk(R);k++){const b0=bad(R);let best=null;
+    for(const l of TBL()){const st=kpUnitW(l.unit)?0.1:1;for(const d of [st,-st]){const t=JSON.parse(JSON.stringify(m)),tl=t.lines[m.lines.indexOf(l)];if(!step(tl,d))continue;const Rt=kpCalc(t,cfg,FM);if(Rt.duAll<0)continue;
+      const sc=bad(Rt)+Math.abs(Rt.duAll)*1e-9;if(sc<b0-1e-9&&(!best||sc<best.sc))best={sc,i:m.lines.indexOf(l),d}}}
+    if(!best)break;step(m.lines[best.i],best.d);R=kpCalc(m,cfg,FM);n++}
+  return kpBalOk(R)?n:-n}
 // mỗi dòng ghi lại phần cân đối đã thêm (bal: g/trẻ, balBuy: thực mua, balNew: dòng do cân đối tạo) để bấm Bỏ phần cân đối
 function kpBalApply(m,rows){for(const r of rows){const l=m.lines.find(x=>x.f===r.tb.id&&kpSrc(x)!=='coop');if(l&&!l.kho&&(r.pOv||kpIsTB(r.tb)&&+r.tb.price>0))l.price=kpTbClamp(kpFoodMap()?.[r.tb.id],+r.tb.price||0);
     if(l){l.g=kpR2((+l.g||0)+r.g);l.bal=kpR2((+l.bal||0)+r.g);if(l.buy!=null&&l.buy!==''){l.buy=kpR3(+l.buy+r.buy);l.balBuy=kpR3((+l.balBuy||0)+r.buy)}}
