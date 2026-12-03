@@ -12278,8 +12278,9 @@ const HR_TS_F=[['nghi','Ngày nghỉ (số âm)','d'],['phep','Phép tháng','d'
 // t.tm: Ngày phép trả TM do người chấm công tự sửa (cô yêu cầu 30/11/2026), có thì thay số tự tính (0 … số phép đã dùng)
 function hrTsCalc(t,chuan){const n=Math.abs(+t.nghi||0),ph=t.phep==null?1:+t.phep||0,b=+t.bhxh||0,dung=Math.min(n,ph),du=ph-dung;
   // Ngày phép trả TM (nghỉ BHXH): app không tự tính nữa (cô dặn 03/12/2026), người chấm công tự nhập; trống = 0
-  const tm=Math.max(0,+String(t.tm??'').replace(',','.')||0),pd=dung-Math.min(dung,tm);
-  return{diLam:chuan-n,dung,du,tonSau:(+t.ton||0)+du,ngayFull:chuan-n+dung,ngay:chuan-n+pd,tmNgay:tm}}
+  // Ngày tính lương = ngày chuẩn − ngày nghỉ + phép được dùng − ngày phép trả TM (cô dặn 03/12/2026: sửa ô TM thì trừ ngay vào ngày tính lương)
+  const tm=Math.max(0,+String(t.tm??'').replace(',','.')||0);
+  return{diLam:chuan-n,dung,du,tonSau:(+t.ton||0)+du,ngayFull:chuan-n+dung,ngay:Math.max(0,chuan-n+dung-tm),tmNgay:tm}}
 
 /* ---- tính lương một người (thuần, không đọc S) ----
    i: {hd, bhLuong, cls, pctn(ghi riêng hoặc null), bh, cd, dobM, m, chuan, t(chấm công), R(quy chế), M(số liệu tháng)} */
@@ -12375,14 +12376,15 @@ function hrVChamCong(R,P){const st=hrS(),ym=st.ym,doc=hrSheet(ym),prev=hrSheet(y
   // phép tồn tháng trước lấy từ phép chuyển sang của bảng chấm công tháng trước
   if(!st.ts||st.ts.ym!==ym){const rows=JSON.parse(JSON.stringify(doc?.rows||{})),pr0=prev?.rows||{},pc=prev?.chuan||hrStd(ymAdd(ym,-1));
     for(const x of people){const t=rows[x.id]=rows[x.id]||{};if(t.ton==null&&pr0[x.id])t.ton=hrTsCalc(pr0[x.id],pc).tonSau}
-    st.ts={ym,chuan:doc?.chuan||hrStd(ym),rows,dirty:false,src:doc?.src||''}}
+    st.ts={ym,chuan:doc?.chuan||hrStd(ym),rows,dirty:false,src:doc?.src||'',ccSig:doc?.ccSig||''}}
+  hrTsAutoSync(st.ts,sd,ad);
   const T=st.ts,row=x=>T.rows[x.id]||{};const ccOk=hrCcMatch(st,pm),shown=people.filter(ccOk);
   return`<section class="sheet stack"><div class="row" style="justify-content:space-between">${hpYmPick('hrYm',ym)}
     <label class="row small" style="font-weight:500">Ngày công chuẩn ${hrInp('id="hrChuan"',T.chuan,50)}</label>
     <span class="row"><button class="btn sm" data-hr="tsFromApp">Lấy từ Điểm danh GV</button><label class="btn sm c-imp" for="hrImpCc" tabindex="0">Nhập file chấm công (Excel)</label><input type="file" id="hrImpCc" accept=".xlsx,.xlsm,.xls" hidden>
     <button class="btn sm c-pdf" data-hr="ccSlip" title="Xuất phiếu điểm danh PDF cho các cô đang hiện trong bảng (lọc Lớp, Tên để xuất từng cô) và gửi phiếu về mục Thông tin cá nhân của từng cô">Xuất phiếu điểm danh</button><button class="btn sm c-xls" data-hr="tsXls" title="Xuất bảng chấm công đủ các cột, khổ ngang, vừa 1 trang A4, có chữ ký Người lập biểu và Giám đốc">Xuất file chấm công</button><button class="btn sm pri" data-hr="tsSave" ${T.dirty?'':'disabled'}>Ghi</button></span></div>
-    <p class="small muted" style="margin:0"><b>Lấy từ Điểm danh GV</b>: điền ngày nghỉ và giờ nghỉ bị trừ (cả hai hiện số âm màu đỏ; gõ 2 hay -2 đều là nghỉ 2, app luôn tính là nghỉ, không bao giờ thành cộng), ngày/giờ đi phụ lớp khác từ phần điểm danh giáo viên hằng ngày; làm 1 mình (lớp 2 cô, 1 cô nghỉ, không có người hỗ trợ); tăng ca, Chủ nhật, nghỉ BHXH cô gõ thêm. <b>Nhập file</b>: file chấm công cũ (sheet CCNOIBO và T10), khớp theo Mã NV. Ngày tính lương = ngày công chuẩn − ngày nghỉ + phép được dùng; phép chưa dùng cộng dồn sang tháng sau. Ngày chuẩn tự đếm là số ngày trong tháng trừ Chủ nhật, cô sửa nếu tháng có lịch khác.</p>
-    ${T.src?`<p class="small" style="margin:0">Nguồn: ${esc(T.src)}</p>`:''}${st.impMsg2?`<div class="small" style="background:var(--sun-soft);padding:8px;border-radius:8px">${st.impMsg2}</div>`:''}
+    <p class="small muted" style="margin:0"><b>Lấy từ Điểm danh GV</b>: điền ngày nghỉ và giờ nghỉ bị trừ (cả hai hiện số âm màu đỏ; gõ 2 hay -2 đều là nghỉ 2, app luôn tính là nghỉ, không bao giờ thành cộng), ngày/giờ đi phụ lớp khác từ phần điểm danh giáo viên hằng ngày; làm 1 mình (lớp 2 cô, 1 cô nghỉ, không có người hỗ trợ); tăng ca, Chủ nhật, nghỉ BHXH cô gõ thêm. <b>Nhập file</b>: file chấm công cũ (sheet CCNOIBO và T10), khớp theo Mã NV. Ngày tính lương = ngày công chuẩn − ngày nghỉ + phép được dùng − ngày phép trả TM (sửa ô nào cũng tính lại ngay); điểm danh GV sửa (kể cả ngày cũ) thì bảng tự tính lại, cô bấm Ghi; phép chưa dùng cộng dồn sang tháng sau. Ngày chuẩn tự đếm là số ngày trong tháng trừ Chủ nhật, cô sửa nếu tháng có lịch khác.</p>
+    ${T.src?`<p class="small" style="margin:0">Nguồn: ${esc(T.src)}</p>`:''}${T.autoMsg&&T.dirty?`<div class="small" style="background:#fff59d;padding:8px;border-radius:8px">Điểm danh giáo viên vừa được sửa, app đã tính lại ngày nghỉ, giờ nghỉ, phụ lớp, làm 1 mình, tăng ca và <b>Ngày tính lương</b>. Cô xem lại rồi bấm <b>Ghi</b>.</div>`:''}${st.impMsg2?`<div class="small" style="background:var(--sun-soft);padding:8px;border-radius:8px">${st.impMsg2}</div>`:''}
     <div class="row small" style="gap:6px"><b>Tìm</b><select id="hrCcCls" style="width:auto"><option value="">Mọi lớp</option>${[...new Set(people.map(x=>hrCls(x,pm[x.id])).filter(Boolean))].sort((a,b)=>{const i=c=>{const k=HR_CLS.indexOf(c);return k<0?99:k};return i(a)-i(b)||a.localeCompare(b)}).map(c=>`<option value="${esc(c)}" ${c===st.ccCls?'selected':''}>${esc(hrClsLabel(c))}</option>`).join('')}</select>
       <input type="search" id="hrCcQ" value="${esc(st.ccQ||'')}" placeholder="Tên giáo viên" style="width:200px">${st.ccCls||st.ccQ?`<span class="muted">Đang lọc, bảng chi tiết bên dưới lọc theo cùng điều kiện</span>`:''}</div>
     <div class="tablewrap hr-stk"><table style="font-size:10.5pt;min-width:1500px" data-cw="hr-cc"><thead><tr><th>STT</th><th>Mã NV</th><th class="hr-fix">Họ tên</th><th>Lớp</th>${HR_TS_F.map(f=>`<th style="min-width:50px">${f[1]}</th>`).join('')}<th>Đi làm</th><th>Phép dư tháng</th><th>Phép chuyển tháng sau</th><th>Ngày tính lương</th><th>Ngày phép trả TM (nghỉ BHXH)</th><th style="min-width:340px">Ghi chú</th></tr></thead><tbody>
@@ -12412,8 +12414,7 @@ function hrVCcDetail(st,ym,sd,ad,people,ok){const C=hrCcCalc(sd,ad);const nm=id=
 function hrTsFromApp(){const st=hrS(),T=st.ts,ym=st.ym;const sd=hrSattAll(ym),ad=hrAttAll(ym);if(sd===undefined||ad===undefined){toast('Đang tải điểm danh, cô bấm lại sau giây lát');return}
   const C=hrCcCalc(sd,ad);if(!C.R.length){toast('Tháng này chưa có điểm danh giáo viên');return}const {R,by}=C;
   // chi tiết từng ngày lấy được (hiện khi rê chuột vào ô), để đối chiếu với Điểm danh GV
-  const det=T.det={};C.list.forEach(e=>{(det[e.id]=det[e.id]||[]).push(`${fmtD(e.date)} lớp ${e.cls}: ${e.txt}${e.by?' (người điểm danh: '+hrByName(e.by)+')':''}`)});
-  hrTsApply(T,R,by)}
+  hrTsDet(T,C);T.ccSig=hrCcSig(sd,ad);hrTsApply(T,R,by)}
 // Tính nghỉ, giờ nghỉ, đi phụ lớp, làm 1 mình từ điểm danh GV của tháng; list: chi tiết từng ngày {date,id,cls,kind,txt,by}
 // Tên lớp theo mã: "Sóc nâu (SN)"
 const hrClsLabel=code=>{const c=S.classes.find(x=>hpCode(x)===String(code||'').toUpperCase());return c?`${c.name} (${hpCode(c)})`:String(code||'')};
@@ -12438,9 +12439,23 @@ function hrCcCalc(sd,ad){
     const who=off.map(r=>(S.staff.find(x=>x.id===r.id)||{}).name||r.id).join(', ');
     if(d){add(on[0],'l1d',d);note(me,`làm 1 mình ${d===1?'1 ngày':'nửa ngày'} (${who} nghỉ, không có người hỗ trợ)`)}else if(h){add(on[0],'l1h',h);note(me,`làm 1 mình ${+h.toFixed(2)} giờ (${who} nghỉ, không có người hỗ trợ)`)}}
   list.sort((a,b)=>a.date.localeCompare(b.date)||String(a.cls).localeCompare(String(b.cls)));return{R,by,list}}
+// điền số lấy từ điểm danh vào rows; tăng ca lấy từ điểm danh ghi kèm tangApp để khi cô bỏ tăng ca ở điểm danh thì xoá được
+function hrTsMerge(rows,R,by){const AUTO=['nghi','gn','ptd','pth','psd','psh','pmd','pmh','l1d','l1h'];
+  for(const id of new Set(R.map(r=>r.id))){const t=rows[id];if(t&&!by[id])AUTO.forEach(f=>{t[f]=null})}
+  for(const [id,t] of Object.entries(rows))if(t.tangApp!=null&&!(by[id]?.tang>0)){if(+t.tang===+t.tangApp)t.tang=null;t.tangApp=null}
+  let n=0;for(const [id,o] of Object.entries(by)){const t=rows[id]=rows[id]||{};for(const [f,v] of Object.entries(o))t[f]=+v.toFixed(2)||null;if(o.tang>0)t.tangApp=t.tang;n++}return n}
+const hrTsDet=(T,C)=>{const det=T.det={};C.list.forEach(e=>{(det[e.id]=det[e.id]||[]).push(`${fmtD(e.date)} lớp ${e.cls}: ${e.txt}${e.by?' (người điểm danh: '+hrByName(e.by)+')':''}`)})};
+const hrRowsKey=rows=>JSON.stringify(Object.keys(rows).sort().map(id=>[id,Object.entries(rows[id]||{}).filter(([k,v])=>v!=null&&v!==''&&k!=='fileNgay'&&k!=='tangApp').map(([k,v])=>[k,typeof v==='number'?+v.toFixed(2):v]).sort((a,b)=>a[0]<b[0]?-1:1)]));
+// Bảng chấm công đã lấy từ điểm danh GV: điểm danh sửa (kể cả ngày cũ) thì tự tính lại, báo cô bấm Ghi
+// dấu vân tay điểm danh GV của tháng: khác lần lấy trước nghĩa là điểm danh đã được sửa
+function hrCcSig(sd,ad){const a=(sd||[]).map(x=>[x.date,x.cls,x.staffId,x.t||'',x.k||'',+x.h||0,+x.p||0,+x.tangCa||0,x.tangCaLoai||''].join('|')).sort();
+  (ad||[]).forEach(x=>{if(x.staff)a.push('A|'+x.id+'|'+JSON.stringify(x.staff))});let h=0;const str=a.join('\n');for(let i=0;i<str.length;i++)h=(h*31+str.charCodeAt(i))|0;return a.length+':'+(h>>>0).toString(36)}
+// Bảng chấm công đã lấy từ điểm danh GV: điểm danh sửa (kể cả ngày cũ) thì tự tính lại, báo cô bấm Ghi; số cô gõ tay chỉ bị thay khi điểm danh đổi
+function hrTsAutoSync(T,sd,ad){if(!T||T.dirty||!/Điểm danh GV/.test(T.src||''))return;const sig=hrCcSig(sd,ad);if(!T.ccSig||T.ccSig===sig)return;
+  const C=hrCcCalc(sd,ad);T.ccSig=sig;const cp=JSON.parse(JSON.stringify(T.rows));hrTsMerge(cp,C.R,C.by);hrTsDet(T,C);if(hrRowsKey(cp)===hrRowsKey(T.rows))return;
+  T.rows=cp;T.dirty=true;T.autoMsg=true}
 function hrTsApply(T,R,by){
-  const AUTO=['nghi','gn','ptd','pth','psd','psh','pmd','pmh','l1d','l1h'];for(const id of new Set(R.map(r=>r.id))){const t=T.rows[id];if(t&&!by[id])AUTO.forEach(f=>{t[f]=null})}
-  let n=0;for(const [id,o] of Object.entries(by)){const t=T.rows[id]=T.rows[id]||{};for(const [f,v] of Object.entries(o))t[f]=+v.toFixed(2)||null;n++}
+  const n=hrTsMerge(T.rows,R,by);
   T.dirty=true;T.src='Điểm danh GV trong app';{const all=new Set(R.map(r=>r.id)).size;toast(`Đã đọc điểm danh của ${all} người trong tháng: ${n} người có nghỉ, giờ nghỉ, đi phụ lớp hoặc làm 1 mình, đã điền vào bảng; ${Math.max(0,all-n)} người còn lại đi làm đủ, không có gì phải điền. Cô kiểm tra rồi bấm Ghi.`)};hrRender()}
 
 /* Bảng lương tháng */
@@ -13018,7 +13033,7 @@ function hrVLog(){const st=hrS(),L=hrLogs();if(L===undefined)return`<div class="
 /* ---- sự kiện ---- */
 // Ghi bảng chấm công tháng (nút Ghi của bảng và nút Ghi của form Ghi chú)
 async function hrTsSaveNow(st){const T=st.ts;if(!T)return false;const t0=hrSheet(T.ym);const rows={};for(const [id,t] of Object.entries(T.rows)){const o={};for(const [k,v] of Object.entries(t))if(v!=null&&v!==''&&k!=='fileNgay')o[k]=v;rows[id]=o}
-    if(await hrGuard(()=>S.db.doc('hrTimesheets/'+T.ym).set({ym:T.ym,chuan:+T.chuan||hrStd(T.ym),rows,src:T.src||'',updatedAt:new Date().toISOString(),by:(S.fbUser?.email||'').toLowerCase()}),'Đã ghi chấm công tháng '+ymLabel(T.ym))){hrLog('chamcong',T.ym,t0?{chuan:t0.chuan,rows:t0.rows}:null,{chuan:+T.chuan||hrStd(T.ym),rows});T.dirty=false;st.impMsg2='';hrRender();return true}return false}
+    if(await hrGuard(()=>S.db.doc('hrTimesheets/'+T.ym).set({ym:T.ym,chuan:+T.chuan||hrStd(T.ym),rows,src:T.src||'',ccSig:T.ccSig||'',updatedAt:new Date().toISOString(),by:(S.fbUser?.email||'').toLowerCase()}),'Đã ghi chấm công tháng '+ymLabel(T.ym))){hrLog('chamcong',T.ym,t0?{chuan:t0.chuan,rows:t0.rows}:null,{chuan:+T.chuan||hrStd(T.ym),rows});T.dirty=false;T.autoMsg=false;st.impMsg2='';hrRender();return true}return false}
 // Form Ghi chú của từng giáo viên (cô yêu cầu 30/11/2026): bấm tên trong bảng Chấm công tháng → ô ghi chú lớn → Ghi (lưu bảng) hoặc Thoát về danh sách
 function hrCcNoteForm(id){const st=hrS(),T=st.ts;if(!T){toast('Bảng chấm công chưa sẵn sàng, cô thử lại');return}
   const x=S.staff.find(y=>y.id===id)||{id,name:id};document.getElementById('hrCcNote')?.remove();
