@@ -10471,6 +10471,11 @@ function hpRefund(P,marks,ym,prof){const runs=hpPRuns(marks,ym).filter(r=>r.leng
 const fmtRun=r=>r.length===1?fmtD(r[0]).slice(0,5):`${fmtD(r[0]).slice(0,5)}–${fmtD(r[r.length-1]).slice(0,5)}`;
 // Trẻ đang theo học lớp tại ngày iso (đã nhập học, chưa nghỉ hẳn)
 const hpKidsOn=(c,iso)=>S.children.filter(k=>k.classId===c.id&&k.status!=='Đã nghỉ'&&stuEnroll(k)<=iso).sort(viSort);
+// Điểm danh (cô dặn 03/12/2026): bé Tạm nghỉ, Đã nghỉ từ ngày nào thì từ ngày đó không hiện trong điểm danh; những ngày bé còn đi học vẫn hiện.
+// Tạm nghỉ có Đến ngày: sau Đến ngày bé hiện lại. Chưa ghi Từ ngày: chỉ hiện ở ngày đã có điểm danh của bé.
+const ddKidIn=(k,iso,doc)=>{if(k.status!=='Đã nghỉ'&&k.status!=='Tạm nghỉ')return true;const f=k.fromDate||'',t=k.toDate||'';
+  if(!f)return !!doc?.marks?.[k.id];if(iso<f)return true;return k.status==='Tạm nghỉ'&&!!t&&iso>t};
+const ddKidsOn=(c,iso,doc)=>S.children.filter(k=>k.classId===c.id&&stuEnroll(k)<=iso&&ddKidIn(k,iso,doc)).sort(viSort);
 const hpTamNghi=(k,from,to)=>k.status==='Tạm nghỉ'&&(!k.fromDate||k.fromDate<=from)&&(!k.toDate||k.toDate>=to);
 // Bé không đi học cả tháng ym: tạm nghỉ cả tháng, hoặc đã nghỉ học từ ngày 1 của tháng trở về trước
 const hpOutMonth=(k,ym)=>hpTamNghi(k,ymDate(ym,1),ymDate(ym,ymDays(ym)))||k.status==='Đã nghỉ'&&(!k.fromDate||k.fromDate<=ymDate(ym,1));
@@ -11826,7 +11831,7 @@ function ddVNgay(){
   if(docs===undefined||sdocs===undefined||!lazyReady('children'))return`<div class="empty">Đang tải…</div>`;
   const doc=(docs||[]).find(d=>d.id===ddDocId(iso,c));
   // bé học theo ngày, học thứ 7 xếp xuống cuối danh sách
-  const kids0=hpKidsOn(c,iso),kids=[...kids0.filter(k=>!ddStuNote(k)),...kids0.filter(k=>ddStuNote(k))];
+  const kids0=ddKidsOn(c,iso,doc),kids=[...kids0.filter(k=>!ddStuNote(k)),...kids0.filter(k=>ddStuNote(k))];
   const can=hpCanEditAtt(iso),w=wdOf(iso);
   if(!st.marks||st.marks.key!==ddDocId(iso,c)){st.marks={key:ddDocId(iso,c),m:{...(doc?.marks||{})},notes:{...(doc?.notes||{})},gv:ddStaffOf(iso,c,sdocs,doc),dirty:false};
     // mặc định có mặt (C); bé tạm nghỉ, bé học theo ngày, học T7 mặc định có phép (P)
@@ -11847,7 +11852,7 @@ function ddVNgay(){
 // cuối trang chỉ có ô ký giáo viên. GV có mặt, nghỉ 0,5 ngày, nghỉ theo giờ, GV hỗ trợ: chèn chữ ký đã tải lên; GV nghỉ 1 ngày: không chèn chữ ký.
 // Một trang in điểm danh của lớp c ngày iso; mk={m,notes,gv,htOn,none} (none: lớp chưa điểm danh ngày này)
 async function ddPageHtml(c,iso,mk){const st={marks:mk},w=wdOf(iso),M=mk.m||{},NT=mk.notes||{},G=mk.gv||{};
-  const kids0=c._vp?[]:hpKidsOn(c,iso),kids=[...kids0.filter(k=>!ddStuNote(k)),...kids0.filter(k=>ddStuNote(k))];
+  const kids0=c._vp?[]:ddKidsOn(c,iso,{marks:M}),kids=[...kids0.filter(k=>!ddStuNote(k)),...kids0.filter(k=>ddStuNote(k))];
   const own=new Set(teachersOf(c).map(x=>x.id)),gvs=ddGvList(c,st).filter(x=>own.has(x.id)||st.marks.htOn!==false);
   const gTxt=x=>{const g=G[x.id]||{};if(mk.none)return'Chưa điểm danh';const tc=+String(g.tc??'').replace(',','.')>0?`, ${g.tcLoai==='l1'?'làm 1 mình':'tăng ca'} ${String(g.tc).replace('.',',')} giờ`:'';if(own.has(x.id))return ddGvText(g)+tc;const k=g.k||'1';return'GV hỗ trợ '+(k==='0.5'?'0,5 ngày':k==='1'?'1 ngày':`${+g.h||0} giờ${+g.p?` ${+g.p} phút`:''}`)};
   const off=x=>own.has(x.id)&&G[x.id]?.t==='nghi'&&(G[x.id].k||'1')==='1';
@@ -11891,7 +11896,8 @@ async function ddPrintAll(){const iso=ddS().date,ym=ymOf(iso),docs=hpAtt(ym),sdo
 function ddMonthSheet(c,ym,docs){const N=ymDays(ym),mm=ym.slice(5,7),yy=ym.slice(0,4);
   const G=hpAttGrid((docs||[]).filter(d=>d.classId===c.id||d.cls===hpCode(c))),has=Object.keys(G).length>0;
   const first=ymDate(ym,1),last=ymDate(ym,N),ref=last<hpToday()?last:hpToday()<first?first:hpToday();
-  const k0=hpKidsOn(c,ref),ids=new Set(k0.map(k=>k.id)),kids=[...k0,...S.children.filter(k=>G[k.id]&&!ids.has(k.id)).sort(viSort)];
+  const inM=k=>{for(let d=1;d<=N;d++){const iso=ymDate(ym,d);if(stuEnroll(k)<=iso&&iso<=ref&&ddKidIn(k,iso))return true}return false};
+  const k0=S.children.filter(k=>k.classId===c.id&&inM(k)).sort(viSort),ids=new Set(k0.map(k=>k.id)),kids=[...k0,...S.children.filter(k=>G[k.id]&&!ids.has(k.id)).sort(viSort)];
   const gv=teachersOf(c).map(x=>x.name||x.id).filter(Boolean);
   const days=Array.from({length:N},(_,i)=>ymDate(ym,i+1)),NC=2+N+3;
   const rows=[],sty=[],h=[],M=[];const add=(r,t,ht)=>{rows.push(r);sty.push(t);h.push(ht||null);return rows.length-1};
@@ -11954,7 +11960,7 @@ function ddVSiso(){
   const st=ddS(),iso=st.date;const cls=tClasses();void S.children;
   // giáo viên chỉ đọc được điểm danh của lớp mình theo truy vấn; ban giám hiệu, kế toán đọc cả trường
   const all=ddAllRead();const docs=all?hpAtt(ymOf(iso)):hpAtt(ymOf(iso),myCls()),sdocs=all?hpStaffAtt(ymOf(iso)):hpStaffAtt(ymOf(iso),myCls());if(docs===undefined||sdocs===undefined||!lazyReady('children'))return`<div class="empty">Đang tải…</div>`;
-  const rows=[...cls,...(all?[DD_VP]:[])].map(c=>{const all=hpKidsOn(c,iso).filter(k=>!hpTamNghi(k,iso,iso));const d=c._vp?((sdocs||[]).some(x=>x.date===iso&&x.cls==='VP')?{marks:{},notes:{}}:null):(docs||[]).find(x=>x.id===ddDocId(iso,c));const m=d?.marks||{};
+  const rows=[...cls,...(all?[DD_VP]:[])].map(c=>{const d=c._vp?((sdocs||[]).some(x=>x.date===iso&&x.cls==='VP')?{marks:{},notes:{}}:null):(docs||[]).find(x=>x.id===ddDocId(iso,c));const all=c._vp?[]:ddKidsOn(c,iso,d);const m=d?.marks||{};
     // bé học theo ngày, học T7: không tính vào sĩ số; đi học thì cộng vào Đi học và ghi chú, vắng thì bỏ qua
     const kids=all.filter(k=>!ddStuNote(k)),spOn=all.filter(k=>ddStuNote(k)&&m[k.id]==='+');
     const co=kids.filter(k=>m[k.id]==='+').length+spOn.length,vk=kids.filter(k=>m[k.id]==='P'||m[k.id]==='K');
