@@ -10373,7 +10373,7 @@ document.addEventListener('change',e=>{
 });
 /* ==================== HỌC PHÍ VÀ ĐIỂM DANH ====================
    Vai Kế toán (S.role 'kt') và Ban giám hiệu: mục Học phí (kiểm tra phiếu thu SC, chế độ của bé, lịch tháng, công nợ treo, tham số).
-   Mọi giáo viên: mục Điểm danh của lớp mình (sửa trong 3 ngày); kế toán, BGH sửa cả tháng, tải bảng điểm danh PDF cũ.
+   Mọi giáo viên: mục Điểm danh của lớp mình (sửa được mọi ngày đã qua); kế toán, BGH sửa cả tháng, tải bảng điểm danh PDF cũ.
    Dữ liệu Firestore: feeParams/{năm học}, feeProfiles/{mã bé}, feeMonths/{YYYY-MM}, feeRuns/{YYYY-MM}, feeDebts/{id}, attendance/{ngày}_{mã lớp}. */
 const hpFee=()=>S.role==='bgh'||S.role==='kt';
 const hpNorm=s=>String(s??'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().replace(/\s+/g,' ').trim();
@@ -10429,7 +10429,7 @@ function hpStaffAtt(ym,code){
   if(hpFee()){const a=hpStaffAtt(ym);return a?a.filter(x=>x.cls===code):a}
   return hpGet('satt_'+ym+'_'+code,db=>db.collection('staffAttendance').where('cls','==',code).where('month','==',ym))}
 // {email:{t,k,h,p,ht,name}} của một lớp trong một ngày; bản cũ lưu trong attendance.staff
-function ddStaffOf(iso,c,sdocs,doc){const code=hpCode(c),out={};(sdocs||[]).filter(x=>x.date===iso&&x.cls===code).forEach(x=>{out[x.staffId]={...(x.t==='hotro'?{ht:true,k:x.k||'1',h:x.h,p:x.p,name:x.name||''}:x.t==='nghi'?{t:'nghi',k:x.k||'1',h:x.h,p:x.p,name:x.name||''}:{t:'co',name:x.name||''}),...(+x.tangCa>0?{tcOn:true,tc:+x.tangCa}:{})}});
+function ddStaffOf(iso,c,sdocs,doc){const code=hpCode(c),out={};(sdocs||[]).filter(x=>x.date===iso&&x.cls===code).forEach(x=>{out[x.staffId]={...(x.t==='hotro'?{ht:true,k:x.k||'1',h:x.h,p:x.p,name:x.name||''}:x.t==='nghi'?{t:'nghi',k:x.k||'1',h:x.h,p:x.p,name:x.name||''}:{t:'co',name:x.name||''}),...(+x.tangCa>0?{tcOn:true,tc:+x.tangCa,tcLoai:x.tangCaLoai==='l1'?'l1':''}:{})}});
   return Object.keys(out).length?out:JSON.parse(JSON.stringify(doc?.staff||{}))}
 const ddSattId=(iso,c,id)=>`${iso}_${hpCode(c)}_${String(id).replace(/\//g,'_')}`;
 function hpAtt(ym,code){
@@ -10472,7 +10472,8 @@ const fmtRun=r=>r.length===1?fmtD(r[0]).slice(0,5):`${fmtD(r[0]).slice(0,5)}–$
 // Trẻ đang theo học lớp tại ngày iso (đã nhập học, chưa nghỉ hẳn)
 const hpKidsOn=(c,iso)=>S.children.filter(k=>k.classId===c.id&&k.status!=='Đã nghỉ'&&stuEnroll(k)<=iso).sort(viSort);
 const hpTamNghi=(k,from,to)=>k.status==='Tạm nghỉ'&&(!k.fromDate||k.fromDate<=from)&&(!k.toDate||k.toDate>=to);
-const hpCanEditAtt=iso=>hpFee()||dayNum(iso)>=dayNum(hpToday())-3&&iso<=hpToday();
+// Sửa điểm danh (trẻ và cô) được mọi ngày đã qua, không giới hạn 3 ngày nữa (cô dặn 03/12/2026)
+const hpCanEditAtt=iso=>hpFee()||!!iso&&iso<=hpToday();
 
 /* ---------- đọc file phiếu thu SC (STTTTongHop.xlsx) ---------- */
 function hpColKind(name){const n=hpNorm(name);
@@ -11736,7 +11737,7 @@ function ddDenyMsg(tab){const D=Object.keys(HPD.deny||{});
 function vDiemDanh(){
   const tabs=DD_TABS.filter(([k])=>canMenu(k==='ngay'?'diemdanh':'diemdanh:'+k));const tab=tabs.some(t=>t[0]===S.arg)?S.arg:(tabs[0]?.[0]||'ngay');const st=ddS();const ddErr=ddDenyMsg(tab);
   const cls=ddClasses();if(!cls.some(c=>c.id===st.cls))st.cls=cls[0]?.id||'';
-  const head=`<div><h2>Điểm danh</h2><p class="muted small" style="margin:.3em 0 0">Mọi giáo viên điểm danh được (lớp mình hiện trước, chọn lớp khác khi điểm danh thay), trước 9 giờ sáng, sửa được trong 3 ngày. Kế toán, Ban giám hiệu sửa được cả tháng. Ký hiệu: có mặt (+), nghỉ có phép (P), nghỉ không phép (K).</p></div>
+  const head=`<div><h2>Điểm danh</h2><p class="muted small" style="margin:.3em 0 0">Mọi giáo viên điểm danh được (lớp mình hiện trước, chọn lớp khác khi điểm danh thay), trước 9 giờ sáng, sửa được mọi ngày đã qua. Ký hiệu: có mặt (+), nghỉ có phép (P), nghỉ không phép (K).</p></div>
   <div class="row" style="gap:6px">${tabs.map(([k,l])=>`<button class="btn sm ${k===tab?'pri':''}" data-go="diemdanh" data-arg="${k}">${l}</button>`).join('')}</div>${ddErr?`<div class="sheet" style="background:var(--rose-soft)">${esc(ddErr)}</div>`:''}`;
   if(!cls.length&&tab!=='siso'&&tab!=='chamcong'&&tab!=='itngay'&&tab!=='dhp')return`<div class="stack">${head}<section class="sheet"><div class="empty">Chưa có lớp nào trong mục Danh sách lớp.</div></section></div>`;
   return`<div class="stack">${head}${{ngay:ddVNgay,siso:ddVSiso,chamcong:ddVChamCong,itngay:ddVItNgay,dhp:ddVDhp,pdf:ddVPdf}[tab]()}</div>`}
@@ -11803,8 +11804,8 @@ function ddVGv(c,st,can){const mine=teachersOf(c),own=new Set(mine.map(x=>x.id))
   const htOn=st.marks.htOn??hts.length>0;
   const B=(on,col,attrs,l)=>`<button class="btn sm" ${attrs} ${can?'':'disabled'} style="min-width:64px;${on?`background:${col};border-color:${col};color:#fff`:`color:${col}`}">${l}</button>`;
   const rows=mine.map((x,i)=>{const g=G[x.id]||{t:'co'},off=g.t==='nghi';return`<div class="ddc dds">${i+1}</div><div class="ddc ddnm"><b>${esc(x.name||x.id)}</b></div>
-    <div class="ddc ddb">${B(!off,'var(--leaf)',`data-hp="ddGv" data-id="${esc(x.id)}" data-t="co"`,'Có mặt')}${B(off,'var(--rose)',`data-hp="ddGv" data-id="${esc(x.id)}" data-t="nghi"`,'Nghỉ')}${B(g.tcOn||+g.tc>0,'#1565c0',`data-hp="ddGvTc" data-id="${esc(x.id)}"`,'Tăng ca')}</div>
-    <div class="ddc ddn" style="flex-wrap:wrap">${g.tcOn||+g.tc>0?`<label class="row small" style="gap:4px;color:#1565c0;font-weight:600">Tăng ca <input type="number" min="0" max="12" step="0.5" data-ddgvtc="${esc(x.id)}" value="${esc(g.tc??'')}" ${can?'':'disabled'} style="width:64px"> giờ</label>`:''}${off?`<select data-ddgvk="${esc(x.id)}" ${can?'':'disabled'} style="width:auto"><option value="0.5" ${g.k==='0.5'?'selected':''}>Nghỉ 0,5 ngày</option><option value="1" ${g.k==='1'?'selected':''}>Nghỉ 1 ngày</option><option value="gio" ${g.k==='gio'?'selected':''}>Nghỉ theo giờ</option></select>${g.k==='gio'?`<label class="row small" style="gap:4px"><input type="number" min="0" max="12" data-ddgvh="${esc(x.id)}" value="${esc(g.h??'')}" ${can?'':'disabled'} style="width:58px"> giờ</label><label class="row small" style="gap:4px"><input type="number" min="0" max="59" step="5" data-ddgvp="${esc(x.id)}" value="${esc(g.p??'')}" ${can?'':'disabled'} style="width:58px"> phút</label>`:''}`:''}</div>`}).join('');
+    <div class="ddc ddb">${B(!off,'var(--leaf)',`data-hp="ddGv" data-id="${esc(x.id)}" data-t="co"`,'Có mặt')}${B(off,'var(--rose)',`data-hp="ddGv" data-id="${esc(x.id)}" data-t="nghi"`,'Nghỉ')}${B(g.tcOn||+g.tc>0,'#1565c0',`data-hp="ddGvTc" data-id="${esc(x.id)}" title="Ghi số giờ tăng ca hoặc làm 1 mình"`,g.tcLoai==='l1'?'Làm 1 mình':'Tăng ca')}</div>
+    <div class="ddc ddn" style="flex-wrap:wrap">${g.tcOn||+g.tc>0?`<span class="row small" style="gap:6px;color:#1565c0;font-weight:600"><label class="row" style="gap:4px">Số giờ <input type="number" min="0" max="12" step="0.5" data-ddgvtc="${esc(x.id)}" value="${esc(g.tc??'')}" ${can?'':'disabled'} style="width:64px"></label><label class="row" style="gap:4px">Loại hình <select data-ddgvtcl="${esc(x.id)}" ${can?'':'disabled'} style="width:auto"><option value="tang" ${g.tcLoai!=='l1'?'selected':''}>Tăng ca</option><option value="l1" ${g.tcLoai==='l1'?'selected':''}>Làm 1 mình</option></select></label></span>`:''}${off?`<select data-ddgvk="${esc(x.id)}" ${can?'':'disabled'} style="width:auto"><option value="0.5" ${g.k==='0.5'?'selected':''}>Nghỉ 0,5 ngày</option><option value="1" ${g.k==='1'?'selected':''}>Nghỉ 1 ngày</option><option value="gio" ${g.k==='gio'?'selected':''}>Nghỉ theo giờ</option></select>${g.k==='gio'?`<label class="row small" style="gap:4px"><input type="number" min="0" max="12" data-ddgvh="${esc(x.id)}" value="${esc(g.h??'')}" ${can?'':'disabled'} style="width:58px"> giờ</label><label class="row small" style="gap:4px"><input type="number" min="0" max="59" step="5" data-ddgvp="${esc(x.id)}" value="${esc(g.p??'')}" ${can?'':'disabled'} style="width:58px"> phút</label>`:''}`:''}</div>`}).join('');
   const Y='var(--sun)',bg='background:var(--sun-soft)';
   const T=(x,g,lb)=>`<select data-ddgvk="${esc(x.id)}" ${can?'':'disabled'} style="width:auto"><option value="0.5" ${g.k==='0.5'?'selected':''}>${lb} 0,5 ngày</option><option value="1" ${(g.k||'1')==='1'?'selected':''}>${lb} 1 ngày</option><option value="gio" ${g.k==='gio'?'selected':''}>${lb} theo giờ</option></select>${g.k==='gio'?`<label class="row small" style="gap:4px"><input type="number" min="0" max="12" data-ddgvh="${esc(x.id)}" value="${esc(g.h??'')}" ${can?'':'disabled'} style="width:58px"> giờ</label><label class="row small" style="gap:4px"><input type="number" min="0" max="59" step="5" data-ddgvp="${esc(x.id)}" value="${esc(g.p??'')}" ${can?'':'disabled'} style="width:58px"> phút</label>`:''}`;
   const htRows=htOn?hts.map((x,i)=>`<div class="ddc dds" style="${bg}">${mine.length+i+1}</div><div class="ddc ddnm" style="${bg}"><b>${esc(x.name||x.id)}</b></div><div class="ddc ddb" style="${bg}"><span class="pill" style="background:${Y};color:#fff">GV hỗ trợ</span></div><div class="ddc ddn" style="${bg};flex-wrap:wrap">${T(x,G[x.id]||{},'Hỗ trợ')}${x.classCode?`<span class="small muted">GV lớp ${esc(x.classCode)}</span>`:''}${can?`<button class="btn sm warn" data-hp="ddHtDel" data-id="${esc(x.id)}">Bỏ</button>`:''}</div>`).join('')
@@ -11828,7 +11829,7 @@ function ddVNgay(){
   const M=st.marks.m,NT=st.marks.notes;const MC={'+':'var(--leaf)','P':'var(--sun)','K':'var(--rose)'};const n=t=>kids.filter(k=>M[k.id]===t).length;
   return`<section class="sheet stack"><div class="row">${ddClasses().length>1?hpClsPick('ddCls',st.cls):`<b>Lớp ${esc(c.name)}</b>`}<label class="row small" style="font-weight:500">Ngày <input type="date" id="ddDate" value="${esc(iso)}" max="${hpToday()}"></label><b style="color:var(--rose)">${WD[w]}</b><span style="flex:1"></span>${c._vp&&!ddAllRead()?'':`<label class="row small" style="font-weight:500" title="Tháng xuất Excel: chọn được cả tháng chưa điểm danh để xuất bảng trắng">Tháng xuất <input type="month" id="ddXym" value="${esc(ddXym())}" style="width:auto"></label>`}<span class="row" style="gap:6px;flex-wrap:nowrap">${c._vp?'':`<button class="btn" data-hp="ddXlsMonth" title="Xuất file Excel điểm danh cả tháng của lớp (in ngang, in được ngay)">Xuất Excel tháng ${ddXym().slice(5,7)}/${ddXym().slice(0,4)}</button>`}<button class="btn" data-hp="ddPrint" title="In hoặc lưu PDF: điểm danh học sinh và giáo viên ngày này, có chữ ký giáo viên">In</button>${ddAllRead()?`<button class="btn" data-hp="ddPrintAll" title="In điểm danh ngày này của tất cả các lớp, mỗi lớp một trang">In toàn trường</button><button class="btn" data-hp="ddXlsMonthAll" title="Xuất Excel điểm danh tháng của tất cả các lớp: một file, mỗi lớp một sheet">Xuất Excel toàn trường</button>`:''}</span></div>
     ${c._vp?'':`<div class="row small"><span class="pill st-duyet">Có mặt ${n('+')}</span><span class="pill st-cho">Có phép ${n('P')}</span><span class="pill st-sua">Không phép ${n('K')}</span><span class="pill st-nhap">Chưa điểm danh ${kids.length-n('+')-n('P')-n('K')}</span>${doc?`<span class="small muted">Đã lưu lúc ${esc((doc.at||'').slice(11,16))} ${fmtD((doc.at||'').slice(0,10))}${doc.src==='pdf'?' (từ file PDF)':''}</span>`:''}</div${can?`<button class="btn pri" data-hp="ddSave">Lưu điểm danh</button>${st.marks.dirty?`<span class="small" style="color:var(--rose)">${doc?'Chưa lưu thay đổi':c._vp?'Chưa lưu: mọi người đang để có mặt, cô sửa người nghỉ rồi Lưu':'Chưa lưu: cả lớp đang để có mặt (C), bé học theo ngày, học T7 để P; cô sửa bé khác rồi Lưu'}</span>`:''}`:''}</div>`}
-    ${!can?`<p class="small" style="margin:0;color:var(--rose)">Ngày này đã quá 3 ngày, giáo viên không sửa được nữa. Cần sửa cô nhờ kế toán.</p>`:''}
+    ${!can?`<p class="small" style="margin:0;color:var(--rose)">Chưa tới ngày này nên chưa điểm danh được.</p>`:''}
     ${w===0?`<p class="small muted" style="margin:0">Hôm nay là chủ nhật.</p>`:''}
     ${can&&c._vp?`<div class="row">${can?`<button class="btn pri" data-hp="ddSave">Lưu điểm danh</button>${st.marks.dirty?`<span class="small" style="color:var(--rose)">${doc?'Chưa lưu thay đổi':c._vp?'Chưa lưu: mọi người đang để có mặt, cô sửa người nghỉ rồi Lưu':'Chưa lưu: cả lớp đang để có mặt (C), bé học theo ngày, học T7 để P; cô sửa bé khác rồi Lưu'}</span>`:''}`:''}</div>`:''}
     <div class="ddg">${c._vp?'':`<div class="ddh">STT</div><div class="ddh">Họ tên</div><div class="ddh">Điểm danh</div><div class="ddh ddn">Ghi chú</div>${kids.length?'':'<div class="ddsec muted">Lớp chưa có học sinh.</div>'}`}${kids.map((k,i)=>`<div class="ddc dds">${i+1}</div><div class="ddc ddnm"><b>${esc(k.name)}</b>${k.status==='Tạm nghỉ'?' <span class="pill st-cho">Tạm nghỉ</span>':''}</div>
@@ -11842,7 +11843,7 @@ function ddVNgay(){
 async function ddPageHtml(c,iso,mk){const st={marks:mk},w=wdOf(iso),M=mk.m||{},NT=mk.notes||{},G=mk.gv||{};
   const kids0=c._vp?[]:hpKidsOn(c,iso),kids=[...kids0.filter(k=>!ddStuNote(k)),...kids0.filter(k=>ddStuNote(k))];
   const own=new Set(teachersOf(c).map(x=>x.id)),gvs=ddGvList(c,st).filter(x=>own.has(x.id)||st.marks.htOn!==false);
-  const gTxt=x=>{const g=G[x.id]||{};if(mk.none)return'Chưa điểm danh';const tc=+String(g.tc??'').replace(',','.')>0?`, tăng ca ${String(g.tc).replace('.',',')} giờ`:'';if(own.has(x.id))return ddGvText(g)+tc;const k=g.k||'1';return'GV hỗ trợ '+(k==='0.5'?'0,5 ngày':k==='1'?'1 ngày':`${+g.h||0} giờ${+g.p?` ${+g.p} phút`:''}`)};
+  const gTxt=x=>{const g=G[x.id]||{};if(mk.none)return'Chưa điểm danh';const tc=+String(g.tc??'').replace(',','.')>0?`, ${g.tcLoai==='l1'?'làm 1 mình':'tăng ca'} ${String(g.tc).replace('.',',')} giờ`:'';if(own.has(x.id))return ddGvText(g)+tc;const k=g.k||'1';return'GV hỗ trợ '+(k==='0.5'?'0,5 ngày':k==='1'?'1 ngày':`${+g.h||0} giờ${+g.p?` ${+g.p} phút`:''}`)};
   const off=x=>own.has(x.id)&&G[x.id]?.t==='nghi'&&(G[x.id].k||'1')==='1';
   const sig={};for(const x of gvs)if(!off(x)&&!mk.none)sig[x.id]=await sigGet(x.id);
   const n=t=>kids.filter(k=>M[k.id]===t).length,chua=kids.length-n('+')-n('P')-n('K');
@@ -11922,7 +11923,7 @@ async function ddXlsMonthAll(){const ym=ddXym(),docs=hpAtt(ym);if(docs===undefin
   await rkXlsx(R.map(r=>r.sheet),`Tháng ${ym.slice(5,7)}-${ym.slice(0,4)} Toàn trường.xlsx`);
   toast(`Đã xuất điểm danh tháng ${ym.slice(5,7)}/${ym.slice(0,4)} toàn trường, ${cls.length} lớp (mỗi lớp một sheet)${blank?`; ${blank} lớp chưa có điểm danh nên để trắng`:''}`)}
 async function ddSave(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks)return;const iso=st.date;
-  if(!hpCanEditAtt(iso)){toast('Ngày này đã quá 3 ngày, cô nhờ kế toán sửa giúp');return}
+  if(!hpCanEditAtt(iso)){toast('Chưa tới ngày này nên chưa điểm danh được');return}
   const at=new Date().toLocaleString('sv').replace(' ','T'),code=hpCode(c),own=new Set(teachersOf(c).map(x=>x.id));
   // điểm danh học sinh: attendance/{ngày}_{lớp} (chuyên cần, đánh giá, trừ tiền ăn)
   const kid={cls:code,classId:c.id,date:iso,month:ymOf(iso),marks:st.marks.m,notes:Object.fromEntries(Object.entries(st.marks.notes||{}).map(([k,v])=>[k,String(v).trim()]).filter(([,v])=>v)),by:S.meId||'',at,src:'app'};
@@ -11931,7 +11932,7 @@ async function ddSave(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks)return;c
     const base={date:iso,month:ymOf(iso),cls:code,classId:c.id,staffId:x.id,name:x.name||g.name||'',classCode:x.classCode||'',by:S.meId||'',at};
     const k=g.k||'1',h=+g.h||0,p=+g.p||0;
     // GV hỗ trợ: người dạy thay, lưu thời gian hỗ trợ để tính lương thêm
-    const tc=Math.max(0,+String(g.tc??'').replace(',','.')||0);if(tc>0)base.tangCa=tc;
+    const tc=Math.max(0,+String(g.tc??'').replace(',','.')||0);if(tc>0){base.tangCa=tc;if(g.tcLoai==='l1')base.tangCaLoai='l1'}
     if(ht)return{...base,t:'hotro',k,...(k==='gio'?{h,p,hoTroPhut:h*60+p}:{hoTroNgay:+k})};
     if(g.t!=='nghi')return{...base,t:'co'};
     return{...base,t:'nghi',k,...(k==='gio'?{h,p,nghiPhut:h*60+p}:{nghiNgay:+k})}});
@@ -12141,8 +12142,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hp]'
   if(a==='ddHtOn'){if(!dd.marks)return;const on=b.dataset.v==='1';dd.marks.htOn=on;if(!on)for(const id of Object.keys(dd.marks.gv))if(dd.marks.gv[id]?.ht)delete dd.marks.gv[id];dd.marks.dirty=true;render();return}
   if(a==='ddHtAdd'){const id=$('#ddHtSel')?.value;if(!id||!dd.marks)return;const x=S.staff.find(y=>y.id===id);dd.marks.gv[id]={ht:true,k:'1',name:x?.name||''};dd.marks.dirty=true;render();return}
   if(a==='ddHtDel'){if(!dd.marks)return;delete dd.marks.gv[b.dataset.id];dd.marks.dirty=true;render();return}
-  if(a==='ddGvTc'){const G=dd.marks?.gv;if(!G)return;const id=b.dataset.id,g=G[id]||{t:'co'};const on=!(g.tcOn||+g.tc>0);G[id]={...g,tcOn:on,...(on?{}:{tc:''})};dd.marks.dirty=true;render();return}
-  if(a==='ddGv'){const G=dd.marks?.gv;if(!G)return;const id=b.dataset.id,g=G[id]||{t:'co'};if(g.t===b.dataset.t)return;G[id]={...(b.dataset.t==='nghi'?{t:'nghi',k:'1'}:{t:'co'}),...(g.ht?{ht:true,name:g.name||''}:{}),...(g.tcOn||+g.tc>0?{tcOn:true,tc:g.tc}:{})};dd.marks.dirty=true;render();return}
+  if(a==='ddGvTc'){const G=dd.marks?.gv;if(!G)return;const id=b.dataset.id,g=G[id]||{t:'co'};const on=!(g.tcOn||+g.tc>0);G[id]={...g,tcOn:on,...(on?{}:{tc:'',tcLoai:''})};dd.marks.dirty=true;render();return}
+  if(a==='ddGv'){const G=dd.marks?.gv;if(!G)return;const id=b.dataset.id,g=G[id]||{t:'co'};if(g.t===b.dataset.t)return;G[id]={...(b.dataset.t==='nghi'?{t:'nghi',k:'1'}:{t:'co'}),...(g.ht?{ht:true,name:g.name||''}:{}),...(g.tcOn||+g.tc>0?{tcOn:true,tc:g.tc,tcLoai:g.tcLoai||''}:{})};dd.marks.dirty=true;render();return}
   if(a==='ddMark'){const M=dd.marks?.m;if(!M||M[b.dataset.id]===b.dataset.t)return;M[b.dataset.id]=b.dataset.t;dd.marks.dirty=true;render();return}
   if(a==='ddSave'){ddSave();return}
   if(a==='ddPrint'){ddPrint();return}
@@ -12209,6 +12210,7 @@ document.addEventListener('change',e=>{const t=e.target,st=hpS(),dd=ddS();
   if(t.id==='ddXym'){dd.xym=t.value||'';lastKey='';render();return}
   if(t.id==='ddYm'){if(t.value){dd.ym=t.value;render()}return}
   if(t.id==='ddPdfFile'){ddPdfLoad([...t.files]);t.value='';return}
+  if(t.dataset.ddgvtcl!==undefined){const G=dd.marks?.gv;if(!G)return;const id=t.dataset.ddgvtcl;G[id]={...(G[id]||{t:'co'}),tcOn:true,tcLoai:t.value==='l1'?'l1':''};dd.marks.dirty=true;render();return}
   if(t.dataset.ddgvk!==undefined){const G=dd.marks?.gv;if(!G)return;G[t.dataset.ddgvk]={...(G[t.dataset.ddgvk]||{}),...(G[t.dataset.ddgvk]?.ht?{}:{t:'nghi'}),k:t.value};dd.marks.dirty=true;render();return}
   if(t.dataset.ddpdfcls!==undefined){const f=dd.pdf?.[+t.dataset.ddpdfcls];if(f){f.classId=t.value;f.rows.forEach(r=>{if(r.childId&&S.children.find(k=>k.id===r.childId)?.classId!==t.value){const a=S.children.filter(k=>k.classId===t.value&&hpNameKey(k.name)===hpNameKey(r.name));r.childId=a.length===1?a[0].id:''}else if(!r.childId){const a=S.children.filter(k=>k.classId===t.value&&hpNameKey(k.name)===hpNameKey(r.name));if(a.length===1)r.childId=a[0].id}});lastKey='';render()}return}
   if(t.dataset.ddpdf){const [fi,ri]=t.dataset.ddpdf.split('|').map(Number);const r=dd.pdf?.[fi]?.rows[ri];if(r)r.childId=t.value;return}
@@ -12416,7 +12418,7 @@ function hrTsFromApp(){const st=hrS(),T=st.ts,ym=st.ym;const sd=hrSattAll(ym),ad
 // Tên lớp theo mã: "Sóc nâu (SN)"
 const hrClsLabel=code=>{const c=S.classes.find(x=>hpCode(x)===String(code||'').toUpperCase());return c?`${c.name} (${hpCode(c)})`:String(code||'')};
 function hrCcCalc(sd,ad){
-  const R=(sd||[]).map(x=>({date:x.date,cls:x.cls,id:x.staffId,t:x.t||'co',k:String(x.k||'1'),h:+x.h||0,p:+x.p||0,tc:+x.tangCa||0,by:x.by||''}));const seen=new Set(R.map(r=>r.date+'|'+r.cls));
+  const R=(sd||[]).map(x=>({date:x.date,cls:x.cls,id:x.staffId,t:x.t||'co',k:String(x.k||'1'),h:+x.h||0,p:+x.p||0,tc:+x.tangCa||0,tcl:x.tangCaLoai==='l1'?'l1':'tang',by:x.by||''}));const seen=new Set(R.map(r=>r.date+'|'+r.cls));
   (ad||[]).forEach(d=>{if(!d.staff||seen.has(d.date+'|'+d.cls))return;Object.entries(d.staff).forEach(([id,g])=>R.push({date:d.date,cls:d.cls,id,t:g.ht?'hotro':g.t==='nghi'?'nghi':'co',k:String(g.k||'1'),h:+g.h||0,p:+g.p||0,by:d.by||'',old:1}))});
   const list=[];let kind='';const note=(r,txt)=>list.push({date:r.date,id:r.id,cls:r.cls,kind,txt,by:r.by||''});
   const by={};const add=(id,f,v)=>{const o=by[id]=by[id]||{nghi:0,gn:0,ptd:0,pth:0,psd:0,psh:0,pmd:0,pmh:0,l1d:0,l1h:0};o[f]+=v};
@@ -12424,7 +12426,9 @@ function hrCcCalc(sd,ad){
   kind='nghi';days.forEach(r=>{if(r.k==='1'){add(r.id,'nghi',1);note(r,'nghỉ 1 ngày')}else if(r.k==='0.5'){add(r.id,'nghi',0.5);note(r,'nghỉ nửa ngày')}else if(r.k==='gio'&&(r.h||r.p)){add(r.id,'gn',r.h+r.p/60);note(r,`nghỉ ${r.h} giờ${r.p?' '+r.p+' phút':''}`)}});
   kind='phu';R.filter(r=>r.t==='hotro').forEach(r=>{const c=String(r.cls||'').toUpperCase(),g=c==='TT'?'pt':c==='SN'||c==='GT'?'ps':/^(VP|BEP)/.test(c)?null:'pm';if(!g)return;const lp=hrClsLabel(r.cls);if(r.k==='gio'){add(r.id,g+'h',r.h+r.p/60);note(r,`đi phụ lớp ${lp} ${r.h} giờ${r.p?' '+r.p+' phút':''}`)}else{add(r.id,g+'d',r.k==='0.5'?0.5:1);note(r,`đi phụ lớp ${lp} ${r.k==='0.5'?'nửa':'1'} ngày`)}});
   // tăng ca (giờ) ghi ở điểm danh giáo viên → cột Tăng ca (giờ); người không có tăng ca giữ số cô gõ tay
-  kind='tang';R.filter(r=>r.tc>0).forEach(r=>{const o=by[r.id]=by[r.id]||{nghi:0,gn:0,ptd:0,pth:0,psd:0,psh:0,pmd:0,pmh:0,l1d:0,l1h:0};o.tang=(o.tang||0)+r.tc;note(r,`tăng ca ${String(+r.tc.toFixed(2)).replace('.',',')} giờ`)});
+  kind='tang';R.filter(r=>r.tc>0&&r.tcl!=='l1').forEach(r=>{const o=by[r.id]=by[r.id]||{nghi:0,gn:0,ptd:0,pth:0,psd:0,psh:0,pmd:0,pmh:0,l1d:0,l1h:0};o.tang=(o.tang||0)+r.tc;note(r,`tăng ca ${String(+r.tc.toFixed(2)).replace('.',',')} giờ`)});
+  // loại hình Làm 1 mình (số giờ cô ghi ở điểm danh) → cột Làm 1 mình (giờ)
+  kind='l1';R.filter(r=>r.tc>0&&r.tcl==='l1').forEach(r=>{add(r.id,'l1h',r.tc);note(r,`làm 1 mình ${String(+r.tc.toFixed(2)).replace('.',',')} giờ (ghi ở điểm danh)`)});
   // làm 1 mình: ngày đó lớp có từ 2 cô, chỉ còn đúng 1 cô đi làm, cô kia nghỉ và không có ai hỗ trợ lớp → cô đi làm được tính làm 1 mình đúng bằng thời gian cô kia nghỉ
   kind='l1';const grp={};R.forEach(r=>{(grp[r.date+'|'+r.cls]=grp[r.date+'|'+r.cls]||[]).push(r)});
   for(const L of Object.values(grp)){const c=String(L[0].cls||'').toUpperCase();if(/^VP/.test(c))continue;if(L.some(r=>r.t==='hotro'))continue;
