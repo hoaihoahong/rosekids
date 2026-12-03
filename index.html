@@ -17704,7 +17704,7 @@ const kpDayBar=(f='date')=>{const st=kpS();return`<label>Ngày<span class="row" 
 
 /* ---- Phiếu kê chợ & tiếp phẩm: gộp thực đơn 2 nhóm trong ngày, tách thực phẩm kho / thực phẩm chợ ---- */
 function kpKeChoData(iso,by){const FM=kpFoodMap()||{},ms=KP_G.map(([g])=>kpMenuOf(iso,g));if(ms.some(m=>m===undefined))return undefined;
-  const M={};ms.forEach((m,gi)=>{if(!m)return;for(const b of kpBuys(m,FM)){const k=b.f+'|'+b.price+'|'+b.sup;const x=M[k]=M[k]||{...b,q:[0,0],m:[0,0],buy:0,money:0};x.q[gi]+=b.buy;x.m[gi]+=b.money;x.buy=kpR2(x.buy+b.buy);x.money+=b.money}});
+  const M={};ms.forEach((m,gi)=>{if(!m)return;for(const b of kpBuys(m,FM)){const k=(b.kho?'K':'C')+'|'+(kpTbNK(b.name)||b.f)+'|'+hpNorm(b.unit)+'|'+b.price+'|'+hpNorm(b.sup);const x=M[k]=M[k]||{...b,q:[0,0],m:[0,0],buy:0,money:0};x.q[gi]+=b.buy;x.m[gi]+=b.money;x.buy=kpR2(x.buy+b.buy);x.money+=b.money}});
   const L=Object.values(M).sort((a,b)=>(by==='ncc'?a.sup.localeCompare(b.sup,'vi'):0)||a.name.localeCompare(b.name,'vi'));
   const sec=(t,arr)=>arr.length?[[t,'','','','','','','',''].map((v,i)=>i?v:v),...arr.map((x,i)=>[i+1,x.name,x.unit,x.sup,x.q[0]?kpR2(x.q[0]):'',x.q[1]?kpR2(x.q[1]):'',kpR2(x.buy),x.price,x.money])]:[];
   const kho=L.filter(x=>x.kho),cho=L.filter(x=>!x.kho);
@@ -17735,19 +17735,24 @@ function kpVKcForm(iso,R){const K=kpKcForm(iso,R),n=v=>v===''||v==null?'':typeof
 // Bảng kê chợ (Excel) theo mẫu PhieuKeCho1.xlsx của trường, định dạng bằng rkXlsx
 // file Mã thực phẩm cho phần mềm khác: hàng Thái Bình (kho và chợ) của ngày, gộp theo thực phẩm và đơn giá
 async function kpKcCodeXlsx(iso,R){if(!R?.L?.length||!await needLib('xlsx'))return;const FM=kpFoodMap()||{};
-  const L=R.L.filter(x=>kpIsTB(FM[x.f]||{sup:x.sup})||kpIsTB({sup:x.sup})).map(x=>{const f=FM[x.f]||{};return{code:kpTbCodeOf(f.name?f:{name:x.name}).code,name:f.name||x.name,unit:f.unit||x.unit||'',q:kpR3(x.buy),price:+x.price||0,money:Math.round(+x.money||0)}}).sort((a,b)=>(a.code?0:1)-(b.code?0:1)||a.code.localeCompare(b.code,'vi',{numeric:true})||a.name.localeCompare(b.name,'vi'));
+  let L=R.L.filter(x=>kpIsTB(FM[x.f]||{sup:x.sup})||kpIsTB({sup:x.sup})).map(x=>{const f=FM[x.f]||{};return{code:kpTbCodeOf(f.name?f:{name:x.name}).code,name:f.name||x.name,unit:f.unit||x.unit||'',q:kpR3(x.buy),price:+x.price||0,money:Math.round(+x.money||0)}});L=kpTbMerge(L).sort((a,b)=>(a.code?0:1)-(b.code?0:1)||a.code.localeCompare(b.code,'vi',{numeric:true})||a.name.localeCompare(b.name,'vi'));
   if(!L.length){toast('Ngày này không có hàng Cửa hàng Thái Bình.');return}
   const miss=L.filter(x=>!x.code).length,head=['STT','Mã thực phẩm','Tên thực phẩm','ĐVT','Khối lượng','Đơn giá','Thành tiền'];
   const aoa=[[prm('tenTruong').toUpperCase()],['DANH SÁCH THỰC PHẨM CỬA HÀNG THÁI BÌNH'],[`${kpThu(iso)}, ngày ${fmtD(iso)} · ${L.length} thực phẩm${miss?` · ${miss} thực phẩm chưa có mã`:''}`],[],head,...L.map((x,i)=>[i+1,x.code,x.name,x.unit,x.q,x.price,x.money]),['','','Tổng cộng','','','',L.reduce((s,x)=>s+x.money,0)]];
   const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!merges']=[0,1,2].map(r=>({s:{r,c:0},e:{r,c:head.length-1}}));ws['!cols']=[6,16,40,14,12,14,16].map(wch=>({wch}));
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Ma TP Thai Binh');await dlXlsx(wb,`Ma TP Thai Binh ${iso}.xlsx`);
   if(miss)toast(`${miss} thực phẩm chưa có Mã thực phẩm (để trống cột Mã): cô vào tab Thực phẩm → Sửa để nhập mã.`)}
+// gộp 1 dòng cho mỗi mã hàng (chưa có mã thì theo tên) và ĐVT: cùng thực phẩm mà khác đơn giá (2 nhóm, 2 bản trùng tên) thì
+// cộng khối lượng và thành tiền, đơn giá = thành tiền ÷ khối lượng (làm tròn đồng) để tổng tiền vẫn khớp phiếu kê chợ
+function kpTbMerge(L){const M=new Map();for(const x of L){const k=(x.code?'c:'+x.code:'n:'+kpTbNK(x.name))+'|'+hpNorm(x.unit),y=M.get(k);
+    if(!y){M.set(k,{...x});continue}y.q=kpR3(y.q+x.q);y.money+=x.money;if(y.price!==x.price)y.mix=1}
+  for(const y of M.values())if(y.mix&&y.q>0)y.price=Math.round(y.money/y.q);return[...M.values()]}
 // Xuất Thai Binh: file mẫu chứng từ bán hàng nhập vào AMIS Accounting (sheet "Ban hang" cô gửi: Mua hàng_tre.xlsx).
 // Cột vàng app điền: Ngày hạch toán, Ngày chứng từ, Mã hàng, Tên hàng, ĐVT, Số lượng, Đơn giá, Thành tiền; các cột khác lấy như dòng mẫu.
 const KP_AMIS_HEAD=['Hình thức bán hàng','Phương thức thanh toán','Kiêm phiếu xuất kho','Lập kèm hóa đơn','Đã lập hóa đơn','Ngày hạch toán (*)','Ngày chứng từ (*)','Số chứng từ (*)','Số phiếu xuất','Mẫu số HĐ','Ký hiệu HĐ','Số hóa đơn','Ngày hóa đơn','Tên khách hàng','Địa chỉ','Đơn vị giao đại lý','Người nộp','Nộp vào TK','Diễn giải/Lý do nộp','Lý do xuất','Có phát sinh giảm 20% thuế GTGT','Mã hàng (*)','Tên hàng','ĐVT','Số lượng','Đơn giá','Thành tiền','Mã khách hàng','Mã số thuế','Mã kho','Là dòng ghi chú','Hàng khuyến mại','Tỷ lệ CK (%)','Tiền chiết khấu','Nhóm ngành nghề','Đơn giá vốn','Tiền vốn','Không cập nhật giá xuất'];
 const KP_AMIS_FIX={A:'Bán hàng hóa trong nước',B:'Thu tiền ngay - Tiền mặt',C:'Có',D:'Có',E:'Đã lập',S:'Thu tiền bán hàng CHI NHÁNH CÔNG TY TNHH ĐẦU TƯ BÌNH MINH LONG AN - TRƯỜNG MẦM NON HOA HỒNG',AB:'HH',AC:'1101341512-002',AD:'KHO ĐỒ ĂN LIỀN',AE:'không',AF:'Không'};
 async function kpKcAmisXlsx(iso,R){if(!R?.L?.length||!await needLib('xlsx'))return;const FM=kpFoodMap()||{};
-  const L=R.L.filter(x=>kpIsTB(FM[x.f]||{sup:x.sup})||kpIsTB({sup:x.sup})).map(x=>{const f=FM[x.f]||{};return{code:kpTbCodeOf(f.name?f:{name:x.name}).code,name:f.name||x.name,unit:f.unit||x.unit||'',q:kpR3(x.buy),price:+x.price||0,money:Math.round(+x.money||0)}}).filter(x=>x.q>0).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+  let L=R.L.filter(x=>kpIsTB(FM[x.f]||{sup:x.sup})||kpIsTB({sup:x.sup})).map(x=>{const f=FM[x.f]||{};return{code:kpTbCodeOf(f.name?f:{name:x.name}).code,name:f.name||x.name,unit:f.unit||x.unit||'',q:kpR3(x.buy),price:+x.price||0,money:Math.round(+x.money||0)}});L=kpTbMerge(L).filter(x=>x.q>0).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
   if(!L.length){toast('Ngày này không có hàng Cửa hàng Thái Bình.');return}
   const ci=c=>XLSX.utils.decode_col(c),dt=new Date(iso+'T00:00:00'),ymd=iso.replace(/-/g,'').slice(2),soCt='BH'+ymd,soXk='XK'+ymd,N=KP_AMIS_HEAD.length,tot=L.reduce((s,x)=>s+x.money,0);
   const blank=()=>Array(N).fill('');const top=[['FILE MẪU CHỨNG TỪ BÁN HÀNG ĐỂ NHẬP VÀO PHẦN MỀM AMIS ACCOUNTING'],['Hướng dẫn:'],['- Điền dữ liệu vào các cột tương ứng trên file này'],['- Các cột có dấu (*) là những cột bắt buộc'],['- Nếu muốn nhập nhiều thông tin hơn người dùng có thể tải mẫu đầy đủ/hoặc tự thêm cột trên mẫu cơ bản'],blank(),blank()].map(a=>{const b=blank();a.forEach((v,i)=>b[i]=v);return b});
