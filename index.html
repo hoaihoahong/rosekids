@@ -15545,6 +15545,9 @@ function tuSlipHtml(b,p,day){const L=b.lines||[],X=tuSplit(L),P=b.pays||[],ix=p?
   <div class="sl-f"><div class="sl-d">Ngày ${fmtD(p?p.date:day||hpToday()).replace(/^(\d+)\/(\d+)\/(\d+)$/,'$1 tháng $2 năm $3')}</div>
   <div class="sl-sg"><div><b>Người nộp tiền</b><br><i>(Ký, ghi rõ họ tên)</i><div class="nm">&nbsp;</div></div><div><b>Người thu tiền</b><br><i>(Ký, ghi rõ họ tên)</i><div class="nm">${p?esc(tuByFull(p)):'&nbsp;'}</div></div><div><b>Kế toán</b><br><i>(Ký, ghi rõ họ tên)</i><div class="nm">${esc(prm('nguoiLapHP'))}</div></div></div></div></div>`}
 function tuBlHtml(b,p){return tuSlipHtml(b,p)}
+// Biên lai in dọc A4: 2 liên giống nhau, mỗi liên nửa tờ (210 x 148,5 mm = A5 ngang), có đường cắt nét đứt ở giữa
+const TU_BL2_CSS=TU_BL_CSS.replace('size:A5 landscape','size:A4 portrait')+`.pb.sl{height:148.4mm;page-break-after:auto}.pb.sl:nth-child(2n-1){border:0;border-bottom:.6pt dashed #888}.pb.sl:nth-child(2n){border:0;page-break-after:always}.pb.sl:last-child{page-break-after:auto}`;
+const tuBl2Html=(b,p)=>tuBlHtml(b,p).repeat(2);
 function tuBlHtmlOld(b,p){const full=Math.round(p.amt)===Math.round(b.tong),L=b.lines||[];
   return`<div class="pb"><div class="bl-top"><div class="sc">${esc(prm('tenTruong'))}</div><div><i>Số: ${esc(p.bl||'')}</i></div></div>
   <div class="bl-t"><h2>BIÊN LAI THU TIỀN</h2><i>Ngày ${fmtD(p.date)}</i></div>
@@ -15706,17 +15709,17 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-tu]'
   if(a==='payEdOk'){const q=st.pay,x=bill(q?.id),old=x?.pays?.find(y=>y.id===q?.edit);if(!old||st.busy)return;if(!tuCanEd(old)){toast('Chỉ người thu lần này được sửa, hủy');return}const amt=hpNum($('#tuPayAmt').value),date=$('#tuPayDate').value,how=$('#tuPayHow').value,note=$('#tuPayNote').value.trim(),by=($('#tuPayBy')?.value||'').trim();
     if(!(amt>0)){toast('Cô ghi số tiền thu');return}if(!date){toast('Cô chọn ngày thu');return}
     const W=tuWho(),at=new Date().toISOString(),np={...old,amt:Math.round(amt),date,how,note,byName:by||old.byName||'',edAt:at,edBy:W.byName};
-    st.busy=true;render();try{await S.db.doc('tuBills/'+x.id).update({pays:(x.pays||[]).map(y=>y.id===old.id?np:y),upd:at});st.pay=null;st.msg=`Đã sửa lần thu biên lai ${old.bl||''} của ${x.name}.`;if(b.dataset.print)tuPrintDoc('Bien lai',TU_BL_CSS,tuBlHtml({...x,pays:(x.pays||[]).map(y=>y.id===old.id?np:y)},np))}catch(er){console.warn(er);toast(tuErr(er))}st.busy=false;render();return}
+    st.busy=true;render();try{await S.db.doc('tuBills/'+x.id).update({pays:(x.pays||[]).map(y=>y.id===old.id?np:y),upd:at});st.pay=null;st.msg=`Đã sửa lần thu biên lai ${old.bl||''} của ${x.name}.`;if(b.dataset.print)tuPrintDoc('Bien lai',TU_BL2_CSS,tuBl2Html({...x,pays:(x.pays||[]).map(y=>y.id===old.id?np:y)},np))}catch(er){console.warn(er);toast(tuErr(er))}st.busy=false;render();return}
   if(a==='payOk'){const p=st.pay,x=bill(p?.id);if(!x||st.busy)return;const amt=hpNum($('#tuPayAmt').value),date=$('#tuPayDate').value,how=$('#tuPayHow').value,note=$('#tuPayNote').value.trim(),by=($('#tuPayBy')?.value||'').trim();
     if(!(amt>0)){toast('Cô ghi số tiền thu');return}if(!date){toast('Cô chọn ngày thu');return}
     if(amt>tuRest(x)&&!await askYes(`Số tiền thu ${tuM(amt)} lớn hơn số còn phải thu ${tuM(tuRest(x))}. Phần dư sẽ trừ vào phiếu tháng sau. Vẫn ghi?`,'Vẫn ghi'))return;
-    st.busy=true;render();try{const R=await tuPay([{id:x.id,amt}],how,date,note,by);st.pay=null;st.msg=`Đã thu ${tuM(amt)} của ${x.name}, biên lai ${R[0].p.bl}.`;if(b.dataset.print)tuPrintDoc('Bien lai',TU_BL_CSS,tuBlHtml({...x,pays:[...(x.pays||[]),R[0].p]},R[0].p))}catch(er){console.warn(er);toast(tuErr(er))}st.busy=false;render();return}
+    st.busy=true;render();try{const R=await tuPay([{id:x.id,amt}],how,date,note,by);st.pay=null;st.msg=`Đã thu ${tuM(amt)} của ${x.name}, biên lai ${R[0].p.bl}.`;if(b.dataset.print)tuPrintDoc('Bien lai',TU_BL2_CSS,tuBl2Html({...x,pays:[...(x.pays||[]),R[0].p]},R[0].p))}catch(er){console.warn(er);toast(tuErr(er))}st.busy=false;render();return}
   if(a==='sel'){st.sel[b.dataset.id]=b.checked;render();return}
   if(a==='selX'){st.sel={};render();return}
   if(a==='bulk'){const L=(tuBillsOf(st.ym)||[]).filter(x=>st.sel[x.id]&&tuRest(x)>0);if(!L.length||st.busy)return;
     if(!await askYes(`Ghi thu đủ ${L.length} phiếu, tổng ${tuM(tuSum(L.map(tuRest)))} đ, hình thức ${TU_HOW[b.dataset.how]}, ngày ${fmtD(hpToday())}?`,'Ghi thu tiền'))return;
     st.busy=true;render();try{const R=await tuPay(L.map(x=>({id:x.id,amt:tuRest(x)})),b.dataset.how,hpToday(),'');st.sel={};st.msg=`Đã thu ${L.length} phiếu, biên lai ${R[0].p.bl} đến ${R[R.length-1].p.bl}.`}catch(er){console.warn(er);toast(tuErr(er))}st.busy=false;render();return}
-  if(a==='printBl'){const x=bill(b.dataset.id),p=x?.pays?.find(y=>y.id===b.dataset.p);if(p)tuPrintDoc('Bien lai',TU_BL_CSS,tuBlHtml(x,p));return}
+  if(a==='printBl'){const x=bill(b.dataset.id),p=x?.pays?.find(y=>y.id===b.dataset.p);if(p)tuPrintDoc('Bien lai',TU_BL2_CSS,tuBl2Html(x,p));return}
   if(a==='payDel'){const x=bill(b.dataset.id),p=x?.pays?.find(y=>y.id===b.dataset.p);if(!p)return;if(!tuCanEd(p)){toast('Chỉ người thu lần này được sửa, hủy');return}
     if(!await askYes(`Hủy lần thu ${tuM(p.amt)} ngày ${fmtD(p.date)} (biên lai ${p.bl||''}) của ${x.name}? Số biên lai này không cấp lại.`,'Hủy lần thu'))return;
     await S.db.doc('tuBills/'+x.id).update({pays:(x.pays||[]).filter(y=>y.id!==p.id),upd:new Date().toISOString()});if(st.pay?.edit===p.id)st.pay=null;st.msg=`Đã hủy lần thu biên lai ${p.bl||''} của ${x.name}.`;render();return}
