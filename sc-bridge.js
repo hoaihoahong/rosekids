@@ -33,14 +33,14 @@ function scBridge(RK,WANT){
       (note?'<div style="margin-top:6px;color:#a3214a;white-space:pre-line">'+esc(note)+'</div>'+(newP?'<div>'+bt('new','Mở tab RoseKids mới')+'</div>':''):'')+
       '<div style="margin-top:6px">'+(busy?bt('stop','Dừng'):bt('auto','Tự lấy tất cả lớp',!files.length))+'</div>'+
       (busy?'':'<div style="margin-top:6px">Từ tháng <input id="rk-m1" value="'+esc(m2a||mPrev(m))+'" style="width:68px"> đến tháng <input id="rk-m2" value="'+esc(m2b||m)+'" style="width:68px"> '+bt('auto2','Tự lấy các tháng này')+'<div style="font-size:12px;color:#666">Lấy 1 tháng thì ghi 2 ô giống nhau, vd 12/2026 đến 12/2026.</div></div>')+'<div>'+
-      (files.length&&!busy?bt('st','Gửi sang RoseKids (sổ thu)',true)+bt('clr','Xóa danh sách'):'')+'</div>'+
+      (files.length&&!busy?(howMiss().length&&!/theo-doi-phieu-thu/.test(location.pathname)?'<div style="color:#a3214a;font-weight:bold">Chưa có hình thức thu (Tiền mặt, Chuyển khoản) tháng '+esc(howMiss().join(', '))+'. '+bt('hwf','Lấy hình thức thu',true)+'</div>':'')+bt('st','Gửi sang RoseKids (sổ thu)',true)+bt('clr','Xóa danh sách'):'')+'</div>'+
       (/theo-doi-phieu-thu/.test(location.pathname)?'<div style="margin-top:8px;border-top:1px solid #eee;padding-top:6px">'+(busy?'':bt('how','Gửi hình thức thu sang RoseKids',true))+'<div style="font-size:12px;color:#666">Đọc cột Hình thức thu (Tiền mặt, Chuyển khoản) của mọi lớp trong tháng đang chọn, gửi sang RoseKids theo số biên lai.</div></div>':'')+
       '<div style="margin-top:8px;border-top:1px solid #eee;padding-top:6px">'+bt('hs','Gửi DSHS sang RoseKids',true)+'<div style="font-size:12px;color:#666">Lấy danh sách học sinh mọi lớp của năm học đang chọn trên SC, RoseKids so sánh rồi cô duyệt mới ghi.</div></div>'+
       '<div>'+bt('dg','Chép thông tin trang')+'</div>'+
       '<div style="margin-top:6px;font-size:12px;color:#666">Cô cũng có thể tự chọn lớp rồi bấm nút Xuất Excel của SC: em giữ file lại ở đây, không lưu xuống máy.</div>'}
   box.addEventListener('click',function(e){e.stopPropagation();var b=e.target.closest('[data-rk]');if(!b)return;var a=b.getAttribute('data-rk');
     if(a==='x'){box.style.display='none';on=false}else if(a==='auto')setTimeout(auto,50);else if(a==='auto2'){m2a=(box.querySelector('#rk-m1')||{}).value||'';m2b=(box.querySelector('#rk-m2')||{}).value||'';var cur=fText(fld('thang hoc')),ms=mRange(mFix(m2a,cur),mFix(m2b,cur));if(!ms.length){msg('Cô ghi tháng dạng 11/2026 (từ tháng, đến tháng). Lấy 1 tháng thì ghi 2 ô giống nhau.');return}if(ms.length>12){msg('Mỗi lần em lấy tối đa 12 tháng, cô chia nhỏ khoảng tháng giúp em.');return}setTimeout(function(){auto(ms)},50)}else if(a==='stop'){busy=false;msg('Đã dừng.')}
-    else if(a==='st'||a==='kt')send('sothu');else if(a==='clr'){files=[];howBy={};msg('')}else if(a==='dg')diag();else if(a==='hs')setTimeout(sendHs,50);else if(a==='how')setTimeout(sendHow,50);else if(a==='new')openNew(newP)});
+    else if(a==='st'||a==='kt')send('sothu');else if(a==='clr'){files=[];howBy={};msg('')}else if(a==='dg')diag();else if(a==='hs')setTimeout(sendHs,50);else if(a==='how')setTimeout(sendHow,50);else if(a==='hwf')setTimeout(function(){howFetch(howMiss(),'')},50);else if(a==='new')openNew(newP)});
   /* ô chọn theo nhãn (Khối học/độ tuổi, Lớp học, Tháng học): ô select thường hoặc ô tự làm của SC */
   function vis(e){var r=e.getBoundingClientRect();return r.width>0&&r.height>0&&(e.ownerDocument.defaultView||window).getComputedStyle(e).visibility!=='hidden'}
   function fld(label){var ns=[].concat(label).map(norm),els=[].slice.call(DOC.querySelectorAll('h6,label,span,div,p,b,strong,h5,td,th')).filter(function(e){return !box.contains(e)&&e.children.length<=2});
@@ -127,9 +127,13 @@ function scBridge(RK,WANT){
   async function auto(ms){try{await auto1(ms)}catch(e){busy=false;msg('Lỗi: '+(e&&e.message||e)+'. Cô bấm “Chép thông tin trang” rồi dán gửi em.');return}
     /* lấy luôn hình thức thu (Tiền mặt, Chuyển khoản) của các tháng vừa lấy sổ thu, để gửi chung một lần */
     if(!files.length||/theo-doi-phieu-thu/.test(location.pathname))return;var keep=note,mths=[];files.forEach(function(f){if(f.th&&mths.indexOf(f.th)<0)mths.push(f.th)});
-    busy=true;try{var R=await howViaFrame(mths);R.forEach(function(x){if(x.rows.length)howBy[x.month]=x.rows});busy=false;
-      msg(keep+(Object.keys(howBy).length?'\nĐã lấy kèm hình thức thu tháng '+Object.keys(howBy).join(', ')+'.':''))}
-    catch(e){busy=false;msg(keep+'\nChưa lấy được hình thức thu ('+(e.message||e)+'). Sổ thu vẫn gửi được.')}}
+    await howFetch(mths,keep)}
+  /* tháng của các file sổ thu đã lấy mà chưa có hình thức thu */
+  function howMiss(){var ms=[];files.forEach(function(f){var t=f.th||fText(fld('thang hoc'));if(t&&!howBy[t]&&ms.indexOf(t)<0)ms.push(t)});return ms}
+  async function howFetch(mths,keep){if(!mths.length)return;
+    busy=true;try{var R=await howViaFrame(mths);R.forEach(function(x){if(x.rows.length)howBy[x.month]=x.rows});busy=false;var miss=howMiss();
+      msg((keep?keep+'\n':'')+(Object.keys(howBy).length?'Đã lấy kèm hình thức thu tháng '+Object.keys(howBy).join(', ')+'.':'')+(miss.length?'\nCHƯA lấy được hình thức thu tháng '+miss.join(', ')+': biên lai sẽ hiện “Theo SC”. Cô bấm “Lấy hình thức thu” lần nữa trước khi gửi.':''))}
+    catch(e){busy=false;msg((keep?keep+'\n':'')+'CHƯA lấy được hình thức thu ('+(e.message||e)+'): biên lai sẽ hiện “Theo SC”. Cô bấm “Lấy hình thức thu” lần nữa trước khi gửi.')}}
   /* chờ SC tải xong: đợi đến khi điều kiện đúng (tối đa ms) */
   async function until(fn,ms){var t=Date.now();while(Date.now()-t<ms){try{if(fn())return true}catch(e){}await sleep(250)}return false}
   function disabled(b){return !b||b.disabled||b.getAttribute('disabled')!==null||/disabled/.test(b.className)}
