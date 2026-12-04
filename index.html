@@ -10468,9 +10468,7 @@ function hpNkByCls(ym,cfg,k){const mon=HP_NK_MON[k];if(!mon)return[];const names
 /* ---------- điểm danh: tiện ích ---------- */
 const ATT_MARK={'+':['Có mặt','st-duyet'],'P':['Có phép','st-cho'],'K':['Không phép','st-sua']};
 // Bảng điểm danh của một lớp trong tháng: {childId:{iso:mark}}
-// Bỏ dấu điểm danh của bé ở những ngày bé đã nghỉ học / tạm nghỉ (từ Từ ngày ở mục Học sinh): Điểm danh theo ngày không hiện bé ở các ngày này
-// nên bảng tháng, Excel, học phí cũng không tính (bản ghi cũ còn sót, cô dặn 04/12/2026)
-function hpAttGrid(docs){const g={},K=new Map((S.children||[]).map(k=>[k.id,k]));(docs||[]).forEach(d=>{for(const [k,m] of Object.entries(d.marks||{}))if(m&&!ddKidOut(K.get(k),d.date))(g[k]=g[k]||{})[d.date]=m});return g}
+function hpAttGrid(docs){const g={};(docs||[]).forEach(d=>{for(const [k,m] of Object.entries(d.marks||{}))if(m)(g[k]=g[k]||{})[d.date]=m});return g}
 const hpKasDay=(prof,iso)=>(prof?.kas||[]).some(p=>p.from&&p.from<=iso&&(!p.to||iso<=p.to));
 // Các đợt nghỉ có phép liên tiếp (chủ nhật, ngày không có dấu không làm đứt chuỗi; có mặt, không phép làm đứt).
 function hpPRuns(marks,ym){const runs=[];let cur=[];for(let d=1;d<=ymDays(ym);d++){const iso=ymDate(ym,d),m=marks?.[iso];if(!m)continue;if(m==='P')cur.push(iso);else{if(cur.length)runs.push(cur);cur=[]}}if(cur.length)runs.push(cur);return runs}
@@ -10480,8 +10478,9 @@ const fmtRun=r=>r.length===1?fmtD(r[0]).slice(0,5):`${fmtD(r[0]).slice(0,5)}–$
 const hpKidsOn=(c,iso)=>S.children.filter(k=>k.classId===c.id&&k.status!=='Đã nghỉ'&&stuEnroll(k)<=iso).sort(viSort);
 // Điểm danh (cô dặn 03/12/2026): bé Tạm nghỉ, Đã nghỉ từ ngày nào thì từ ngày đó không hiện trong điểm danh; những ngày bé còn đi học vẫn hiện.
 // Tạm nghỉ có Đến ngày: sau Đến ngày bé hiện lại. Chưa ghi Từ ngày: chỉ hiện ở ngày đã có điểm danh của bé.
+// Ngày đã nghỉ mà còn dấu điểm danh đã lưu: vẫn hiện bé (ghi Đã nghỉ từ…) để cô tự sửa hoặc bỏ dấu (cô dặn 04/12/2026).
 const ddKidIn=(k,iso,doc)=>{if(k.status!=='Đã nghỉ'&&k.status!=='Tạm nghỉ')return true;const f=k.fromDate||'',t=k.toDate||'';
-  if(!f)return !!doc?.marks?.[k.id];if(iso<f)return true;return k.status==='Tạm nghỉ'&&!!t&&iso>t};
+  if(!f)return !!doc?.marks?.[k.id];if(iso<f)return true;return k.status==='Tạm nghỉ'&&!!t&&iso>t||!!doc?.marks?.[k.id]};
 // Bé có Từ ngày nghỉ (Đã nghỉ / Tạm nghỉ) và ngày iso nằm trong đợt nghỉ
 const ddKidOut=(k,iso)=>!!(k&&k.fromDate&&!ddKidIn(k,iso,null));
 const ddKidsOn=(c,iso,doc)=>S.children.filter(k=>k.classId===c.id&&stuEnroll(k)<=iso&&ddKidIn(k,iso,doc)).sort(viSort);
@@ -11853,15 +11852,15 @@ function ddVNgay(){
   const M=st.marks.m,NT=st.marks.notes;const MC={'+':'var(--leaf)','P':'var(--sun)','K':'var(--rose)'};const n=t=>kids.filter(k=>M[k.id]===t).length;
   // Dấu điểm danh còn sót trong ngày của bé không hiện trong danh sách (đã nghỉ, tạm nghỉ, chuyển lớp…): hiện ra để cô xóa (cô dặn 04/12/2026)
   const kidIds=new Set(kids.map(k=>k.id)),stale=c._vp?[]:Object.entries(doc?.marks||{}).filter(([id,m])=>m&&!kidIds.has(id)).map(([id,m])=>({id,m,k:S.children.find(x=>x.id===id)}));
-  const staleHtml=stale.length?`<div class="sheet" style="background:var(--sun-soft);padding:10px 12px"><b>Dấu điểm danh cũ còn sót ngày ${fmtD(iso)}</b> (bé không còn trong danh sách điểm danh ngày này nên bảng tháng, học phí không tính dấu này; cô xóa cho gọn dữ liệu):
+  const staleHtml=stale.length?`<div class="sheet" style="background:var(--sun-soft);padding:10px 12px"><b>Dấu điểm danh cũ còn sót ngày ${fmtD(iso)}</b> (bé không còn trong lớp này nhưng dấu vẫn được tính vào bảng tháng; cô xóa nếu dấu này sai):
     ${stale.map(x=>`<div class="row small" style="gap:8px;margin-top:6px"><b>${esc(x.k?.name||'Bé không còn trong danh sách học sinh')}</b>${x.k?`<span class="muted">${esc(x.k.status||'')}${x.k.fromDate?' từ '+fmtD(x.k.fromDate):''}${x.k.classId!==c.id?' · đang ở lớp '+esc(S.classes.find(y=>y.id===x.k.classId)?.name||'khác'):''}</span>`:''}<span class="pill">${esc(x.m==='+'?'Có mặt (+)':x.m==='P'?'Có phép (P)':x.m==='K'?'Không phép (K)':x.m)}</span>${can||hpFee()?`<button class="btn sm warn" data-hp="ddStaleDel" data-id="${esc(x.id)}">${S.confirm==='dds'+iso+x.id?'Bấm lần nữa để xóa':'Xóa dấu này'}</button>`:''}</div>`).join('')}</div>`:'';
   return`${staleHtml}<section class="sheet stack"><div class="row">${ddClasses().length>1?hpClsPick('ddCls',st.cls):`<b>Lớp ${esc(c.name)}</b>`}<label class="row small" style="font-weight:500">Ngày <input type="date" id="ddDate" value="${esc(iso)}" max="${hpToday()}"></label><b style="color:var(--rose)">${WD[w]}</b><span style="flex:1"></span>${c._vp&&!ddAllRead()?'':`<label class="row small" style="font-weight:500" title="Tháng xuất Excel: chọn được cả tháng chưa điểm danh để xuất bảng trắng">Tháng xuất <input type="month" id="ddXym" value="${esc(ddXym())}" style="width:auto"></label>`}<span class="row" style="gap:6px;flex-wrap:nowrap">${c._vp?'':`<button class="btn" data-hp="ddXlsMonth" title="Xuất file Excel điểm danh cả tháng của lớp (in ngang, in được ngay)">Xuất Excel tháng ${ddXym().slice(5,7)}/${ddXym().slice(0,4)}</button>`}<button class="btn" data-hp="ddPrint" title="In hoặc lưu PDF: điểm danh học sinh và giáo viên ngày này, có chữ ký giáo viên">In</button>${ddAllRead()?`<button class="btn" data-hp="ddPrintAll" title="In điểm danh ngày này của tất cả các lớp, mỗi lớp một trang">In toàn trường</button><button class="btn" data-hp="ddXlsMonthAll" title="Xuất Excel điểm danh tháng của tất cả các lớp: một file, mỗi lớp một sheet">Xuất Excel toàn trường</button>`:''}</span></div>
     ${c._vp?'':`<div class="row small"><span class="pill st-duyet">Có mặt ${n('+')}</span><span class="pill st-cho">Có phép ${n('P')}</span><span class="pill st-sua">Không phép ${n('K')}</span><span class="pill st-nhap">Chưa điểm danh ${kids.length-n('+')-n('P')-n('K')}</span>${doc?`<span class="small muted">Đã lưu lúc ${esc((doc.at||'').slice(11,16))} ${fmtD((doc.at||'').slice(0,10))}${doc.src==='pdf'?' (từ file PDF)':''}</span>`:''}</div${can?`<button class="btn pri" data-hp="ddSave">Lưu điểm danh</button>${st.marks.dirty?`<span class="small" style="color:var(--rose)">${doc?'Chưa lưu thay đổi':c._vp?'Chưa lưu: mọi người đang để có mặt, cô sửa người nghỉ rồi Lưu':'Chưa lưu: cả lớp đang để có mặt (C), bé học theo ngày, học T7 để P; cô sửa bé khác rồi Lưu'}</span>`:''}`:''}</div>`}
     ${!can?`<p class="small" style="margin:0;color:var(--rose)">Chưa tới ngày này nên chưa điểm danh được.</p>`:''}
     ${w===0?`<p class="small muted" style="margin:0">Hôm nay là chủ nhật.</p>`:''}
     ${can&&c._vp?`<div class="row">${can?`<button class="btn pri" data-hp="ddSave">Lưu điểm danh</button>${st.marks.dirty?`<span class="small" style="color:var(--rose)">${doc?'Chưa lưu thay đổi':c._vp?'Chưa lưu: mọi người đang để có mặt, cô sửa người nghỉ rồi Lưu':'Chưa lưu: cả lớp đang để có mặt (C), bé học theo ngày, học T7 để P; cô sửa bé khác rồi Lưu'}</span>`:''}`:''}</div>`:''}
-    <div class="ddg">${c._vp?'':`<div class="ddh">STT</div><div class="ddh">Họ tên</div><div class="ddh">Điểm danh</div><div class="ddh ddn">Ghi chú</div>${kids.length?'':'<div class="ddsec muted">Lớp chưa có học sinh.</div>'}`}${kids.map((k,i)=>`<div class="ddc dds">${i+1}</div><div class="ddc ddnm"><b>${esc(k.name)}</b>${k.status==='Tạm nghỉ'?' <span class="pill st-cho">Tạm nghỉ</span>':''}</div>
-      <div class="ddc ddb">${['+','P','K'].map(t=>{const on=M[k.id]===t;return`<button class="btn sm" data-hp="ddMark" data-id="${k.id}" data-t="${t}" ${can?'':'disabled'} title="${ATT_MARK[t][0]}" style="${on?`background:${MC[t]};border-color:${MC[t]};color:#fff`:`color:${MC[t]}`}">${t==='+'?'C':t}</button>`}).join('')}</div>
+    <div class="ddg">${c._vp?'':`<div class="ddh">STT</div><div class="ddh">Họ tên</div><div class="ddh">Điểm danh</div><div class="ddh ddn">Ghi chú</div>${kids.length?'':'<div class="ddsec muted">Lớp chưa có học sinh.</div>'}`}${kids.map((k,i)=>`<div class="ddc dds">${i+1}</div><div class="ddc ddnm"><b>${esc(k.name)}</b>${ddKidOut(k,iso)?` <span class="pill st-sua">${esc(k.status)} từ ${fmtD(k.fromDate)}</span>`:k.status==='Tạm nghỉ'?' <span class="pill st-cho">Tạm nghỉ</span>':''}</div>
+      <div class="ddc ddb">${ddKidOut(k,iso)&&M[k.id]&&can?`<button class="btn sm warn" data-hp="ddUnmark" data-id="${k.id}" title="Bé đã nghỉ ngày này: bỏ dấu điểm danh, bấm Lưu để ghi">Bỏ dấu</button>`:''}${['+','P','K'].map(t=>{const on=M[k.id]===t;return`<button class="btn sm" data-hp="ddMark" data-id="${k.id}" data-t="${t}" ${can?'':'disabled'} title="${ATT_MARK[t][0]}" style="${on?`background:${MC[t]};border-color:${MC[t]};color:#fff`:`color:${MC[t]}`}">${t==='+'?'C':t}</button>`}).join('')}</div>
       <div class="ddc ddn" style="flex-wrap:wrap">${ddStuNote(k)&&!String(NT[k.id]||'').trim()?`<span class="pill st-nhap">${esc(ddStuNote(k))}</span>`:''}${M[k.id]==='P'||M[k.id]==='K'||NT[k.id]||ddStuNote(k)?`<input type="text" data-ddnote="${k.id}" value="${esc(NT[k.id]||'')}" placeholder="${M[k.id]==='P'||M[k.id]==='K'?'Lý do nghỉ':'Ghi chú hôm nay (thay ghi chú cũ)'}" ${can?'':'disabled'} style="flex:1;min-width:120px">`:''}</div>`).join('')}${ddVGv(c,st,can)}</div>
 
     ${can?`<div><button class="btn pri" data-hp="ddSave">Lưu điểm danh</button></div>`:''}</section>`}
@@ -11955,9 +11954,7 @@ async function ddSave(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks)return;c
   if(!hpCanEditAtt(iso)){toast('Chưa tới ngày này nên chưa điểm danh được');return}
   const at=new Date().toLocaleString('sv').replace(' ','T'),code=hpCode(c),own=new Set(teachersOf(c).map(x=>x.id));
   // điểm danh học sinh: attendance/{ngày}_{lớp} (chuyên cần, đánh giá, trừ tiền ăn)
-  // không lưu lại dấu của bé đã nghỉ / tạm nghỉ ở ngày này (bé không hiện trong danh sách nên dấu cũ còn sót bị xóa khi lưu)
-  const K=new Map(S.children.map(k=>[k.id,k])),inDay=([id])=>!ddKidOut(K.get(id),iso);
-  const kid={cls:code,classId:c.id,date:iso,month:ymOf(iso),marks:Object.fromEntries(Object.entries(st.marks.m||{}).filter(inDay)),notes:Object.fromEntries(Object.entries(st.marks.notes||{}).filter(inDay).map(([k,v])=>[k,String(v).trim()]).filter(([,v])=>v)),by:S.meId||'',at,src:'app'};
+  const kid={cls:code,classId:c.id,date:iso,month:ymOf(iso),marks:st.marks.m,notes:Object.fromEntries(Object.entries(st.marks.notes||{}).map(([k,v])=>[k,String(v).trim()]).filter(([,v])=>v)),by:S.meId||'',at,src:'app'};
   // điểm danh giáo viên: staffAttendance/{ngày}_{lớp}_{email} (chấm công tháng)
   const gvs=ddGvList(c,st).map(x=>{const g=st.marks.gv?.[x.id]||{t:'co'};const ht=!own.has(x.id);
     const base={date:iso,month:ymOf(iso),cls:code,classId:c.id,staffId:x.id,name:x.name||g.name||'',classCode:x.classCode||'',by:S.meId||'',at};
@@ -12178,6 +12175,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hp]'
   if(a==='ddHtDel'){if(!dd.marks)return;delete dd.marks.gv[b.dataset.id];dd.marks.dirty=true;render();return}
   if(a==='ddGvTc'){const G=dd.marks?.gv;if(!G)return;const id=b.dataset.id,g=G[id]||{t:'co'};const on=!(g.tcOn||+g.tc>0);G[id]={...g,tcOn:on,...(on?{}:{tc:'',tcLoai:''})};dd.marks.dirty=true;render();return}
   if(a==='ddGv'){const G=dd.marks?.gv;if(!G)return;const id=b.dataset.id,g=G[id]||{t:'co'};if(g.t===b.dataset.t)return;G[id]={...(b.dataset.t==='nghi'?{t:'nghi',k:'1'}:{t:'co'}),...(g.ht?{ht:true,name:g.name||''}:{}),...(g.tcOn||+g.tc>0?{tcOn:true,tc:g.tc,tcLoai:g.tcLoai||''}:{})};dd.marks.dirty=true;render();return}
+  if(a==='ddUnmark'){const M=dd.marks?.m;if(!M)return;delete M[b.dataset.id];if(dd.marks.notes)delete dd.marks.notes[b.dataset.id];dd.marks.dirty=true;render();return}
   if(a==='ddMark'){const M=dd.marks?.m;if(!M||M[b.dataset.id]===b.dataset.t)return;M[b.dataset.id]=b.dataset.t;dd.marks.dirty=true;render();return}
   if(a==='ddSave'){ddSave();return}
   if(a==='ddPrint'){ddPrint();return}
@@ -12512,7 +12510,7 @@ function hrSsSkip(){const pm=(hpFee()&&hpProfMap())||{};return new Set((S.childr
 function hrSsSkipInfo(){const pm=(hpFee()&&hpProfMap())||{};const L=(S.children||[]).filter(k=>ddStuNote(k)||pm[k.id]?.muc==='t7');
   return L.length?`Không tính vào sĩ số ${L.length} bé học theo ngày, học thứ 7: `+L.map(k=>`${esc(k.name)} (${esc(hpCode(S.classes.find(c=>c.id===k.classId)))}, ${esc(ddStuNote(k)||'Chỉ học thứ 7')})`).join('; ')+'.':'Chưa có bé nào được ghi là học theo ngày hoặc học thứ 7.'}
 function hrMonthInputs(ym,old){const ad=hrAttAll(ym);const ss={},co={};const nkSo=hrNkSo(ym);
-  if(ad){const per={},skip=hrSsSkip(),K=new Map((S.children||[]).map(k=>[k.id,k]));ad.forEach(d=>{const c=String(d.cls||'').toUpperCase();if(!HR_LOP.includes(c))return;const n=Object.entries(d.marks||{}).filter(([id,v])=>!skip.has(id)&&!ddKidOut(K.get(id),d.date)&&v!=null&&String(v).trim()!=='').length;if(!n)return;(per[c]=per[c]||[]).push(n)});for(const [c,a] of Object.entries(per))ss[c]=Math.max(...a)}
+  if(ad){const per={},skip=hrSsSkip();ad.forEach(d=>{const c=String(d.cls||'').toUpperCase();if(!HR_LOP.includes(c))return;const n=Object.entries(d.marks||{}).filter(([id,v])=>!skip.has(id)&&v!=null&&String(v).trim()!=='').length;if(!n)return;(per[c]=per[c]||[]).push(n)});for(const [c,a] of Object.entries(per))ss[c]=Math.max(...a)}
   HR_LOP.forEach(c=>{co[c]=S.staff.filter(x=>x.status!=='khoa'&&String(x.classCode||'').toUpperCase()===c).length||2});
   return{ss:{...ss,...(old?.ss||{})},co:{...co,...(old?.co||{})},nk:{...(nkSo||{}),...Object.fromEntries(Object.entries(old?.nk||{}).filter(([,v])=>v!=null&&v!==''))},tv:{...(old?.tv||{})},dc:{...(old?.dc||{})}}}
 // Tính lương: tự chờ tải đủ dữ liệu (hồ sơ, quy chế, chấm công, điểm danh, sổ thu) rồi tự tính tiếp, hiện thanh tiến độ thay cho thông báo bấm lại
