@@ -9429,7 +9429,9 @@ const RK_XB=[[0,0,0,'','general','center'],[0,0,0,'','left','center',1],[2,0,0,'
   // 18–21: chữ to (ws['!big']): thân bảng 11, dòng đầu trái đậm 12, tiêu đề đậm 15, dòng phụ nghiêng 12
   [5,0,1,'','left','center',1],[6,0,0,'','left','center'],[7,0,0,'','center','center',1],[8,0,0,'','center','center',1],
   // 22: cột Chủ nhật (nền nâu đậm, chữ trắng đậm, khung)
-  [9,4,1,'','center','center',1]];
+  [9,4,1,'','center','center',1],
+  // 23: chữ trái không xuống dòng (dòng hướng dẫn phía trên bảng, chữ tràn sang các cột bên phải)
+  [0,0,0,'','left','center']];
 async function rkXlsx(sheets,file){if(!await needLib('jszip')||!window.JSZip){toast('Chưa tải được thư viện Excel, kiểm tra mạng rồi thử lại');return}
   const x=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
   const cn=c=>{let s='';c++;while(c>0){const m=(c-1)%26;s=String.fromCharCode(65+m)+s;c=Math.floor((c-1)/26)}return s};
@@ -9470,12 +9472,20 @@ function rkFromSheet(ws,name){const rg=XLSX.utils.decode_range(ws['!ref']||'A1')
     if(r>=h&&r<=he)return a.map(()=>4);
     if(r>he&&r<=be)return a.map((v,c)=>{const o=v&&typeof v==='object'?v:null,vv=o?o.v:v;if(c===0&&Number.isInteger(vv)&&Math.abs(vv)<1000&&!o)return 7;if(typeof vv==='number'&&!(o&&o.t==='s'))return o?.z?9:Number.isInteger(vv)?(Math.abs(vv)>=1000?10:9):[9,'#,##0.##'];return typeof vv==='string'&&vv.length<=4?7:8});
     return a.map(v=>typeof v==='number'?[0,Number.isInteger(v)&&Math.abs(v)>=1000?'#,##0':'']:1)});
+  // ws['!rkLeft']=[cột từ 0]: cột chữ trong thân bảng luôn canh trái (tên ngắn như Bún, Quýt không bị canh giữa).
+  // ws['!rkTopNoWrap']: các dòng phía trên bảng (trừ dòng đầu) không xuống dòng, chữ tràn sang các cột bên phải.
+  if(ws['!rkLeft'])for(let r=he+1;r<=be;r++)for(const c of ws['!rkLeft'])if(sty[r][c]===7)sty[r][c]=8;
+  if(ws['!rkTopNoWrap'])for(let r=0;r<h;r++)sty[r]=sty[r].map(v=>v===1?23:v);
   // ws['!big']: chữ to hơn cho phiếu in một trang (dòng đầu, tiêu đề, thân bảng chữ).
   const big=!!ws['!big'];if(big)sty.forEach((a,r)=>a.forEach((v,c)=>{a[c]=r<h?({17:19,1:19,2:20,15:21}[v]??v):r>he&&r<=be&&(v===7||v===8)?18:v}));
   const cols=ws['!cols']||[],widths=Array.from({length:C},(_,c)=>{const w=cols[c]?.wch||cols[c]?.width;if(w)return Math.max(4,+w);let m=0;for(let r=h;r<=Math.min(be,h+80);r++){const v=rows[r]?.[c];m=Math.max(m,String(v&&typeof v==='object'?v.v:v??'').length)}return Math.max(6,Math.min(40,m+2))});
   const hts=rows.map((a,r)=>r>=h&&r<=he?24:r>he&&r<=be?18:0);
   // ws['!fitRows']: dòng thân bảng cao vừa đủ hiện hết chữ (ước theo độ rộng cột, chữ Tahoma 8).
   if(ws['!fitRows'])for(let r=h;r<=be;r++){let L=1;rows[r].forEach((v,c)=>{const t=String(v&&typeof v==='object'?v.v:v??''),k=Math.max(1,Math.floor(widths[c]*(big?.85:1.15)));L=Math.max(L,t.split('\n').reduce((s,ln)=>s+Math.max(1,Math.ceil(ln.length/k)),0))});hts[r]=Math.min(409,Math.max(r<=he?24:(ws['!minH']||18),Math.ceil(L*(big?15.5:10.5)+5)))}
+  // ws['!rkHeadFit']: dòng đầu bảng cao vừa đủ hiện hết chữ tiêu đề (ngắt theo từ, ước theo độ rộng cột, chữ đậm Tahoma 8).
+  if(ws['!rkHeadFit'])for(let r=h;r<=he;r++){let L=1;rows[r].forEach((v,c)=>{const k=Math.max(1,Math.floor(widths[c]*.95)-1);let n=1,cur=0;
+      for(const w of String(v&&typeof v==='object'?v.v:v??'').split(/\s+/).filter(Boolean)){const l=w.length;if(cur&&cur+1+l>k){n++;cur=l}else cur+=cur?1+l:l;if(cur>k){n+=Math.ceil(cur/k)-1;cur%=k}}L=Math.max(L,n)});
+    hts[r]=Math.max(24,Math.ceil(L*11+6))}
   const wide2=widths.reduce((s,w)=>s+w,0)>120;
   return{name,rows,sty,h:hts,merges:M,widths,freeze:!ws['!onePage']&&he+1<R&&be-he>25?he+1:0,landscape:wide2,onePage:!!ws['!onePage']}}
 // Mọi nút xuất Excel trong app đi qua đây: định dạng bằng rkXlsx rồi mới tải về; lỗi thì tải bản thường.
@@ -17871,6 +17881,7 @@ async function kpKcAmisXlsx(iso,R){if(!R?.L?.length||!await needLib('xlsx'))retu
     a[ci('V')]=x.code;a[ci('W')]=x.name;a[ci('X')]=x.unit;a[ci('Y')]=x.q;a[ci('Z')]=x.price;a[ci('AA')]=x.money;return a});
   const ws=XLSX.utils.aoa_to_sheet([...top,KP_AMIS_HEAD,...rows]);ws['!merges']=[{s:{r:6,c:ci('V')},e:{r:6,c:ci('AI')}},{s:{r:6,c:ci('AJ')},e:{r:6,c:ci('AL')}}];
   ws['!cols']=[25,25,10,11,12,19,16,17,17,17,16,17,17,25,25,18,17,10,36,23,11,18,30,12,13,15,15,15,15,19,15,10,10,16,14,13,13,13].map(wch=>({wch}));
+  ws['!rkLeft']=[ci('W')];ws['!rkTopNoWrap']=1;ws['!rkHeadFit']=1;// cô dặn 04/12/2026: Tên hàng canh trái hết; dòng hướng dẫn A3–A5 không ép trong cột A; dòng 8 tiêu đề cao đủ hiện hết chữ
   const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Ban hang');await dlXlsx(wb,`Thai Binh ban hang ${iso}.xlsx`);
   const miss=L.filter(x=>!x.code);if(miss.length)toast(`${miss.length} thực phẩm chưa có Mã hàng (cột Mã hàng để trống): ${miss.slice(0,5).map(x=>x.name).join(', ')}${miss.length>5?'…':''}. Cô vào tab Thực phẩm → Sửa để nhập mã.`)}
 async function kpKcXlsx(iso,R){const K=kpKcForm(iso,R),A=[],ST=[],H=[],M=[];
