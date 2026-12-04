@@ -16788,9 +16788,15 @@ function kpBal(m,R,FM,o={}){const F=kpFoods()||[],N=R.N;if(!(N>0)||!(m.lines||[]
   for(let k=0;k<200&&rows.reduce((a,r)=>a+r.money,0)>R.du*N+0.5;k++){const c=rows.filter(r=>!r.kho&&!kpUnitW(r.tb.unit)&&r.cur+r.buy>=1&&+r.tb.price>0).sort((a,b)=>b.tb.price-a.tb.price)[0];if(!c)break;
     c.buy-=1;c.g=kpR2((c.cur+c.buy)*(1-c.w/100)*c.ug/N-c.gl);c.money=Math.round(c.buy*(+c.tb.price||0))}
   // làm tròn xuống làm dư quá KP_DU_MAX: thêm từng bước nhỏ (1 trái/gói, hoặc 0,1 kg hàng Thái Bình) vừa với số tiền còn dư
-  for(let k=0;k<300;k++){const left=R.du*N-rows.reduce((a,r)=>a+r.money,0);if(left<=KP_DU_MAX)break;
-    const st=r=>kpUnitW(r.tb.unit)?(kpIsTB(r.tb)?0.1:0):1,c=rows.filter(r=>!r.kho&&st(r)>0&&+r.tb.price>0&&st(r)*r.tb.price<=left&&(r.cur+r.buy+st(r))*(1-r.w/100)*r.ug/N<=r.gl+r.cap+0.01).sort((a,b)=>st(b)*b.tb.price-st(a)*a.tb.price)[0];if(!c)break;
-    c.buy=kpR3(c.buy+st(c));c.g=kpR2((c.cur+c.buy)*(1-c.w/100)*c.ug/N-c.gl);c.money=Math.round(c.buy*(+c.tb.price||0))}
+  // chỉ thêm bước nào vẫn giữ Calo và tỷ lệ Đạm, Béo, Đường trong khoảng (cô báo 04/12/2026, ngày 03/12: trước đây thêm thịt cho hết tiền làm Đạm thừa,
+  // Cân tiếp lại chọn cách không tiêu hết tiền nên còn dư 157.832 đ)
+  const eOf=(f,g)=>{const n=f?.n||[];return[4*((+n[0]||0)+(+n[1]||0))*g/100,9*((+n[2]||0)+(+n[3]||0))*g/100,4*(+n[4]||0)*g/100]};
+  const ET=[4*P0,9*L0,4*G0];for(const r of rows){const e=eOf(r.tb,r.g);for(let k=0;k<3;k++)ET[k]+=e[k]}
+  const okE=E=>{const C=E[0]+E[1]+E[2];return C>=lo-1e-9&&C<=hi-0.5&&E.every((v,k)=>{const q=v/C*100;return q>=EVR[k][0]+0.15&&q<=EVR[k][1]-0.15})};
+  for(let k=0;k<400;k++){const left=R.du*N-rows.reduce((a,r)=>a+r.money,0);if(left<=KP_DU_MAX)break;
+    const st=r=>kpUnitW(r.tb.unit)?(kpIsTB(r.tb)?0.1:0):1,ng=r=>kpR2((r.cur+r.buy+st(r))*(1-r.w/100)*r.ug/N-r.gl),nE=r=>{const e=eOf(r.tb,ng(r)-r.g);return ET.map((v,i)=>v+e[i])};
+    const c=rows.filter(r=>!r.kho&&st(r)>0&&+r.tb.price>0&&st(r)*r.tb.price<=left&&(r.cur+r.buy+st(r))*(1-r.w/100)*r.ug/N<=r.gl+r.cap+0.01&&okE(nE(r))).sort((a,b)=>st(b)*b.tb.price-st(a)*a.tb.price)[0];if(!c)break;
+    const e2=nE(c);for(let i=0;i<3;i++)ET[i]=e2[i];c.buy=kpR3(c.buy+st(c));c.g=kpR2((c.cur+c.buy)*(1-c.w/100)*c.ug/N-c.gl);c.money=Math.round(c.buy*(+c.tb.price||0))}
   for(let i=rows.length-1;i>=0;i--)if(!rows[i].kho&&!(Math.abs(rows[i].buy)>1e-9))rows.splice(i,1);
   if(!rows.length&&kpBalOk(R))return null;
   return{rows,miss,noTB,extra,kho,mode,X:XU,ml:ML}}
