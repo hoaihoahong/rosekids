@@ -10468,7 +10468,9 @@ function hpNkByCls(ym,cfg,k){const mon=HP_NK_MON[k];if(!mon)return[];const names
 /* ---------- điểm danh: tiện ích ---------- */
 const ATT_MARK={'+':['Có mặt','st-duyet'],'P':['Có phép','st-cho'],'K':['Không phép','st-sua']};
 // Bảng điểm danh của một lớp trong tháng: {childId:{iso:mark}}
-function hpAttGrid(docs){const g={};(docs||[]).forEach(d=>{for(const [k,m] of Object.entries(d.marks||{}))if(m)(g[k]=g[k]||{})[d.date]=m});return g}
+// Bỏ dấu điểm danh của bé ở những ngày bé đã nghỉ học / tạm nghỉ (từ Từ ngày ở mục Học sinh): Điểm danh theo ngày không hiện bé ở các ngày này
+// nên bảng tháng, Excel, học phí cũng không tính (bản ghi cũ còn sót, cô dặn 04/12/2026)
+function hpAttGrid(docs){const g={},K=new Map((S.children||[]).map(k=>[k.id,k]));(docs||[]).forEach(d=>{for(const [k,m] of Object.entries(d.marks||{}))if(m&&!ddKidOut(K.get(k),d.date))(g[k]=g[k]||{})[d.date]=m});return g}
 const hpKasDay=(prof,iso)=>(prof?.kas||[]).some(p=>p.from&&p.from<=iso&&(!p.to||iso<=p.to));
 // Các đợt nghỉ có phép liên tiếp (chủ nhật, ngày không có dấu không làm đứt chuỗi; có mặt, không phép làm đứt).
 function hpPRuns(marks,ym){const runs=[];let cur=[];for(let d=1;d<=ymDays(ym);d++){const iso=ymDate(ym,d),m=marks?.[iso];if(!m)continue;if(m==='P')cur.push(iso);else{if(cur.length)runs.push(cur);cur=[]}}if(cur.length)runs.push(cur);return runs}
@@ -10480,6 +10482,8 @@ const hpKidsOn=(c,iso)=>S.children.filter(k=>k.classId===c.id&&k.status!=='Đã 
 // Tạm nghỉ có Đến ngày: sau Đến ngày bé hiện lại. Chưa ghi Từ ngày: chỉ hiện ở ngày đã có điểm danh của bé.
 const ddKidIn=(k,iso,doc)=>{if(k.status!=='Đã nghỉ'&&k.status!=='Tạm nghỉ')return true;const f=k.fromDate||'',t=k.toDate||'';
   if(!f)return !!doc?.marks?.[k.id];if(iso<f)return true;return k.status==='Tạm nghỉ'&&!!t&&iso>t};
+// Bé có Từ ngày nghỉ (Đã nghỉ / Tạm nghỉ) và ngày iso nằm trong đợt nghỉ
+const ddKidOut=(k,iso)=>!!(k&&k.fromDate&&!ddKidIn(k,iso,null));
 const ddKidsOn=(c,iso,doc)=>S.children.filter(k=>k.classId===c.id&&stuEnroll(k)<=iso&&ddKidIn(k,iso,doc)).sort(viSort);
 const hpTamNghi=(k,from,to)=>k.status==='Tạm nghỉ'&&(!k.fromDate||k.fromDate<=from)&&(!k.toDate||k.toDate>=to);
 // Bé không đi học cả tháng ym: tạm nghỉ cả tháng, hoặc đã nghỉ học từ ngày 1 của tháng trở về trước
@@ -11947,7 +11951,9 @@ async function ddSave(){const st=ddS(),c=ddCls(st.cls);if(!c||!st.marks)return;c
   if(!hpCanEditAtt(iso)){toast('Chưa tới ngày này nên chưa điểm danh được');return}
   const at=new Date().toLocaleString('sv').replace(' ','T'),code=hpCode(c),own=new Set(teachersOf(c).map(x=>x.id));
   // điểm danh học sinh: attendance/{ngày}_{lớp} (chuyên cần, đánh giá, trừ tiền ăn)
-  const kid={cls:code,classId:c.id,date:iso,month:ymOf(iso),marks:st.marks.m,notes:Object.fromEntries(Object.entries(st.marks.notes||{}).map(([k,v])=>[k,String(v).trim()]).filter(([,v])=>v)),by:S.meId||'',at,src:'app'};
+  // không lưu lại dấu của bé đã nghỉ / tạm nghỉ ở ngày này (bé không hiện trong danh sách nên dấu cũ còn sót bị xóa khi lưu)
+  const K=new Map(S.children.map(k=>[k.id,k])),inDay=([id])=>!ddKidOut(K.get(id),iso);
+  const kid={cls:code,classId:c.id,date:iso,month:ymOf(iso),marks:Object.fromEntries(Object.entries(st.marks.m||{}).filter(inDay)),notes:Object.fromEntries(Object.entries(st.marks.notes||{}).filter(inDay).map(([k,v])=>[k,String(v).trim()]).filter(([,v])=>v)),by:S.meId||'',at,src:'app'};
   // điểm danh giáo viên: staffAttendance/{ngày}_{lớp}_{email} (chấm công tháng)
   const gvs=ddGvList(c,st).map(x=>{const g=st.marks.gv?.[x.id]||{t:'co'};const ht=!own.has(x.id);
     const base={date:iso,month:ymOf(iso),cls:code,classId:c.id,staffId:x.id,name:x.name||g.name||'',classCode:x.classCode||'',by:S.meId||'',at};
@@ -12499,7 +12505,7 @@ function hrSsSkip(){const pm=(hpFee()&&hpProfMap())||{};return new Set((S.childr
 function hrSsSkipInfo(){const pm=(hpFee()&&hpProfMap())||{};const L=(S.children||[]).filter(k=>ddStuNote(k)||pm[k.id]?.muc==='t7');
   return L.length?`Không tính vào sĩ số ${L.length} bé học theo ngày, học thứ 7: `+L.map(k=>`${esc(k.name)} (${esc(hpCode(S.classes.find(c=>c.id===k.classId)))}, ${esc(ddStuNote(k)||'Chỉ học thứ 7')})`).join('; ')+'.':'Chưa có bé nào được ghi là học theo ngày hoặc học thứ 7.'}
 function hrMonthInputs(ym,old){const ad=hrAttAll(ym);const ss={},co={};const nkSo=hrNkSo(ym);
-  if(ad){const per={},skip=hrSsSkip();ad.forEach(d=>{const c=String(d.cls||'').toUpperCase();if(!HR_LOP.includes(c))return;const n=Object.entries(d.marks||{}).filter(([id,v])=>!skip.has(id)&&v!=null&&String(v).trim()!=='').length;if(!n)return;(per[c]=per[c]||[]).push(n)});for(const [c,a] of Object.entries(per))ss[c]=Math.max(...a)}
+  if(ad){const per={},skip=hrSsSkip(),K=new Map((S.children||[]).map(k=>[k.id,k]));ad.forEach(d=>{const c=String(d.cls||'').toUpperCase();if(!HR_LOP.includes(c))return;const n=Object.entries(d.marks||{}).filter(([id,v])=>!skip.has(id)&&!ddKidOut(K.get(id),d.date)&&v!=null&&String(v).trim()!=='').length;if(!n)return;(per[c]=per[c]||[]).push(n)});for(const [c,a] of Object.entries(per))ss[c]=Math.max(...a)}
   HR_LOP.forEach(c=>{co[c]=S.staff.filter(x=>x.status!=='khoa'&&String(x.classCode||'').toUpperCase()===c).length||2});
   return{ss:{...ss,...(old?.ss||{})},co:{...co,...(old?.co||{})},nk:{...(nkSo||{}),...Object.fromEntries(Object.entries(old?.nk||{}).filter(([,v])=>v!=null&&v!==''))},tv:{...(old?.tv||{})},dc:{...(old?.dc||{})}}}
 // Tính lương: tự chờ tải đủ dữ liệu (hồ sơ, quy chế, chấm công, điểm danh, sổ thu) rồi tự tính tiếp, hiện thanh tiến độ thay cho thông báo bấm lại
