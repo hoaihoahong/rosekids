@@ -18156,15 +18156,20 @@ async function kpPnHd(files){const st=kpS(),e=st.pn;if(!e||!files?.length)return
       if((e.hd||[]).some(h=>h.kh+'|'+h.no===key)){msg.push(`Hóa đơn số ${H.no||'?'} đã có trong phiếu này`);continue}
       const dup=(kpNhapAll()||[]).find(p=>p.id!==e.id&&(p.hd||[]).some(h=>h.kh+'|'+h.no===key));
       if(dup&&!await askYes(`Hóa đơn số ${H.no||'?'} đã nhập ở phiếu ${dup.no||''} ngày ${fmtD(dup.date)}. Vẫn tải vào phiếu này?`,'Vẫn tải'))continue;
-      const first=!e.lines.length&&!(e.hd||[]).length,sup=kpPnHdSup(H),seller=sup?.name||String(H.store||H.seller||'').trim();
+      const first=!e.lines.length&&!(e.hd||[]).length,sup=kpPnHdSup(H),isCoop=/co\.?\s?op|lien hiep htx thuong mai/.test(hpNorm((H.seller||'')+' '+(H.store||'')));
+      // hóa đơn CO.OP: nhà cung cấp là tên CO.OP đang dùng ở danh mục thực phẩm (như khi nhập hóa đơn ở Thực đơn ngày)
+      const cs={};if(isCoop)for(const f of F)if(/co\.?\s?op/i.test(f.sup||''))cs[f.sup]=(cs[f.sup]||0)+1;
+      const seller=(isCoop?Object.entries(cs).sort((a,b)=>b[1]-a[1])[0]?.[0]:'')||sup?.name||String(H.store||H.seller||'').trim(),sk=hpNorm(seller);
+      // đoán thực phẩm: ưu tiên thực phẩm kho của đúng nhà cung cấp trên hóa đơn (SC có bản trùng tên ở CO.OP và Thái Bình), rồi thực phẩm kho, rồi tất cả
+      const FS=FK.filter(f=>sk&&hpNorm(f.sup||'')===sk);
       // phiếu mới chưa có dòng: ngày lập theo ngày hóa đơn, số phiếu đổi theo ngày
       if(first&&H.date&&!e.id){e.date=H.date;if(/^PNK-\d{6}-/.test(e.no||''))e.no='PNK-'+H.date.slice(2,4)+H.date.slice(5,7)+H.date.slice(8,10)+e.no.slice(10)}
-      if(!String(e.nguoiGiao||'').trim())e.nguoiGiao=sup?.ship||seller;
+      if(!String(e.nguoiGiao||'').trim())e.nguoiGiao=/[a-zà-ỹ]/i.test(sup?.ship||'')?sup.ship:seller;
       const why=`Nhập hàng theo hóa đơn số ${H.no||'?'}${seller?' - '+seller:''}`;e.lyDo=!String(e.lyDo||'').trim()||e.lyDo==='Nhập các mặt hàng khô'?why:(e.lyDo.includes(why)?e.lyDo:e.lyDo+'; '+why);
       (e.hd=e.hd||[]).push({no:H.no||'',kh:H.kh||'',date:H.date||'',seller,sellerTax:H.sellerTax||'',total:Math.round(+H.total||0),file:file.name});
       let ok=0,miss=0;const inP=new Set(e.lines.map(l=>l.f));
       for(const L of H.lines){const src={L,no:H.no||''},mp=map[kpHdKey(L)];let f=mp?.f&&FM[mp.f]?mp.f:'',guess=false;
-        if(!f){f=kpHdGuess(L.name,FK,inP)||kpHdGuess(L.name,F,inP);guess=!!f}
+        if(!f){f=(FS.length&&kpHdGuess(L.name,FS,inP))||kpHdGuess(L.name,FK,inP)||kpHdGuess(L.name,F,inP);guess=!!f}
         const k=mp?.f===f&&mp?.k>0?mp.k:kpHdK(L,FM[f]);
         if(f&&kpPnHdAdd(e,{...src,guess},f,k,FM)){ok++;inP.add(f)}else{(e.hdMiss=e.hdMiss||[]).push(src);miss++}}
       const sum=H.lines.reduce((a,l)=>a+(+l.after||0),0);
