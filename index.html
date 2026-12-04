@@ -16931,7 +16931,7 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
   const rows=L.map(l=>l.it.sort((a,b)=>a.x-b.x).map(i=>i.s));
   const all=rows.map(r=>r.join(' ')).join('\n'),g=re=>((all.match(re)||[])[1]||'').trim();
   const isN=s=>/^-?[\d.]+(,\d+)?$/.test(s),isT=s=>/^\d+([.,]\d+)?\s*%$/.test(s);
-  const lines=[];let last=null;
+  const lines=[];let last=null,pend=[];
   for(const r of rows){
     if(/^\d{1,3}$/.test(r[0])&&/^\d{4,}$/.test(r[1]||'')&&r.length>=6){
       const ti=r.findIndex(isT);let end=ti>=0?ti:r.length,j=end-1;const nums=[];while(j>1&&isN(r[j])){nums.unshift(r[j]);j--}
@@ -16946,18 +16946,26 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
     // hóa đơn MISA meInvoice (Huệ Thiên Phú…): STT | Tên hàng | ĐVT | Số lượng | Đơn giá | Thành tiền, không có mã hàng, thuế suất ghi một lần ở cuối
     {const n=r.length;if(/^\d{1,3}$/.test(r[0])&&n>=5&&isN(r[n-1])&&isN(r[n-2])&&isN(r[n-3])&&!isN(r[n-4])){const qty=hdNum(r[n-3]),price=hdNum(r[n-2]),amt=hdNum(r[n-1]);
       if(qty>0&&Math.abs(qty*price-amt)<=Math.max(2,amt*0.01)){last={code:'',name:r.slice(1,n-4).join(' ').replace(/\s+/g,' ').trim()||r[n-4],unit:n>5?r[n-4]:'',qty,price,amt,ck:0,tax:null,after:0};lines.push(last);continue}}}
-    if(last&&r.length===1&&!/[:%]/.test(r[0])&&!/^(Ghi chú|Thuế suất|Tổng|Cộng)/i.test(r[0])){last.name+=' '+r[0];(last.tail=last.tail||[]).push(r[0])}else last=null}
+    // hóa đơn EasyInvoice (Kim Vân Phát…): STT | Tên hàng | ĐVT | Số lượng | Đơn giá | Thành tiền trước thuế | Thuế suất | Tiền thuế | Tổng tiền; tên hàng có thể nằm trên và dưới dòng số
+    {const ti=r.findIndex(isT);if(/^\d{1,3}$/.test(r[0])&&ti>=4&&isN(r[ti-1])&&isN(r[ti-2])&&isN(r[ti-3])&&!isN(r[ti-4])&&r.length>=ti+2&&r.slice(ti+1).every(isN)){
+      const qty=hdNum(r[ti-3]),price=hdNum(r[ti-2]),amt=hdNum(r[ti-1]),tax=hdNum(r[ti].replace('%','').trim()),tot=hdNum(r[r.length-1]);
+      if(qty>0&&Math.abs(qty*price-amt)<=Math.max(2,amt*0.01)){let name=r.slice(1,ti-4).join(' ').replace(/\s+/g,' ').trim();if(!name&&!last&&pend.length){name=pend.join(' ');}
+        last={code:'',name,unit:r[ti-4],qty,price,amt,ck:0,tax,after:r.length>ti+2&&tot>amt?tot:Math.round(amt*(1+tax/100))};lines.push(last);pend=[];continue}}}
+    if(r.length===1&&!/[:%]/.test(r[0])&&!/^(Ghi chú|Thuế suất|Thuế|suất|Tổng|Cộng)/i.test(r[0])){if(last){last.name+=' '+r[0];(last.tail=last.tail||[]).push(r[0])}else pend.push(r[0])}else{last=null;pend=[]}}
   for(const l of lines)delete l.tail;
   // mẫu MISA ghi kèm tiếng Anh trong ngoặc: "Ngày (Date) 30 tháng (month) 11", "Số (No.): 00045160" → bỏ phần tiếng Anh rồi đọc lại
   const all2=all.split('\n').map(x=>x.replace(/\s*\([A-Za-z][^()]*\)/g,'').trim()).join('\n'),g2=re=>g(re)||((all2.match(re)||[])[1]||'').trim();
   const d=all.match(/Ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})/i)||all2.match(/Ngày\s+(\d{1,2})\s+tháng\s+(\d{1,2})\s+năm\s+(\d{4})/i);
-  const tot=all.match(/Tổng tiền thanh toán[^\d\n]*([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)/i),tot1=all2.match(/Tổng tiền thanh toán\s*:\s*([\d.,]+)/i);
+  const tot=all.match(/Tổng tiền thanh toán[^\d\n]*([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)/i)||all.match(/Tổng cộng\s*:\s*([\d.,]+)\s+([\d.,]+)\s+([\d.,]+)/i),tot1=all2.match(/(?:Tổng tiền thanh toán|Cộng tiền bán hàng hóa, dịch vụ)\s*:\s*([\d.,]+)/i);
   const vat=hdNum(g2(/Thuế suất GTGT\s*:\s*(\d+(?:[.,]\d+)?)\s*%/i).replace('.',','));
   for(const l of lines)if(l.tax==null){l.tax=vat;l.after=Math.round(l.amt*(1+vat/100))}
-  const sel=rows.map(r=>r.join(' ')).find(x=>/^(CÔNG TY|CHI NHÁNH|CỬA HÀNG|HỘ KINH DOANH|DOANH NGHIỆP|HTX|HỢP TÁC XÃ|LIÊN HIỆP)/i.test(x));
+  const sel0=rows.map(r=>r.join(' ')).find(x=>/^(CÔNG TY|CHI NHÁNH|CỬA HÀNG|HỘ KINH DOANH|DOANH NGHIỆP|HTX|HỢP TÁC XÃ|LIÊN HIỆP)/i.test(x));
+  // "Đơn vị bán hàng (Seller): NGUYỄN THỊ SUỐT (CỬA HÀNG … THƯƠNG" / "MẠI- TỔNG HỢP - THÁI BÌNH)": lấy tên người bán theo nhãn, nối dòng tràn bên dưới
+  let sel=sel0;{const A=all2.split('\n'),i=A.findIndex(x=>/^(Đơn vị bán hàng|Tên người bán|Người bán hàng|Tên đơn vị bán)\s*:/i.test(x));
+    if(i>=0){let v=A[i].replace(/^[^:]*:\s*/,'').trim();if(!v&&A[i+1]&&!/:/.test(A[i+1]))v=A[i+1].trim();else if(v&&A[i+1]&&!/:/.test(A[i+1])&&(v.split('(').length>v.split(')').length||/[-,]$/.test(v)))v+=' '+A[i+1].trim();if(v)sel=v}}
   const mst=(all2.match(/Mã số thuế\s*:\s*([\d][\d\s-]*)/i)||[])[1]||''; // dòng Mã số thuế đầu tiên là của người bán ("0 3 1 3 5 3 3 0 8 4")
   return{sellerTax:mst.replace(/[^\d-]/g,'').replace(/^-+|-+$/g,''),date:d?`${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`:'',no:g2(/(?:^|\n)Số\s*:\s*0*(\d+)/),kh:g2(/Ký hiệu\s*:\s*(\S+)/i),
-    seller:(/HÓA ĐƠN/i.test(rows[0]?.join(' ')||'')&&sel)||rows[0]?.join(' ')||'',store:g(/Xuất tại\s*:\s*([^\n]+)/i),maTc:g2(/Mã tra cứu\s*:\s*(\S+)/i),
+    seller:sel!==sel0?sel:(/HÓA ĐƠN|Ký hiệu/i.test(rows[0]?.join(' ')||'')&&sel)||rows[0]?.join(' ')||'',store:g(/Xuất tại\s*:\s*([^\n]+)/i),maTc:g2(/Mã tra cứu\s*:\s*(\S+)/i),
     total:tot?hdNum(tot[3]):tot1?hdNum(tot1[1]):lines.reduce((a,l)=>a+l.after,0),lines}}
 // khóa nhớ thực phẩm theo dòng hóa đơn: mã hàng; hóa đơn không có mã (MISA) thì theo tên hàng
 const kpHdKey=L=>L.code||('n:'+hpNorm(L.name).replace(/[^a-z0-9]/g,''));
@@ -17350,7 +17358,7 @@ const kpDishById=id=>{const D=kpDishes()||[];let d=D.find(x=>x.id===id);if(!d&&i
 function kpFoodsFilt(st,F){const q=hpNorm(st.fq);return F.filter(f=>(!q||hpNorm(f.name+' '+(f.abbr||'')+' '+(f.sup||'')+' '+(f.supCode||'')+' '+(f.code||'')).includes(q))&&(!st.fsc||(st.fsc==='-'?!kpCodeK(f.supCode):kpCodeK(f.supCode)===kpCodeK(st.fsc)))&&(!st.ff||(st.ff==='kho'?f.kho:st.ff==='cho'?!f.kho:st.ff==='often'?f.often:st.ff==='non'?!(f.n||[]).some(x=>+x):st.ff==='tbm'?kpIsTB(f)&&!kpTbCodeOf(f).code:true))).sort((a,b)=>a.name.localeCompare(b.name,'vi'))}
 function kpVFoods(cfg){const st=kpS(),F=kpFoods()||[];const L=kpFoodsFilt(st,F);
   const show=L.slice(0,300);
-  const rows=show.map((f,i)=>`<tr><td class="c">${i+1}</td><td class="c">${f.code?esc(f.code):kpIsTB(f)&&kpTbCodeOf(f).code?`<span class="muted" title="Chưa có mã riêng: khi xuất Thái Bình app lấy mã của thực phẩm cùng tên">${esc(kpTbCodeOf(f).code)}*</span>`:''}</td><td class="wr"><b>${esc(f.name)}</b>${f.abbr?`<br><span class="small muted">${esc(f.abbr)}</span>`:''}</td><td>${esc(f.unit||'')}${+f.ug&&+f.ug!==1000?` <span class="small muted">(${kpF(+f.ug,1)}g)</span>`:''}</td><td class="c">${f.supCode?esc(f.supCode):f.sup?'<span class="small kp-hi" title="Chưa nối bằng Mã NCC: bấm Chuẩn hoá ở tab Nhà cung cấp">chưa có</span>':''}</td><td class="wr">${esc(f.sup||'')}</td>
+  const rows=show.map((f,i)=>`<tr><td class="c">${i+1}</td><td class="c">${f.code?esc(f.code):kpIsTB(f)&&kpTbCodeOf(f).code?`<span class="muted" title="Chưa có mã riêng: khi xuất Thái Bình app lấy mã của thực phẩm cùng tên">${esc(kpTbCodeOf(f).code)}*</span>`:''}</td><td class="wr"><b>${esc(f.name)}</b>${f.abbr?`<br><span class="small muted">${esc(f.abbr)}</span>`:''}${f.hdNew?`<br><span class="small kp-hi" title="Thêm tự động khi tải hóa đơn ở Phiếu nhập kho">🆕 Từ hóa đơn ${esc(f.hdNew.no||'')}${f.hdNew.like?`, dinh dưỡng theo ${esc(f.hdNew.like)}`:', chưa có thành phần dinh dưỡng'}</span>`:''}</td><td>${esc(f.unit||'')}${+f.ug&&+f.ug!==1000?` <span class="small muted">(${kpF(+f.ug,1)}g)</span>`:''}</td><td class="c">${f.supCode?esc(f.supCode):f.sup?'<span class="small kp-hi" title="Chưa nối bằng Mã NCC: bấm Chuẩn hoá ở tab Nhà cung cấp">chưa có</span>':''}</td><td class="wr">${esc(f.sup||'')}</td>
     <td class="c">${f.kho?'Kho':'Chợ'}</td><td class="n">${kpF(+f.waste||0,1)}</td><td class="n">${hpMoney(f.price)}</td>${[0,1,2,3,4,5].map(j=>`<td class="n">${(f.n||[])[j]!=null?kpF(+f.n[j],2):''}</td>`).join('')}
     <td class="c" style="white-space:nowrap"><button class="btn sm" data-kp="fEd" data-id="${esc(f.id)}">Sửa</button> <button class="btn sm warn" data-kp="fDel" data-id="${esc(f.id)}">${st.confirm==='f'+f.id?'Bấm lần nữa':'Xóa'}</button></td></tr>`).join('');
   const nonN=F.filter(f=>!(f.n||[]).some(x=>+x)).length;
@@ -18093,8 +18101,8 @@ function kpVKho(cfg){const st=kpS(),mode=st.khMode||'nhap',ym=st.ym||(st.date||t
   const bar=`<div class="kp-bar kp-noprint"><label>Kho hàng<select disabled><option>Kho Thực phẩm</option></select></label>${extra}<label>Tháng<input type="month" data-kqf="ym" value="${esc(ym)}"></label><span style="flex:1"></span>${mode==='nhap'?'<button class="btn pri" data-kq="pnNew">+ Lập phiếu nhập</button>':''}<button class="btn" data-kq="khXls">📊 Xuất Excel</button><button class="btn" data-kq="print">🖨 In</button></div>`;
   const D=kpKhoD(cfg);if(D===undefined)return`${tabs}<section class="sheet stack">${bar}<div class="empty">Đang tải kho…</div></section>`;
   let body;
-  if(mode==='nhap'){const rows=(D.docs||[]).map(p=>`<tr><td class="c">${fmtD(p.date)}</td><td>${esc(p.no||'')}</td><td>Kho Thực phẩm</td><td class="n">${hpMoney(p.tot)}</td><td class="wr">${esc(p.kind==='dau'?'Tồn đầu kỳ':p.lyDo||p.note||'')}</td><td>${esc(p.nguoiLap||'')}</td><td class="c">${p.used?'<span class="kp-tag kp-tag-x">ĐÃ XUẤT KHO</span>':'<span class="kp-tag">CHƯA XUẤT</span>'}</td><td class="c" style="white-space:nowrap"><button class="btn sm" data-kq="pnEd" data-id="${esc(p.id)}">✏️ Sửa</button> <button class="btn sm" data-kq="pnIn" data-id="${esc(p.id)}">🖨 In</button> <button class="btn sm warn" data-kq="pnDel" data-id="${esc(p.id)}">${st.confirm==='pn'+p.id?'Bấm lần nữa':'Xóa'}</button></td></tr>`).join('');
-    body=rows?`<div class="tablewrap"><table class="kp-t"><thead><tr><th>Ngày lập</th><th>Số phiếu</th><th>Kho hàng</th><th>Tổng tiền</th><th>Lý do nhập</th><th>Người lập</th><th>Trạng thái</th><th>Hành động</th></tr></thead><tbody>${rows}<tr class="kp-sec"><td></td><td>TỔNG CỘNG</td><td></td><td class="n">${hpMoney(D.docs.reduce((s,p)=>s+p.tot,0))}</td><td></td><td></td><td></td><td></td></tr></tbody></table></div>`:'<div class="empty">Tháng này chưa có phiếu nhập kho. Lần đầu dùng, cô lập một phiếu loại Tồn đầu kỳ để nhập số tồn hiện có.</div>'}
+  if(mode==='nhap'){const rows=(D.docs||[]).map(p=>`<tr><td class="c">${fmtD(p.date)}</td><td>${esc(p.no||'')}</td><td class="wr">${esc(p.ncc||'')}</td><td>${esc(p.soHd||'')}</td><td class="n">${hpMoney(p.tot)}</td><td class="wr">${esc(p.kind==='dau'?'Tồn đầu kỳ':p.lyDo||p.note||'')}</td><td>${esc(p.nguoiLap||'')}</td><td class="c">${p.used?'<span class="kp-tag kp-tag-x">ĐÃ XUẤT KHO</span>':'<span class="kp-tag">CHƯA XUẤT</span>'}</td><td class="c" style="white-space:nowrap"><button class="btn sm" data-kq="pnEd" data-id="${esc(p.id)}">✏️ Sửa</button> <button class="btn sm" data-kq="pnIn" data-id="${esc(p.id)}">🖨 In</button> <button class="btn sm warn" data-kq="pnDel" data-id="${esc(p.id)}">${st.confirm==='pn'+p.id?'Bấm lần nữa':'Xóa'}</button></td></tr>`).join('');
+    body=rows?`<div class="tablewrap"><table class="kp-t"><thead><tr><th>Ngày lập</th><th>Số phiếu</th><th>Nhà cung cấp</th><th>Số hóa đơn</th><th>Tổng tiền</th><th>Lý do nhập</th><th>Người lập</th><th>Trạng thái</th><th>Hành động</th></tr></thead><tbody>${rows}<tr class="kp-sec"><td></td><td>TỔNG CỘNG</td><td></td><td></td><td class="n">${hpMoney(D.docs.reduce((s,p)=>s+p.tot,0))}</td><td></td><td></td><td></td><td></td></tr></tbody></table></div>`:'<div class="empty">Tháng này chưa có phiếu nhập kho. Lần đầu dùng, cô lập một phiếu loại Tồn đầu kỳ để nhập số tồn hiện có.</div>'}
   else if(mode==='xuat'){const rows=(D.docs||[]).map(p=>`<tr><td class="c">${fmtD(p.d)}</td><td>${esc(p.no)}</td><td class="n">${hpMoney(p.tot)}</td><td>Sử dụng nấu ăn hàng ngày</td><td class="n">${p.L.length}</td><td class="c" style="white-space:nowrap"><button class="btn sm" data-kq="pxEd" data-v="${p.d}">👁 Xem</button> <button class="btn sm" data-kq="pxIn" data-v="${p.d}">🖨 In</button></td></tr>`).join('');
     body=rows?`<div class="tablewrap"><table class="kp-t"><thead><tr><th>Ngày lập</th><th>Số phiếu</th><th>Tổng tiền</th><th>Lý do xuất</th><th>Số mặt hàng</th><th>Hành động</th></tr></thead><tbody>${rows}<tr class="kp-sec"><td></td><td>TỔNG CỘNG</td><td class="n">${hpMoney(D.docs.reduce((s,p)=>s+p.tot,0))}</td><td></td><td></td><td></td></tr></tbody></table></div>`:'<div class="empty">Tháng này chưa có thực đơn đã ghi có thực phẩm kho.</div>'}
   else body=D.rows.length?kpTblHtml(D):'<div class="empty">'+(mode==='the'&&!st.khF?'Cô chọn thực phẩm để xem thẻ kho.':'Chưa có dữ liệu.')+'</div>';
@@ -18103,7 +18111,7 @@ function kpVKho(cfg){const st=kpS(),mode=st.khMode||'nhap',ym=st.ym||(st.date||t
 // xem / in một phiếu nhập hoặc phiếu xuất
 function kpVKhoDoc(mode,key){const FM=kpFoodMap()||{};let h,L,tot;
   if(mode==='nhap'){const p=(kpNhapAll()||[]).find(x=>x.id===key);if(!p)return'';L=(p.lines||[]).map(l=>({...kpKhoName(FM,l.f,l),unit:l.unit||kpKhoName(FM,l.f,l).unit,q:+l.qty||0,p:+l.price||0,money:Math.round((+l.qty||0)*(+l.price||0))}));tot=L.reduce((s,x)=>s+x.money,0);
-    h=`<h3 style="margin:0;text-align:center">PHIẾU NHẬP KHO<br><span class="small" style="font-weight:400">Số: ${esc(p.no||'')} · Ngày ${fmtD(p.date)}</span></h3><div class="small" style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px"><div>Kho hàng: <b>Kho Thực phẩm</b></div><div>Người lập phiếu: <b>${esc(p.nguoiLap||'')}</b></div><div>Người giao hàng: <b>${esc(p.nguoiGiao||'')}</b></div><div>Địa chỉ: <b>${esc(p.diaChi||'')}</b></div><div style="grid-column:1/-1">Lý do nhập: <b>${esc(p.kind==='dau'?'Tồn đầu kỳ':p.lyDo||p.note||'')}</b></div></div>`}
+    h=`<h3 style="margin:0;text-align:center">PHIẾU NHẬP KHO<br><span class="small" style="font-weight:400">Số: ${esc(p.no||'')} · Ngày ${fmtD(p.date)}</span></h3><div class="small" style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px"><div>Kho hàng: <b>Kho Thực phẩm</b></div><div>Người lập phiếu: <b>${esc(p.nguoiLap||'')}</b></div>${p.ncc||p.soHd?`<div>Nhà cung cấp: <b>${esc(p.ncc||'')}</b></div><div>Số hóa đơn: <b>${esc(p.soHd||'')}</b>${p.kyHieu?` · Ký hiệu: <b>${esc(p.kyHieu)}</b>`:''}</div>`:''}<div>Người giao hàng: <b>${esc(p.nguoiGiao||'')}</b></div><div>Địa chỉ: <b>${esc(p.diaChi||'')}</b></div><div style="grid-column:1/-1">Lý do nhập: <b>${esc(p.kind==='dau'?'Tồn đầu kỳ':p.lyDo||p.note||'')}</b></div></div>`}
   else{const LG=kpKhoLedger();if(!LG)return'';L=kpPxOf(LG,FM,key);tot=L.reduce((s,x)=>s+x.money,0);h=`<h3 style="margin:0;text-align:center">PHIẾU XUẤT KHO<br><span class="small" style="font-weight:400">Số: ${kpPxNo(key)} · Ngày ${fmtD(key)}</span></h3><div class="small">Kho hàng: <b>Kho Thực phẩm</b> · Lý do xuất: <b>Sử dụng nấu ăn hàng ngày</b></div>`}
   const px=mode==='xuat';
   return`<section class="sheet stack">${h}<div class="tablewrap"><table class="kp-t"><thead><tr><th>STT</th><th>Tên thực phẩm</th><th>ĐVT</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th>${px?'<th>Xuất từ phiếu nhập kho</th>':''}</tr></thead><tbody>
@@ -18114,8 +18122,8 @@ function kpKhoD(cfg){const st=kpS(),mode=st.khMode||'nhap',ym=st.ym||(st.date||t
   const N=kpNhapAll(),LG=kpKhoLedger();if(N===undefined||LG===undefined)return undefined;const FM=kpFoodMap()||{};
   if(mode==='nhap'){const used=new Set();for(const f in LG)for(const e of LG[f])if(!e.in)for(const p of e.parts)if(p.id&&p.q>1e-9)used.add(p.id);
     const docs=(N||[]).filter(p=>p.date>=a&&p.date<=b).sort((x,y)=>x.date.localeCompare(y.date)||String(x.no).localeCompare(String(y.no))).map(p=>({...p,tot:Math.round((p.lines||[]).reduce((s,l)=>s+(+l.qty||0)*(+l.price||0),0)),used:used.has(p.id)}));
-    return{title:'PHIẾU NHẬP KHO',sub:T,docs,head:[['Ngày lập','Số phiếu','Lý do nhập','Người lập','Người giao hàng','STT','Tên thực phẩm','ĐVT','Số lượng','Đơn giá','Thành tiền']],
-      rows:docs.flatMap(p=>(p.lines||[]).map((l,i)=>[fmtD(p.date),p.no||'',p.kind==='dau'?'Tồn đầu kỳ':p.lyDo||p.note||'',p.nguoiLap||'',p.nguoiGiao||'',i+1,kpKhoName(FM,l.f,l).name,l.unit,+l.qty||0,+l.price||0,Math.round((+l.qty||0)*(+l.price||0))]))}}
+    return{title:'PHIẾU NHẬP KHO',sub:T,docs,head:[['Ngày lập','Số phiếu','Nhà cung cấp','Số hóa đơn','Lý do nhập','Người lập','Người giao hàng','STT','Tên thực phẩm','ĐVT','Số lượng','Đơn giá','Thành tiền']],
+      rows:docs.flatMap(p=>(p.lines||[]).map((l,i)=>[fmtD(p.date),p.no||'',p.ncc||'',p.soHd||'',p.kind==='dau'?'Tồn đầu kỳ':p.lyDo||p.note||'',p.nguoiLap||'',p.nguoiGiao||'',i+1,kpKhoName(FM,l.f,l).name,l.unit,+l.qty||0,+l.price||0,Math.round((+l.qty||0)*(+l.price||0))]))}}
   if(mode==='xuat'){const ds=[...new Set(Object.values(LG).flatMap(v=>v.filter(e=>!e.in&&e.d>=a&&e.d<=b).map(e=>e.d)))].sort();
     const docs=ds.map(d=>{const L=kpPxOf(LG,FM,d);return{d,no:kpPxNo(d),L,tot:L.reduce((s,x)=>s+x.money,0)}});
     return{title:'PHIẾU XUẤT KHO',sub:T,docs,head:[['Ngày lập','Số phiếu','STT','Tên thực phẩm','ĐVT','Số lượng','Đơn giá','Thành tiền','Xuất từ phiếu nhập kho']],
@@ -18141,13 +18149,25 @@ function kpKhoD(cfg){const st=kpS(),mode=st.khMode||'nhap',ym=st.ym||(st.date||t
    Đọc PDF hóa đơn bằng kpHdPdf (mẫu CO.OP, MISA meInvoice như ở Thực đơn ngày). Thực phẩm nối theo bảng đối chiếu mã hàng kpLib/map
    (chung với Thực đơn ngày), chưa có thì đoán theo tên, ưu tiên thực phẩm kho. Số lượng = SL hóa đơn × quy đổi; đơn giá = thành tiền sau thuế ÷ số lượng.
    Dòng chưa nhận ra thực phẩm thì cô chọn ở khung bên dưới bảng; lưu phiếu thì app nhớ thực phẩm của mã hàng cho lần sau. */
+// nhà cung cấp của hóa đơn: theo mã số thuế, rồi theo phần riêng của tên (bỏ "Công ty TNHH", "Cửa hàng TMTH"…): "Thái Bình", "Co.op Mart Nguyễn Bình"
+const kpSupCore=n=>hpNorm(n||'').replace(/\b(chi nhanh|cong ty|cty|tnhh|mtv|mot thanh vien|co phan|cp|cua hang|ch|tmth|tmdv|thuong mai|dich vu|tong hop|tm|dv|san xuat|sx|thuc pham|ho kinh doanh|hkd)\b/g,' ').replace(/[^a-z0-9]/g,'');
 function kpPnHdSup(H){const tk=x=>String(x||'').replace(/\D/g,''),S=kpSups()||[];let s=tk(H.sellerTax)?S.find(x=>tk(x.tax)&&tk(x.tax)===tk(H.sellerTax)):null;
-  if(!s){const sn=hpNorm((H.seller||'')+' '+(H.store||''));s=S.find(x=>{const k=hpNorm(x.name||'').replace(/^(cong ty|cty|tnhh|thuong mai|dich vu|tm|dv|\s)+/g,'');return k.length>3&&sn.includes(k)})}return s||null}
-function kpPnHdAdd(e,src,f,k,FM){const L=src.L,food=FM[f],q=kpR3((+L.qty||0)*k);if(!food||!(q>0))return false;const price=Math.round((+L.after||+L.amt||0)/q);
+  if(!s){const sn=hpNorm((H.seller||'')+' '+(H.store||'')).replace(/[^a-z0-9]/g,'');s=S.filter(x=>{const k=kpSupCore(x.name);return k.length>=4&&sn.includes(k)}).sort((a,b)=>kpSupCore(b.name).length-kpSupCore(a.name).length)[0]}return s||null}
+// điền Người giao hàng, Địa chỉ theo danh mục Nhà cung cấp (người giao hàng; trống thì chủ giao hàng)
+const kpPnSupFill=(e,s)=>{if(!s)return;e.ncc=s.name;e.nccId=s.id||'';const nm=x=>/[a-zà-ỹ]/i.test(x||'')?String(x).trim():'';e.nguoiGiao=nm(s.ship)||nm(s.owner)||e.nguoiGiao||'';if(s.addr)e.diaChi=s.addr};
+function kpPnHdAdd(e,src,f,k,FM){const L=src.L,food=FM[f]||(e.nf||{})[f],q=kpR3((+L.qty||0)*k);if(!food||!(q>0))return false;const price=Math.round((+L.after||+L.amt||0)/q);
   let l=e.lines.find(x=>x.f===f);
   if(l){const q0=+l.qty||0,v=q0*(+l.price||0)+q*price;l.qty=kpR2(q0+q);l.price=l.qty>0?Math.round(v/l.qty):price}
   else{l={f,name:food.name||L.name,unit:food.unit||L.unit||'',qty:kpR2(q),price};e.lines.push(l)}
   (l.src=l.src||[]).push({...src,k,q});(e.hdMap=e.hdMap||{})[kpHdKey(L)]={f,k,name:L.name};return true}
+/* cô dặn (04/12/2026): hàng trên hóa đơn chưa có thực phẩm của đúng nhà cung cấp đó thì thêm thực phẩm mới vào danh mục, nhà cung cấp = nhà cung cấp của phiếu nhập;
+   giống thực phẩm của nhà cung cấp khác thì lấy thành phần dinh dưỡng (và ĐVT, thải bỏ) của thực phẩm đó, đánh dấu hdNew và báo cô.
+   Lúc tải hóa đơn chỉ giữ tạm trong phiếu (e.nf, mã "new:…"), bấm Lưu phiếu mới ghi vào danh mục Thực phẩm. */
+function kpPnNewFood(e,L,like,no){const id='new:'+hpNorm(L.name).replace(/[^a-z0-9]/g,'');e.nf=e.nf||{};if(e.nf[id])return{id,k:e.nf[id].k0};
+  const kl=like?kpHdK(L,like):1,nu=x=>hpNorm(x||'').replace(/\(.*?\)/g,' ').trim(),same=like&&(kl!==1||nu(like.unit)===nu(L.unit));
+  const unit=same?like.unit:(L.unit||like?.unit||'Kg'),ug=same?(+like.ug||kpUg(like.unit)):like&&+like.ug&&!/^(kg|g|lit|l|ml)$/.test(nu(L.unit))?+like.ug:kpUg(unit);
+  e.nf[id]={id,name:String(L.name).replace(/\s+/g,' ').trim(),unit,ug,waste:+like?.waste||0,n:like?.n?[...like.n]:null,fId:like?.fId,kho:true,grp:'kho',like:like?.id||'',likeName:like?[like.name,like.sup].filter(Boolean).join(' · '):'',no,k0:same?kl:1};
+  return{id,k:e.nf[id].k0}}
 async function kpPnHd(files){const st=kpS(),e=st.pn;if(!e||!files?.length)return;const FM=kpFoodMap()||{},F=kpFoods()||[],FK=F.filter(f=>f.kho),map=kpMap()||{};const msg=[];
   st.busy=true;kpRender();
   try{for(const file of files){let H;try{H=await kpHdPdf(file)}catch(er){msg.push(`${file.name}: chưa đọc được (${er?.message||er})`);continue}
@@ -18159,41 +18179,48 @@ async function kpPnHd(files){const st=kpS(),e=st.pn;if(!e||!files?.length)return
       const first=!e.lines.length&&!(e.hd||[]).length,sup=kpPnHdSup(H),isCoop=/co\.?\s?op|lien hiep htx thuong mai/.test(hpNorm((H.seller||'')+' '+(H.store||'')));
       // hóa đơn CO.OP: nhà cung cấp là tên CO.OP đang dùng ở danh mục thực phẩm (như khi nhập hóa đơn ở Thực đơn ngày)
       const cs={};if(isCoop)for(const f of F)if(/co\.?\s?op/i.test(f.sup||''))cs[f.sup]=(cs[f.sup]||0)+1;
-      const seller=(isCoop?Object.entries(cs).sort((a,b)=>b[1]-a[1])[0]?.[0]:'')||sup?.name||String(H.store||H.seller||'').trim(),sk=hpNorm(seller);
+      const seller=sup?.name||(isCoop?Object.entries(cs).sort((a,b)=>b[1]-a[1])[0]?.[0]:'')||String(H.seller||H.store||'').trim(),sk=hpNorm(seller);
       // đoán thực phẩm: ưu tiên thực phẩm kho của đúng nhà cung cấp trên hóa đơn (SC có bản trùng tên ở CO.OP và Thái Bình), rồi thực phẩm kho, rồi tất cả
       const FS=FK.filter(f=>sk&&hpNorm(f.sup||'')===sk);
       // phiếu mới chưa có dòng: ngày lập theo ngày hóa đơn, số phiếu đổi theo ngày
-      if(first&&H.date&&!e.id){e.date=H.date;if(/^PNK-\d{6}-/.test(e.no||''))e.no='PNK-'+H.date.slice(2,4)+H.date.slice(5,7)+H.date.slice(8,10)+e.no.slice(10)}
-      if(!String(e.nguoiGiao||'').trim())e.nguoiGiao=/[a-zà-ỹ]/i.test(sup?.ship||'')?sup.ship:seller;
-      const why=`Nhập hàng theo hóa đơn số ${H.no||'?'}${seller?' - '+seller:''}`;e.lyDo=!String(e.lyDo||'').trim()||e.lyDo==='Nhập các mặt hàng khô'?why:(e.lyDo.includes(why)?e.lyDo:e.lyDo+'; '+why);
+      // cô dặn (04/12/2026): Ngày lập = ngày hóa đơn; Người lập phiếu = người tải hóa đơn; Nhà cung cấp, Người giao hàng, Địa chỉ theo danh mục Nhà cung cấp
+      if(first&&H.date){e.date=H.date;if(!e.id&&/^PNK-\d{6}-/.test(e.no||''))e.no='PNK-'+H.date.slice(2,4)+H.date.slice(5,7)+H.date.slice(8,10)+e.no.slice(10)}
+      e.nguoiLap=S.me?.name||e.nguoiLap||'';
+      if(first||!e.ncc){if(sup)kpPnSupFill(e,sup);else{e.ncc=seller;e.nccId='';e.nguoiGiao='';e.diaChi=''}}
+      const add=(a,v)=>[...new Set([...String(a||'').split(/\s*,\s*/),String(v||'').trim()].filter(Boolean))].join(', ');e.soHd=add(e.soHd,H.no);e.kyHieu=add(e.kyHieu,H.kh);
+      const why=`Nhập hàng theo hóa đơn số ${H.no||'?'}`;e.lyDo=!String(e.lyDo||'').trim()||e.lyDo==='Nhập các mặt hàng khô'?why:(e.lyDo.includes(why)?e.lyDo:e.lyDo+'; '+why);
       (e.hd=e.hd||[]).push({no:H.no||'',kh:H.kh||'',date:H.date||'',seller,sellerTax:H.sellerTax||'',total:Math.round(+H.total||0),file:file.name});
-      let ok=0,miss=0;const inP=new Set(e.lines.map(l=>l.f));
+      let ok=0,miss=0,nNew=0;const inP=new Set(e.lines.map(l=>l.f)),FSI=new Set(FS.map(f=>f.id)); // thực phẩm của đúng nhà cung cấp được cộng điểm khi đoán, không bắt buộc (Bột canh VIFON trên hóa đơn CO.OP không thành Bánh canh)
       for(const L of H.lines){const src={L,no:H.no||''},mp=map[kpHdKey(L)];let f=mp?.f&&FM[mp.f]?mp.f:'',guess=false;
-        if(!f){f=(FS.length&&kpHdGuess(L.name,FS,inP))||kpHdGuess(L.name,FK,inP)||kpHdGuess(L.name,F,inP);guess=!!f}
-        const k=mp?.f===f&&mp?.k>0?mp.k:kpHdK(L,FM[f]);
-        if(f&&kpPnHdAdd(e,{...src,guess},f,k,FM)){ok++;inP.add(f)}else{(e.hdMiss=e.hdMiss||[]).push(src);miss++}}
+        if(!f){f=kpHdGuess(L.name,FK,FSI)||kpHdGuess(L.name,F,FSI);guess=!!f}
+        let k=mp?.f===f&&mp?.k>0?mp.k:kpHdK(L,FM[f]);
+        // đoán ra thực phẩm của nhà cung cấp khác (hoặc không đoán được) → thực phẩm mới của nhà cung cấp trên hóa đơn
+        if(!mp?.f&&(!f||hpNorm(FM[f]?.sup||'')!==sk)){const r=kpPnNewFood(e,L,f?FM[f]:null,H.no||'');f=r.id;k=r.k;guess=false;nNew++}
+        if(f&&kpPnHdAdd(e,{...src,guess},f,k,FM)){ok++;FSI.add(f)}else{(e.hdMiss=e.hdMiss||[]).push(src);miss++}}
       const sum=H.lines.reduce((a,l)=>a+(+l.after||0),0);
-      msg.push(`Hóa đơn số ${H.no||'?'}${H.date?' ngày '+fmtD(H.date):''}: ${ok} dòng vào phiếu${miss?`, ${miss} dòng chưa nhận ra thực phẩm (cô chọn ở khung bên dưới)`:''}${H.total&&Math.abs(sum-H.total)>2?`. Cộng các dòng ${hpMoney(Math.round(sum))} đ khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ, cô xem lại`:''}`)}
+      msg.push(`Hóa đơn số ${H.no||'?'}${H.date?' ngày '+fmtD(H.date):''}: ${ok} dòng vào phiếu${nNew?` (${nNew} thực phẩm mới của ${seller||'nhà cung cấp này'}, sẽ thêm vào danh mục khi Lưu phiếu)`:''}${miss?`, ${miss} dòng chưa nhận ra thực phẩm (cô chọn ở khung bên dưới)`:''}${H.total&&Math.abs(sum-H.total)>2?`. Cộng các dòng ${hpMoney(Math.round(sum))} đ khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ, cô xem lại`:''}`)}
     e.err='';st.msg=msg.join('. ')+'.';st.err=''}
   finally{st.busy=false;kpRender()}}
 function kpVPnHd(e){const H=e.hd||[],M=e.hdMiss||[];if(!H.length&&!M.length)return'';
-  return`<div class="kp-warn small kp-noprint">🧾 Hóa đơn đã tải: ${H.map(h=>`số <b>${esc(h.no||'?')}</b>${h.date?' ngày '+fmtD(h.date):''} (${esc(h.seller||'')}, ${hpMoney(h.total)} đ)`).join(' · ')}. Dòng ghi <span class="kp-hi">app đoán theo tên</span> cô xem lại; chọn sai thì bấm × ở dòng đó để chọn lại thực phẩm.</div>
+  return`<div class="kp-warn small kp-noprint">🧾 Hóa đơn đã tải: ${H.map(h=>`số <b>${esc(h.no||'?')}</b>${h.date?' ngày '+fmtD(h.date):''} (${esc(h.seller||'')}, ${hpMoney(h.total)} đ)`).join(' · ')}. Dòng ghi <span class="kp-hi">app đoán theo tên</span> cô xem lại; sai thì bấm ✏️ để đổi thực phẩm, × để xóa dòng.</div>
     ${M.length?`<div class="kp-errb small kp-noprint"><b>${M.length} dòng hóa đơn chưa nhận ra thực phẩm</b>: cô gõ tên thực phẩm RoseKids rồi bấm Enter (không cần nhập thì bấm Bỏ).
       <table class="kp-t" data-nofix style="margin-top:6px;background:#fff"><thead><tr><th>HĐ</th><th>Mã hàng</th><th>Tên hàng trên hóa đơn</th><th>ĐVT</th><th>Số lượng</th><th>Thành tiền sau thuế</th><th>Thực phẩm RoseKids</th><th></th></tr></thead><tbody>
       ${M.map((s,i)=>`<tr><td>${esc(s.no)}</td><td>${esc(s.L.code||'')}</td><td class="wr">${esc(s.L.name)}</td><td class="c">${esc(s.L.unit||'')}</td><td class="n">${kpF(+s.L.qty||0,3)}</td><td class="n">${hpMoney(Math.round(+s.L.after||0))}</td><td><input list="kpKhoL" data-kpnhm="${i}" placeholder="Chọn thực phẩm…" style="min-width:200px"></td><td><button class="btn sm" data-kq="pnHdSkip" data-i="${i}">Bỏ</button></td></tr>`).join('')}</tbody></table></div>`:''}`}
 function kpVPnForm(){const st=kpS(),e=st.pn;if(!e)return'';const FM=kpFoodMap()||{},F=(kpFoods()||[]).filter(f=>f.kho);
   const used=e.id&&kpKhoD({})?.docs?.find?.(p=>p.id===e.id)?.used;
-  const inp=(k,l,ph='')=>`<label style="flex:1;min-width:200px">${l}<input data-kpk="pn:${k}" data-kqp="${k}" value="${esc(e[k]||'')}" placeholder="${esc(ph)}"></label>`;
+  const inp=(k,l,ph='',x='')=>`<label style="flex:1;min-width:200px">${l}<input data-kpk="pn:${k}" data-kqp="${k}" value="${esc(e[k]||'')}" placeholder="${esc(ph)}"${x}></label>`,SU=kpSups()||[];
   return`<section class="sheet stack kp-form"><h3 style="margin:0">${e.id?'Chỉnh sửa phiếu nhập kho':'Lập phiếu nhập kho'}</h3>
     ${used?'<div class="kp-warn small">Phiếu này đã được xuất kho một phần. Sửa số lượng, đơn giá sẽ làm đổi giá xuất của các ngày đã dùng.</div>':''}
-    <div class="kp-bar"><label>Kho hàng<select disabled><option>Kho Thực phẩm</option></select></label><label>Ngày lập<input type="date" data-kqp="date" value="${esc(e.date)}"></label><label>Mã phiếu<input data-kpk="pn:no" data-kqp="no" value="${esc(e.no||'')}"></label>
+    <div class="kp-bar"><label>Kho hàng<select disabled><option>Kho Thực phẩm</option></select></label><label title="Ngày lập phiếu = ngày trên hóa đơn">Ngày hóa đơn (ngày lập)<input type="date" data-kqp="date" value="${esc(e.date)}"></label><label>Số phiếu<input data-kpk="pn:no" data-kqp="no" value="${esc(e.no||'')}"></label>
       <label>Loại<select data-kqp="kind"><option value="nhap">Nhập kho</option><option value="dau"${e.kind==='dau'?' selected':''}>Tồn đầu kỳ</option></select></label>
       <label class="btn kp-noprint" style="align-self:flex-end" title="Tải PDF hóa đơn điện tử (CO.OP, MISA meInvoice…): app đọc tên hàng, số lượng, giá (gồm thuế) rồi điền vào bảng thực phẩm của phiếu">📄 Tải hóa đơn<input type="file" accept="application/pdf,.pdf" multiple data-kpnhd hidden></label></div>
+    <datalist id="kpSupL">${SU.map(x=>`<option value="${esc(x.name)}">${esc([x.code,x.tax].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
+    <div class="kp-bar">${inp('ncc','Nhà cung cấp','Chọn trong danh mục Nhà cung cấp',' list="kpSupL" data-kqpncc="1"')}${inp('soHd','Số hóa đơn')}${inp('kyHieu','Ký hiệu hóa đơn')}</div>
     <div class="kp-bar">${inp('nguoiLap','Người lập phiếu *')}${inp('nguoiGiao','Người giao hàng')}</div>
-    <div class="kp-bar">${inp('diaChi','Địa chỉ','Vd: Khu vực kho')}${inp('lyDo','Lý do nhập','Vd: Nhập các mặt hàng khô')}</div>
+    <div class="kp-bar">${inp('diaChi','Địa chỉ nhà cung cấp')}${inp('lyDo','Lý do nhập','Vd: Nhập hàng theo hóa đơn số …')}</div>
     <datalist id="kpKhoL">${F.map(f=>`<option value="${esc(f.name)}">${esc([f.abbr,f.unit,f.sup].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
-    <div class="tablewrap"><table class="kp-t" data-nofix><thead><tr><th>STT</th><th>Tên thực phẩm</th><th>ĐVT</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th><th>#</th></tr></thead><tbody>
-      ${e.lines.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${kpFoodCell(kpKhoName(FM,l.f,l))}${(l.src||[]).map(s=>`<div class="small muted">HĐ ${esc(s.no)}: ${esc(s.L.name)} · ${kpF(+s.L.qty||0,3)} ${esc(s.L.unit||'')}${s.k!==1?` (×${kpF(s.k,4)})`:''}${s.guess?' · <span class="kp-hi">app đoán theo tên</span>':''}</div>`).join('')}</td><td>${esc(l.unit||'')}</td><td><input class="kp-n" data-kpk="pq:${i}" data-kqpl="qty" data-i="${i}" inputmode="decimal" value="${esc(kpF(+l.qty||0,2))}"></td><td><input class="kp-n" data-kpk="pp:${i}" data-kqpl="price" data-i="${i}" inputmode="numeric" value="${esc(hpMoney(l.price))}"></td><td class="n">${hpMoney((+l.qty||0)*(+l.price||0))}</td><td class="c"><button class="kp-x" data-kq="pnRm" data-i="${i}">×</button></td></tr>`).join('')}
+    <div class="tablewrap"><table class="kp-t" data-nofix><thead><tr><th>STT</th><th>Tên thực phẩm</th><th>ĐVT</th><th>Số lượng</th><th>Đơn giá</th><th>Thành tiền</th><th>Sửa / Xóa</th></tr></thead><tbody>
+      ${e.lines.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${e.nf?.[l.f]&&st.pnEdI!==i?`<div class="small kp-hi">🆕 Thực phẩm mới của ${esc(e.ncc||'nhà cung cấp')}${e.nf[l.f].likeName?`, dinh dưỡng lấy theo ${esc(e.nf[l.f].likeName)}`:', chưa có thành phần dinh dưỡng'}</div>`:''}${st.pnEdI===i?`<span class="row" style="gap:6px"><input list="kpKhoL" data-kqpfe="${i}" value="${esc(kpKhoName(FM,l.f,l).name)}" placeholder="Gõ tên thực phẩm…" style="min-width:240px"><button class="btn sm" data-kq="pnEdX">Thôi</button></span>`:kpFoodCell(kpKhoName(FM,l.f,l))}${(l.src||[]).map(s=>`<div class="small muted">HĐ ${esc(s.no)}: ${esc(s.L.name)} · ${kpF(+s.L.qty||0,3)} ${esc(s.L.unit||'')}${s.k!==1?` (×${kpF(s.k,4)})`:''}${s.guess?' · <span class="kp-hi">app đoán theo tên</span>':''}</div>`).join('')}</td><td>${esc(l.unit||'')}</td><td><input class="kp-n" data-kpk="pq:${i}" data-kqpl="qty" data-i="${i}" inputmode="decimal" value="${esc(kpF(+l.qty||0,2))}"></td><td><input class="kp-n" data-kpk="pp:${i}" data-kqpl="price" data-i="${i}" inputmode="numeric" value="${esc(hpMoney(l.price))}"></td><td class="n">${hpMoney((+l.qty||0)*(+l.price||0))}</td><td class="c" style="white-space:nowrap"><button class="btn sm" data-kq="pnEdF" data-i="${i}" title="Đổi thực phẩm của dòng này">✏️</button> <button class="kp-x" data-kq="pnRm" data-i="${i}" title="Xóa dòng">×</button></td></tr>`).join('')}
       <tr><td></td><td colspan="6"><span class="row" style="gap:6px"><input list="kpKhoL" data-kpk="pnf" data-kqpf="1" placeholder="-- Nhập tên thực phẩm --" style="min-width:240px"><button class="btn sm" data-kq="pnAdd">Thêm</button></span></td></tr>
       <tr><td></td><td colspan="4"><b>Tổng tiền</b></td><td class="n"><b>${hpMoney(e.lines.reduce((s,l)=>s+(+l.qty||0)*(+l.price||0),0))}</b></td><td></td></tr></tbody></table></div>
     ${kpVPnHd(e)}${e.err?`<div class="kp-errb">${esc(e.err)}</div>`:''}<div class="row" style="gap:8px"><button class="btn pri" data-kq="pnSave" ${st.busy?'disabled':''}>💾 Lưu</button><button class="btn" data-kq="pnX">Thoát</button></div></section>`}
@@ -18271,16 +18298,26 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kq]'
   if(a==='pxEd'){st.pxView=b.dataset.v;render();scrollTo(0,0);return}
   if(a==='pxIn'){st.pxView=b.dataset.v;render();setTimeout(()=>window.print(),300);return}
   if(a==='khXls'){const D=kpKhoD(cfg);if(D)kpBook([{name:'Kho',D}],`${ytFile(D.title)} ${st.ym||today().slice(0,7)}.xlsx`);return}
-  if(a==='pnNew'){const d=today(),N=(kpNhapAll()||[]).filter(p=>p.date.slice(0,7)===d.slice(0,7)).length;const last=(kpNhapAll()||[]).filter(p=>p.nguoiLap).sort((x,y)=>String(y.date).localeCompare(String(x.date)))[0]||{};st.pn={id:null,date:d,no:`PNK-${d.slice(2,4)}${d.slice(5,7)}${d.slice(8,10)}-${String(N+1).padStart(2,'0')}`,kind:'nhap',note:'',lyDo:'Nhập các mặt hàng khô',nguoiLap:last.nguoiLap||'',nguoiGiao:last.nguoiGiao||'',diaChi:last.diaChi||'Khu vực kho',lines:[]};render();scrollTo(0,0);return}
+  if(a==='pnNew'){const d=today(),N=(kpNhapAll()||[]).filter(p=>p.date.slice(0,7)===d.slice(0,7)).length;const last=(kpNhapAll()||[]).filter(p=>p.nguoiLap).sort((x,y)=>String(y.date).localeCompare(String(x.date)))[0]||{};st.pn={id:null,date:d,no:`PNK-${d.slice(2,4)}${d.slice(5,7)}${d.slice(8,10)}-${String(N+1).padStart(2,'0')}`,kind:'nhap',note:'',lyDo:'Nhập các mặt hàng khô',nguoiLap:S.me?.name||last.nguoiLap||'',ncc:'',nccId:'',soHd:'',kyHieu:'',nguoiGiao:'',diaChi:'',lines:[]};render();scrollTo(0,0);return}
   if(a==='pnEd'){const p=(kpNhapAll()||[]).find(x=>x.id===b.dataset.id);if(p){st.pn=JSON.parse(JSON.stringify(p));render();scrollTo(0,0)}return}
-  if(a==='pnX'){st.pn=null;render();return}
-  if(a==='pnRm'){const e=st.pn,[l]=e.lines.splice(+b.dataset.i,1);if(l?.src?.length){(e.hdMiss=e.hdMiss||[]).push(...l.src.map(({L,no})=>({L,no})));for(const s of l.src)if(e.hdMap)delete e.hdMap[kpHdKey(s.L)]}render();return}
+  if(a==='pnX'){st.pn=null;st.pnEdI=null;render();return}
+  if(a==='pnRm'){st.pnEdI=null;const e=st.pn,[l]=e.lines.splice(+b.dataset.i,1);if(l&&e.nf?.[l.f])delete e.nf[l.f];if(l?.src?.length){(e.hdMiss=e.hdMiss||[]).push(...l.src.map(({L,no})=>({L,no})));for(const s of l.src)if(e.hdMap)delete e.hdMap[kpHdKey(s.L)]}render();return}
+  if(a==='pnEdF'){st.pnEdI=+b.dataset.i;render();document.querySelector('[data-kqpfe]')?.focus();return}
+  if(a==='pnEdX'){st.pnEdI=null;render();return}
   if(a==='pnHdSkip'){st.pn.hdMiss?.splice(+b.dataset.i,1);render();return}
   if(a==='pnAdd'){const inp=document.querySelector('[data-kqpf]'),t=inp?.value.trim(),F=kpFoods()||[];if(!t)return;const f=F.find(x=>x.name===t)||F.find(x=>hpNorm(x.name)===hpNorm(t));if(!f){toast('Không thấy thực phẩm “'+t+'”.');return}
     if(st.pn.lines.some(l=>l.f===f.id)){toast('Thực phẩm này đã có trong phiếu.');return}st.pn.lines.push({f:f.id,name:f.name,unit:f.unit||'',qty:0,price:+f.price||0});render();document.querySelector(`[data-kpk="pq:${st.pn.lines.length-1}"]`)?.focus();return}
-  if(a==='pnSave'){const p=st.pn;if(!p.date||!p.lines.length){p.err='Cô chọn ngày và thêm ít nhất một thực phẩm.';render();return}if(!String(p.nguoiLap||'').trim()){p.err='Cô nhập Người lập phiếu.';render();return}const id=p.id||kpId('pn'),{err,hdMiss,hdMap,...x}=p;delete x.id;
+  if(a==='pnSave'){const p=st.pn;if(!p.date||!p.lines.length){p.err='Cô chọn ngày và thêm ít nhất một thực phẩm.';render();return}if(!String(p.nguoiLap||'').trim()){p.err='Cô nhập Người lập phiếu.';render();return}const id=p.id||kpId('pn'),{err,hdMiss,hdMap,nf,...x}=p;delete x.id;
     if(hdMiss?.length&&!await askYes(`Còn ${hdMiss.length} dòng hóa đơn chưa chọn thực phẩm, các dòng đó sẽ không vào phiếu. Vẫn lưu?`,'Vẫn lưu'))return;
-    if(await kpSaveDoc('kpNhap/'+id,{...x,lines:p.lines.map(l=>({f:l.f,name:l.name,unit:l.unit,qty:kpR2(l.qty),price:Math.round(+l.price||0)}))},'Đã ghi phiếu nhập kho '+(p.no||'')+'.')){st.pn=null;
+    // thực phẩm mới từ hóa đơn: ghi vào danh mục trước, đổi mã tạm "new:…" sang mã thật
+    const NF=Object.values(nf||{}).filter(n=>p.lines.some(l=>l.f===n.id)),made=[];
+    if(NF.length){const sp=(kpSups()||[]).find(y=>hpNorm(y.name)===hpNorm(p.ncc||'')),abbr=t=>hpNorm(t).replace(/[^a-z0-9]/g,'').toUpperCase().slice(0,40);
+      const add=NF.map(n=>{const o={id:kpId('f'),name:n.name,abbr:abbr(n.name),unit:n.unit,ug:+n.ug||kpUg(n.unit),waste:+n.waste||0,price:Math.round(+p.lines.find(l=>l.f===n.id)?.price||0),kho:true,grp:'kho',often:false,
+        n:n.n?[0,1,2,3,4,5].map(j=>kpR2(n.n[j])):null,sup:p.ncc||'',hdNew:{no:n.no,date:p.date,like:n.likeName||''}};if(sp?.code)o.supCode=String(sp.code).trim();if(n.fId)o.fId=n.fId;made.push([n,o]);return o});
+      try{await kpListPut('foods',L=>[...L,...add])}catch(er){p.err='Chưa thêm được thực phẩm mới: '+kpErr(er);render();return}
+      for(const [n,o] of made){for(const l of p.lines)if(l.f===n.id){l.f=o.id;l.name=o.name}for(const k in hdMap||{})if(hdMap[k].f===n.id)hdMap[k].f=o.id}
+      p.nf={}}
+    if(await kpSaveDoc('kpNhap/'+id,{...x,lines:p.lines.map(l=>({f:l.f,name:l.name,unit:l.unit,qty:kpR2(l.qty),price:Math.round(+l.price||0)}))},'Đã ghi phiếu nhập kho '+(p.no||'')+'.'+(made.length?` Đã thêm ${made.length} thực phẩm mới của ${p.ncc||'nhà cung cấp'} vào danh mục Thực phẩm: ${made.map(([n,o])=>o.name+(n.likeName?` (tự cập nhật thành phần dinh dưỡng theo ${n.likeName})`:' (chưa có thành phần dinh dưỡng, cô bổ sung ở tab Thực phẩm)')).join('; ')}.`:''))){st.pn=null;
       // nhớ thực phẩm, quy đổi của mã hàng hóa đơn (chung bảng đối chiếu với Thực đơn ngày)
       if(hdMap&&Object.keys(hdMap).length)try{await S.db.doc('kpLib/map').set({json:JSON.stringify({...(kpMap()||{}),...hdMap}),at:new Date().toISOString(),by:S.meId||''})}catch(er){console.warn('kpLib/map',er)}}render();return}
   if(a==='pnDel'){const id=b.dataset.id;if(st.confirm!=='pn'+id){st.confirm='pn'+id;render();return}st.confirm=null;try{await S.db.doc('kpNhap/'+id).delete();st.msg='Đã xóa phiếu nhập.'}catch(er){st.err='Chưa xóa được: '+kpErr(er)}render();return}
@@ -18295,7 +18332,11 @@ document.addEventListener('change',async e=>{const t=e.target,st=kpS();if(!t.dat
     st[f]=t.value;if(f==='rpFrom'&&st.rpTo<t.value)st.rpTo=t.value;render();return}
   if(t.dataset.kqtt){st.stEd=st.stEd||{};st.stEd[t.dataset.kqtt]=t.value.trim();kpRender();return}
   if(t.dataset.kqck){const [s,k,f]=t.dataset.kqck.split('|');const ed=st.ckEd=st.ckEd?.date===st.date?st.ckEd:{date:st.date,v:{}};((ed.v[s]=ed.v[s]||{})[k]=ed.v[s][k]||{})[f]=t.value;kpRender();return}
-  if(t.dataset.kqp&&st.pn){st.pn[t.dataset.kqp]=t.value;return}
+  if(t.dataset.kqp&&st.pn){st.pn[t.dataset.kqp]=t.value;if(t.dataset.kqpncc){const v=hpNorm(t.value.trim()),s=(kpSups()||[]).find(x=>hpNorm(x.name)===v);if(s){kpPnSupFill(st.pn,s);render()}else st.pn.nccId=''}return}
+  if(t.dataset.kqpfe!=null&&st.pn){const e=st.pn,l=e.lines[+t.dataset.kqpfe],v=t.value.trim(),F=kpFoods()||[];if(!l||!v)return;
+    const f=F.find(x=>x.name===v)||F.find(x=>hpNorm(x.name)===hpNorm(v));if(!f){toast(`Không thấy “${v}” trong tab Thực phẩm: cô chọn tên trong danh sách gợi ý.`);return}
+    if(f.id!==l.f&&e.lines.some(x=>x!==l&&x.f===f.id)){toast('Thực phẩm này đã có dòng khác trong phiếu: cô xóa dòng này rồi sửa số lượng ở dòng kia.');return}
+    if(e.nf?.[l.f])delete e.nf[l.f];l.f=f.id;l.name=f.name;l.unit=f.unit||'';for(const s of l.src||[]){s.guess=false;(e.hdMap=e.hdMap||{})[kpHdKey(s.L)]={f:f.id,k:s.k,name:s.L.name}}st.pnEdI=null;render();return}
   if(t.dataset.kpnhd!=null&&st.pn){const fs=[...(t.files||[])];t.value='';await kpPnHd(fs);return}
   if(t.dataset.kpnhm!=null&&st.pn){const e=st.pn,i=+t.dataset.kpnhm,s=e.hdMiss?.[i],v=t.value.trim(),F=kpFoods()||[],FM=kpFoodMap()||{};if(!s||!v)return;
     const f=F.find(x=>x.name===v)||F.find(x=>hpNorm(x.name)===hpNorm(v));if(!f){toast(`Không thấy “${v}” trong tab Thực phẩm: cô chọn tên trong danh sách gợi ý.`);return}
