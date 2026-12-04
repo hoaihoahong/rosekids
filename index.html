@@ -17638,7 +17638,8 @@ function kpVScHelp(){return`<div class="kp-warn small"><ol style="margin:0;paddi
   <li>Mở SC → <b>Khẩu phần dinh dưỡng</b> (sc.edu.vn/foodkid), bấm nút <b>RoseKids ← SC</b> trên thanh dấu trang, rồi bấm <b>Gửi dữ liệu khẩu phần sang RoseKids</b> (chỉ cần danh sách nhà cung cấp thì bấm <b>Chỉ gửi Nhà cung cấp và Mã NCC của thực phẩm</b>, khoảng nửa phút).</li>
   <li>Đợi khoảng 2 phút để nút tự đọc thực phẩm, bảng thành phần dinh dưỡng và món ăn (chỉ đọc, không sửa gì trên SC), rồi quay lại đây xem trước và bấm <b>Ghi vào RoseKids</b>.</li>
   <li>Thực đơn, sổ sách, kho đã làm trên SC: sau bước trên, trên SC bấm tiếp <b>Gửi thực đơn, sổ sách, kho từ 01/09</b> (khoảng 5 phút). RoseKids nhận thực đơn từng ngày, sĩ số thực tế, sổ kiểm thực 3 bước và phiếu nhập kho; phiếu kê chợ, sổ tính tiền chợ, kho, báo cáo tự tính lại.</li></ol>
-  <p style="margin:6px 0 0">Nếu quay lại mà chưa thấy bảng xem trước (ví dụ cô đã tải lại trang): bấm <button class="btn sm pri" data-kp="scPaste">📋 Dán dữ liệu từ SC</button> (dữ liệu đã được chép sẵn khi bấm Gửi trên SC).</p></div>`}
+  <p style="margin:6px 0 0">Nếu quay lại mà chưa thấy bảng xem trước (ví dụ cô đã tải lại trang): bấm <button class="btn sm pri" data-kp="scPaste">📋 Dán dữ liệu từ SC</button> (dữ liệu đã được chép sẵn khi bấm Gửi trên SC).</p>
+  <p style="margin:6px 0 0">Mỗi lần nhận dữ liệu, em đối chiếu thành phần dinh dưỡng, thải bỏ của từng thực phẩm với SC, cô xem bảng chênh lệch (xuất được Excel), chọn dòng ghi theo SC. Em sao lưu danh mục trước khi ghi; cần quay lại thì bấm <button class="btn sm" data-kp="scRestore">↩ Khôi phục bản sao lưu</button>.</p></div>`}
 function kpIn(d){const U={},SU={},SC={};for(const u of d.units||[])U[u.cu_id]=u;for(const s of d.sups||[]){SU[s.s_id]=s.s_name;SC[s.s_id]=kpSupFromSc(s).code}
   // nhà cung cấp của thực phẩm: theo danh sách Nhà cung cấp SC gửi; SC chỉ gửi trang đầu thì lấy tên SC ghi kèm thực phẩm, Mã NCC theo nhà cung cấp cùng tên trong RoseKids
   const RS=kpSups()||[],supOf=x=>{const nm=String(SU[x.s_id]||x.s_name||'').trim();const hs=x.s_id!=null&&x.s_id!=='';let code=hs?SC[x.s_id]||'':'';if(!code&&hs){const r=RS.find(y=>y.scId!=null&&String(y.scId)===String(x.s_id)&&kpCodeK(y.code));if(r)code=String(r.code).trim()}if(!code&&nm){const r=RS.find(y=>kpSupK(y.name)===kpSupK(nm)&&kpCodeK(y.code));if(r)code=String(r.code).trim()}return{sup:nm,code}};
@@ -17659,6 +17660,50 @@ function kpIn(d){const U={},SU={},SC={};for(const u of d.units||[])U[u.cu_id]=u;
   kpS().imp={at:d.at||new Date().toISOString(),ref,foods,dishes,sups,fsup,only:d.only||'',dbg:d.dbg||null,pick:{}};S.view='kp';S.arg=d.only==='sups'||S.arg==='ncc'?'ncc':'thucpham';kpS().scHelp=false;render();toast(d.only==='sups'?`Đã nhận từ SC: ${sups.length} nhà cung cấp.`:`Đã nhận từ SC: ${foods.length} thực phẩm, ${dishes.length} món ăn, ${sups.length} nhà cung cấp. Cô xem rồi bấm Ghi vào RoseKids.`);return foods.length+dishes.length+sups.length}
 /* thực phẩm SC có nhà cung cấp nhưng chưa ra Mã NCC: gom theo nhà cung cấp SC (mã s_id hoặc tên) để cô chọn nhà cung cấp RoseKids */
 function kpImpGroups(im,FM0){const M=new Map();for(const x of im.fsup||[]){if(x.code||!FM0[x.id]||!(x.sid||x.sup))continue;const k=x.sid?'s'+x.sid:'n'+kpSupK(x.sup);if(!M.has(k))M.set(k,{k,sid:x.sid,sup:x.sup,L:[]});M.get(k).L.push(x)}return[...M.values()].sort((a,b)=>b.L.length-a.L.length)}
+/* ---- Đối chiếu thành phần dinh dưỡng, thải bỏ với SC (cô dặn 04/12/2026: dữ liệu RoseKids phải khớp SC; chỉ đọc SC; sao lưu,
+   xuất Excel chênh lệch cho cô xem, cô xác nhận rồi mới ghi đè) ----
+   Thực phẩm SC (id sc…) so theo mã SC. Thực phẩm tự thêm (🆕 từ hóa đơn đang mượn dinh dưỡng của thực phẩm nhà cung cấp khác, hoặc cô tự thêm)
+   so theo tên trùng thực phẩm trường SC (ưu tiên cùng Mã NCC), rồi tên trùng trong Bảng thành phần SC, rồi mã bảng thành phần (fId) đang mượn.
+   Ghi: sao lưu kpLib/foodsBakSc, dishesBakSc (nút ↩ Khôi phục), chỉ dòng cô chọn mới đổi dinh dưỡng, thải bỏ. */
+const KP_DCOL=[...KP_NUT,'Thải bỏ %'];
+function kpScDiff(im){if(im.diff)return im.diff;const F=kpFoods();if(!F)return[];const SC=Object.fromEntries(im.foods.map(f=>[f.id,f])),byN={},refN={},refI={};
+  for(const f of im.foods){if(f.n)(byN[hpNorm(f.name)]??=[]).push(f)}
+  for(const r of im.ref){const k=hpNorm(r.name);if(!refN[k])refN[k]=r;refI[r.fId]=r}
+  const v=x=>[...[0,1,2,3,4,5].map(j=>x.n&&x.n[j]!=null&&x.n[j]!==''?kpR2(x.n[j]):null),kpR2(x.waste)];
+  const R=[];
+  for(const o of F){let s=SC[o.id],how='';
+    if(s){if(!s.n)continue;how='Cùng mã thực phẩm SC'}
+    else{const c=byN[hpNorm(o.name)]||[];s=c.find(x=>kpCodeK(x.supCode)&&kpCodeK(x.supCode)===kpCodeK(o.supCode))||c[0];
+      if(s)how='Cùng tên thực phẩm trường SC'+(s.sup?' · '+s.sup:'');
+      else{const r=refN[hpNorm(o.name)]||(o.fId?refI[o.fId]:null);if(r){s={n:r.n,waste:r.waste,fId:r.fId,name:r.name};how='Bảng thành phần SC: '+r.name}}}
+    if(!s)continue;
+    const a=v(o),b=v(s),dif=a.map((x,j)=>b[j]!=null&&(x==null||Math.abs(x-b[j])>0.011));if(!dif.some(Boolean))continue;
+    R.push({id:o.id,name:o.name,sup:o.sup||'',kind:SC[o.id]?'Thực phẩm SC':o.hdNew?'🆕 Từ hóa đơn':'Tự thêm',how,a,b,dif,fId:s.fId||0,on:true})}
+  return im.diff=R}
+function kpVScDiff(im){if(!kpFoods())return'<div class="small muted">Đang tải danh mục thực phẩm để đối chiếu…</div>';const R=kpScDiff(im);
+  if(!R.length)return'<div class="small">✅ Thành phần dinh dưỡng và thải bỏ của mọi thực phẩm RoseKids đã khớp SC.</div>';
+  const sel=R.filter(r=>r.on).length,cell=(r,j)=>r.dif[j]?`<td class="n kp-hi"><s class="muted">${r.a[j]==null?'trống':kpF(r.a[j],2)}</s><br><b>${kpF(r.b[j],2)}</b></td>`:`<td class="n">${kpF(r.a[j],2)}</td>`;
+  return`<div class="stack" style="gap:6px"><div class="kp-warn small"><b>${R.length} thực phẩm</b> có thành phần dinh dưỡng hoặc thải bỏ khác SC (số gạch là RoseKids đang dùng, số đậm là SC). Đang chọn <b>${sel}</b> dòng sẽ ghi theo SC; dòng bỏ chọn giữ nguyên số RoseKids.
+      ${R.some(r=>r.kind!=='Thực phẩm SC')?` Thực phẩm 🆕 từ hóa đơn và thực phẩm tự thêm: em lấy theo thực phẩm trường SC cùng tên, không có thì theo Bảng thành phần SC (cột “Lấy theo SC”), cô xem kỹ cột này.`:''}</div>
+    <div class="row" style="gap:8px"><button class="btn" data-kp="impXls">📊 Xuất Excel chênh lệch (${R.length})</button><button class="btn" data-kp="impDAll">Chọn hết / bỏ hết</button></div>
+    <div class="tablewrap" style="max-height:60vh"><table class="kp-t"><thead><tr><th>STT</th><th>Tên thực phẩm</th><th>Chọn</th><th>Nhà cung cấp</th><th>Loại</th><th>Lấy theo SC</th>${KP_DCOL.map(n=>`<th>${n}</th>`).join('')}</tr></thead><tbody>
+    ${R.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="wr"><b>${esc(r.name)}</b></td><td class="c"><input type="checkbox" data-kpdf="${i}"${r.on?' checked':''}></td><td class="wr">${esc(r.sup)}</td><td class="small">${esc(r.kind)}</td><td class="wr small">${esc(r.how)}</td>${KP_DCOL.map((_,j)=>cell(r,j)).join('')}</tr>`).join('')}</tbody></table></div></div>`}
+document.addEventListener('change',e=>{const t=e.target.closest('[data-kpdf]');if(!t)return;const r=kpS().imp?.diff?.[+t.dataset.kpdf];if(r){r.on=t.checked;kpRender()}});
+async function kpScDiffXls(im){const R=kpScDiff(im),at=new Date(im.at||Date.now());
+  const h1=['STT','Thực phẩm','Nhà cung cấp','Loại','Lấy theo SC'],rows=[[prm('tenTruong')||'Trường Mầm Non Hoa Hồng'],['BÁO CÁO CHÊNH LỆCH THÀNH PHẦN DINH DƯỠNG, THẢI BỎ GIỮA ROSEKIDS VÀ SC'],[`Dữ liệu SC đọc lúc ${at.toLocaleString('vi-VN')} · ${R.length} thực phẩm khác SC · ô đậm là chỉ tiêu khác nhau`],
+    [...h1,...KP_DCOL.flatMap(n=>[n,'']),'Ghi theo SC'],[...h1.map(()=>''),...KP_DCOL.flatMap(()=>['RoseKids','SC']),'']];
+  const sty=[17,2,15,4,4];const M=[[0,0,0,5+KP_DCOL.length*2],[1,0,1,5+KP_DCOL.length*2],[2,0,2,5+KP_DCOL.length*2],...h1.map((_,c)=>[3,c,4,c]),...KP_DCOL.map((_,j)=>[3,5+2*j,3,6+2*j]),[3,5+KP_DCOL.length*2,4,5+KP_DCOL.length*2]];
+  R.forEach((r,i)=>{rows.push([i+1,r.name,r.sup,r.kind.replace('🆕 ',''),r.how,...KP_DCOL.flatMap((_,j)=>[r.a[j]??'',r.b[j]??'']),r.on?'Có':'Không']);
+    sty.push([7,8,8,8,8,...KP_DCOL.flatMap((_,j)=>r.dif[j]?[[11,'0.00'],[11,'0.00']]:[[9,'0.00'],[9,'0.00']]),7])});
+  await rkXlsx([{name:'Chenh lech dinh duong',rows,sty,merges:M,widths:[5,32,24,14,34,...KP_DCOL.flatMap(()=>[9,9]),10],freeze:5,landscape:true,printRows:[3,4]}],`Chenh lech dinh duong RoseKids - SC ${kpTsIso(at.getTime()/1000)}.xlsx`)}
+/* sao lưu trước khi ghi theo SC, và khôi phục lại khi cần */
+async function kpScBackup(){const at=new Date().toISOString(),by=S.meId||'';
+  await S.db.doc('kpLib/foodsBakSc').set({json:JSON.stringify(kpFoods()||[]),n:(kpFoods()||[]).length,at,by});
+  await S.db.doc('kpLib/dishesBakSc').set({json:JSON.stringify(kpDishes()||[]),n:(kpDishes()||[]).length,at,by})}
+async function kpScRestore(){const st=kpS();let f,d;try{f=await S.db.doc('kpLib/foodsBakSc').get();d=await S.db.doc('kpLib/dishesBakSc').get()}catch(e){st.err='Chưa đọc được bản sao lưu: '+kpErr(e);kpRender();return}
+  if(!f.exists){toast('Chưa có bản sao lưu nào (bản sao lưu được tạo khi cô Ghi dữ liệu SC vào RoseKids).');return}const F=JSON.parse(f.data().json||'[]'),D=d.exists?JSON.parse(d.data().json||'[]'):null;
+  if(!await askYes(`Khôi phục danh mục về bản sao lưu lúc ${new Date(f.data().at).toLocaleString('vi-VN')}?\n${F.length} thực phẩm${D?`, ${D.length} món ăn`:''}. Những gì sửa sau lúc đó trong 2 danh mục này sẽ mất.`,'Khôi phục'))return;
+  st.busy=true;kpRender();try{await kpListPut('foods',()=>F);if(D)await kpListPut('dishes',()=>D);st.msg='Đã khôi phục danh mục thực phẩm'+(D?', món ăn':'')+' về bản sao lưu.';st.err=''}catch(e){st.err='Chưa khôi phục được: '+kpErr(e)}st.busy=false;kpRender()}
 document.addEventListener('change',e=>{const t=e.target.closest('[data-kpsp]');if(!t)return;const im=kpS().imp;if(!im)return;im.pick=im.pick||{};if(t.value)im.pick[t.dataset.kpsp]=t.value;else delete im.pick[t.dataset.kpsp];kpRender()});
 function kpVImp(){const im=kpS().imp;if(!im)return'';const F=kpFoods()||[],D=kpDishes()||[];const fOld=new Set(F.map(f=>f.id)),dOld=new Set(D.map(d=>d.id));
   const fNew=im.foods.filter(f=>!fOld.has(f.id)).length,dNew=im.dishes.filter(d=>!dOld.has(d.id)).length,noN=im.foods.filter(f=>!f.n).length;
@@ -17674,10 +17719,15 @@ function kpVImp(){const im=kpS().imp;if(!im)return'';const F=kpFoods()||[],D=kpD
   return`<section class="sheet stack kp-form"><h3 style="margin:0">Dữ liệu nhận từ SC</h3>
     <div>Thực phẩm trường đang dùng: <b>${im.foods.length}</b> (mới ${fNew}, cập nhật ${im.foods.length-fNew})${noN?` · ${noN} loại SC chưa gắn thành phần dinh dưỡng`:''}<br>
       Món ăn: <b>${im.dishes.length}</b> (mới ${dNew}; món đã có trong RoseKids giữ nguyên định lượng)<br>Bảng thành phần thực phẩm Viện dinh dưỡng: <b>${im.ref.length}</b> loại<br>${supTxt}</div>
-    <div class="small muted">Thực phẩm cập nhật theo SC: tên, đơn vị tính, nhà cung cấp, giá, thải bỏ, kho/chợ, thành phần dinh dưỡng. Thực phẩm cô tự thêm trong RoseKids giữ nguyên.</div>
-    <div class="row" style="gap:8px"><button class="btn pri" data-kp="impOk" ${kpS().busy?'disabled':''}>💾 Ghi vào RoseKids</button><button class="btn" data-kp="impX">Bỏ</button></div></section>`}
-async function kpImpSave(){const st=kpS(),im=st.imp;if(!im||st.busy)return;st.busy=true;kpRender();
-  try{if(im.ref.length)await S.db.doc('kpLib/ref').set({json:JSON.stringify(im.ref),n:im.ref.length,at:new Date().toISOString(),by:S.meId||''});
+    <div class="small muted">Thực phẩm SC cập nhật theo SC: tên, đơn vị tính, nhà cung cấp, giá, kho/chợ. Thành phần dinh dưỡng và thải bỏ chỉ đổi ở các dòng cô chọn trong bảng chênh lệch dưới đây. Trước khi ghi em sao lưu danh mục thực phẩm, món ăn (khôi phục được).</div>
+    ${kpVScDiff(im)}
+    <div class="row" style="gap:8px"><button class="btn pri" data-kp="impOk" ${kpS().busy?'disabled':''}>💾 Sao lưu và ghi vào RoseKids</button><button class="btn" data-kp="impX">Bỏ</button></div></section>`}
+async function kpImpSave(){const st=kpS(),im=st.imp;if(!im||st.busy)return;
+  // cô dặn 04/12/2026: sao lưu, cô xác nhận rồi mới ghi đè thành phần dinh dưỡng, thải bỏ
+  const DF=im.only==='sups'?[]:kpScDiff(im),pick=DF.filter(r=>r.on);
+  if(im.only!=='sups'&&!await askYes(`Ghi dữ liệu SC vào RoseKids?\n• ${im.foods.length} thực phẩm SC, ${im.dishes.length} món ăn, ${(im.sups||[]).length} nhà cung cấp, bảng thành phần ${im.ref.length} loại.\n• Thành phần dinh dưỡng, thải bỏ: ghi theo SC ${pick.length} thực phẩm${DF.length-pick.length?`, giữ nguyên ${DF.length-pick.length} thực phẩm cô bỏ chọn`:''}.\nEm sao lưu danh mục thực phẩm, món ăn hiện tại trước (nút ↩ Khôi phục bản sao lưu ở mục Nhận dữ liệu từ SC).`,'Sao lưu và ghi'))return;
+  st.busy=true;kpRender();
+  try{if(im.only!=='sups')await kpScBackup();if(im.ref.length)await S.db.doc('kpLib/ref').set({json:JSON.stringify(im.ref),n:im.ref.length,at:new Date().toISOString(),by:S.meId||''});
     if(im.sups?.length){let ch=[];await kpListPut('sups',a=>{const r=kpSupMerge(a,im.sups);const B=Object.fromEntries(a.map(x=>[x.id,x]));ch=r.L.filter(x=>B[x.id]&&(kpCodeK(B[x.id].code)!==kpCodeK(x.code)||B[x.id].name!==x.name)).map(x=>[B[x.id].code,B[x.id].name,x.code,x.name]);return r.L});
       if(ch.length&&!im.foods.length)await kpListPut('foods',a=>kpSupCascade(a,ch))}
     // Mã NCC của từng thực phẩm theo SC (nút Chỉ gửi Nhà cung cấp và Mã NCC của thực phẩm): chỉ sửa supCode, sup
@@ -17688,9 +17738,14 @@ async function kpImpSave(){const st=kpS(),im=st.imp;if(!im||st.busy)return;st.bu
     if(im.fsup?.length){const SL=kpSups()||[],byCode=Object.fromEntries(im.fsup.map(pk).filter(Boolean).map(x=>[x.id,x]));im.fsN=0;
       await kpListPut('foods',a=>{im.fsN=0;return a.map(f=>{const x=byCode[f.id];if(!x)return f;const s=SL.find(y=>kpCodeK(y.code)===kpCodeK(x.code));const nm=s?.name||x.sup||f.sup||'';
         if(f.supCode===x.code&&f.sup===nm)return f;im.fsN++;return{...f,supCode:String(x.code),sup:nm}})})}
-    if(im.foods.length)await kpListPut('foods',a=>{const M=Object.fromEntries(a.map(f=>[f.id,f]));for(const f of im.foods){const o=M[f.id];M[f.id]=o?{...o,...f,n:f.n||o.n}:f}return Object.values(M)});
+    if(im.foods.length||pick.length)await kpListPut('foods',a=>{const M=Object.fromEntries(a.map(f=>[f.id,f]));
+      for(const f of im.foods){const o=M[f.id];if(!o){M[f.id]=f;continue}const{n,waste,fId,...rest}=f;M[f.id]={...o,...rest}}
+      // chỉ dòng chênh lệch cô chọn mới đổi dinh dưỡng, thải bỏ theo SC
+      const at=im.at||new Date().toISOString();for(const r of pick){const o=M[r.id];if(!o)continue;const n=[0,1,2,3,4,5].map(j=>r.b[j]!=null?r.b[j]:(o.n||[])[j]??0);
+        M[r.id]={...o,n,waste:r.b[6],...(r.fId?{fId:r.fId}:{}),nSc:at,...(o.hdNew?{hdNew:{...o.hdNew,like:'SC · '+r.how}}:{})}}
+      return Object.values(M)});
     if(im.dishes.length)await kpListPut('dishes',a=>{const M=Object.fromEntries(a.map(d=>[d.id,d]));const MG=new Map(kpParse('dishMerge')||[]);for(const d of im.dishes){if(MG.has(d.id))continue;const o=M[d.id];M[d.id]=o?{...o,...d,meals:d.meals.length?d.meals:o.meals,ages:d.ages.length?d.ages:(o.ages||[]),items:o.items?.length?o.items:d.items}:d}return Object.values(M)});
-    st.msg=im.only==='sups'?`Đã ghi ${im.sups.length} nhà cung cấp từ SC${im.fsup?.length?`, cập nhật Mã NCC cho ${im.fsN||0} thực phẩm`:''}.`:`Đã ghi ${im.foods.length} thực phẩm, ${im.dishes.length} món ăn, ${(im.sups||[]).length} nhà cung cấp và bảng thành phần ${im.ref.length} loại từ SC.`;st.err='';st.imp=null}
+    st.msg=im.only==='sups'?`Đã ghi ${im.sups.length} nhà cung cấp từ SC${im.fsup?.length?`, cập nhật Mã NCC cho ${im.fsN||0} thực phẩm`:''}.`:`Đã sao lưu rồi ghi ${im.foods.length} thực phẩm, ${im.dishes.length} món ăn, ${(im.sups||[]).length} nhà cung cấp và bảng thành phần ${im.ref.length} loại từ SC; thành phần dinh dưỡng, thải bỏ ghi theo SC cho ${pick.length} thực phẩm.`;st.err='';st.imp=null}
   catch(e){st.err='Chưa ghi được: '+kpErr(e)}st.busy=false;kpRender()}
 
 /* ---- sự kiện ---- */
@@ -17775,6 +17830,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kp]'
   if(a==='scPaste'){scPaste();return}
   if(a==='impOk'){kpImpSave();return}
   if(a==='impX'){st.imp=null;render();return}
+  if(a==='impXls'){if(st.imp)kpScDiffXls(st.imp);return}
+  if(a==='impDAll'){const R=st.imp?.diff||[],v=!R.every(r=>r.on);R.forEach(r=>r.on=v);kpRender();return}
+  if(a==='scRestore'){kpScRestore();return}
   // danh mục
   if(a==='khoAdd'){st.cfg.kho=st.cfg.kho||[];st.cfg.kho.push({name:'',nt:0,mg:0});render();return}
   if(a==='khoRm'){st.cfg.kho.splice(+b.dataset.i,1);render();return}
