@@ -18054,11 +18054,21 @@ function kpVSoTre(cfg){const st=kpS();if(!st.date)st.date=today();const a=kpMon(
 /* ---- Sổ tính tiền chợ: theo ngày (chi tiết) và tổng hợp tháng ---- */
 // cfg.open0 = {nt,mg,date}: chênh lệch đầu ngày nhập tay của ngày bắt đầu (cô làm số liệu thật từ 01/12/2026); trước ngày đó không tính,
 // từ ngày đó chênh lệch cuối ngày chuyển thành chênh lệch đầu ngày kế tiếp. Không có date thì tính từ đầu năm học.
-function kpLedger(cfg,toIso){const op=cfg.open0||{},d0=op.date&&op.date>kpY0()?op.date:kpY0();const L=kpMenus(d0,toIso);if(L===undefined)return undefined;const FM=kpFoodMap()||{};
-  const byDay={};for(const m of L||[])(byDay[m.date]=byDay[m.date]||{})[m.g]=m;const bal={nt:+op.nt||0,mg:+op.mg||0},out={};
-  for(const d of Object.keys(byDay).sort()){const o=out[d]={};for(const [g] of KP_G){const m=byDay[d][g];if(!m){o[g]=null;continue}
-      const su=kpSu(m),bs=kpBuys(m,FM),svc=(m.svc||cfg.svc).map(s=>({name:s.name,v:+s.v||0,money:(+s.v||0)*su}));
-      const tc=su*(+m.tien||cfg.groups[g].tien),kho=bs.filter(b=>b.kho).reduce((s,b)=>s+b.money,0),cho=bs.filter(b=>!b.kho).reduce((s,b)=>s+b.money,0),dv=svc.reduce((s,x)=>s+x.money,0);
+// cô dặn (04/12/2026): xem được sổ, tổng hợp các tháng trước ngày bắt đầu số liệu thật (thực đơn SC 09–11/2026):
+// trước open0 chênh lệch cộng dồn từ 0 đầu năm học; tới ngày open0 lấy lại số đầu ngày cô nhập (số liệu thật không đổi)
+// Sổ tính tiền chợ SC các tháng trước open0 (kpLib/tcSc, đọc từ Tổng hợp sổ tính tiền chợ của SC, chỉ đọc SC):
+// open {ngày bắt đầu: {nt, mg}} = chênh lệch đầu kỳ SC (đầu tháng; 16/10/2026 SC đổi nhóm trẻ mới, bắt đầu lại từ 0);
+// days {ngày: {nt|mg: [số suất, tổng thu, dịch vụ, xuất kho, chợ]}}: lấy đúng số SC để sổ khớp SC (SC tính dịch vụ, giá kho theo lúc đó)
+const kpTcSc=()=>hpGet('kp_tcSc',db=>db.doc('kpLib/tcSc'));
+function kpLedger(cfg,toIso){const op=cfg.open0||{},d0=kpY0();const L=kpMenus(d0,toIso);if(L===undefined)return undefined;const FM=kpFoodMap()||{};
+  const real=!!(op.date&&op.date>kpY0());let H=null;if(real&&d0<op.date){H=kpTcSc();if(H===undefined)return undefined;H=H||{}}const HO=Object.keys(H?.open||{}).sort();
+  const byDay={};for(const m of L||[])(byDay[m.date]=byDay[m.date]||{})[m.g]=m;const bal=real?{nt:0,mg:0}:{nt:+op.nt||0,mg:+op.mg||0},out={};let reset=!real,hi=0;
+  for(const d of Object.keys(byDay).sort()){if(!reset&&d>=op.date){bal.nt=+op.nt||0;bal.mg=+op.mg||0;reset=true}
+    if(!reset)while(hi<HO.length&&HO[hi]<=d){const v=H.open[HO[hi++]];for(const g in v)bal[g]=+v[g]||0}
+    const o=out[d]={};for(const [g] of KP_G){const m=byDay[d][g];if(!m){o[g]=null;continue}
+      const sc=!reset&&H?.days?.[d]?.[g];
+      const su=sc?sc[0]:kpSu(m),bs=kpBuys(m,FM),svc=sc?[{name:'Dịch vụ (theo SC)',v:su?Math.round(sc[2]/su):0,money:sc[2]}]:(m.svc||cfg.svc).map(s=>({name:s.name,v:+s.v||0,money:(+s.v||0)*su}));
+      const tc=sc?sc[1]:su*(+m.tien||cfg.groups[g].tien),kho=sc?sc[3]:bs.filter(b=>b.kho).reduce((s,b)=>s+b.money,0),cho=sc?sc[4]:bs.filter(b=>!b.kho).reduce((s,b)=>s+b.money,0),dv=svc.reduce((s,x)=>s+x.money,0);
       const dau=bal[g],duoc=dau+tc,chi=dv+kho+cho;bal[g]=duoc-chi;o[g]={m,su,tien:+m.tien||cfg.groups[g].tien,tc,dau,duoc,chi,dv,kho,cho,cuoi:bal[g],svc,bs}}}
   return out}
 /* Sổ tính tiền chợ: viết lại theo SC (cô dặn 03/12/2026), 3 mục như menu Sổ tính tiền chợ của SC:
