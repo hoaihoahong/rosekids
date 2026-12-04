@@ -18458,8 +18458,58 @@ function kpInHist(d){const cfg=kpCfg()||KP_CFG0,FM=kpFoodMap()||{},GM={},DM=Obje
   const ms=Object.values(menus);
   kpS().hist={at:d.at||new Date().toISOString(),menus,checks,nhap,from:ms.map(m=>m.date).sort()[0]||'',to:ms.map(m=>m.date).sort().pop()||'',
     noName,noFood:[...new Set(ms.flatMap(m=>m.lines.filter(l=>l.n===null).map(l=>l.name)))]};
-  S.view='kp';S.arg='tuan';render();scrollTo(0,0);
+  S.view='kp';S.arg='tuan';render();scrollTo(0,0);kpHistDiffLoad(kpS().hist);
   toast(`Đã nhận từ SC: ${ms.length} thực đơn ngày, ${nhap.length} phiếu nhập kho. Cô xem rồi bấm Ghi vào RoseKids.`);return ms.length+nhap.length}
+/* ---- Đối chiếu định mức g/trẻ với SC (cô chọn 04/12/2026: làm cả thực đơn ngày và định lượng món) ----
+   SC không lưu g/trẻ trong Thư viện món ăn (ô g/bé trống), g/trẻ thật nằm trong thực đơn từng ngày (Sổ kiểm thực 3 bước).
+   1) Thực đơn ngày: so từng thực phẩm g/trẻ của thực đơn RoseKids với thực đơn SC cùng ngày, cùng nhóm (nối theo mã, không có thì theo tên).
+      Cô chọn ngày nào ghi theo SC; ngày bỏ chọn giữ thực đơn RoseKids.
+   2) Định lượng món: tính lại g/trẻ từng món theo các thực đơn SC vừa nhận (trung vị các ngày, cách gắn thực phẩm vào món như kpDaRun),
+      so với định lượng món hiện có; cô chọn món nào ghi theo SC.
+   Trước khi ghi: hỏi xác nhận, sao lưu thực đơn bị thay (kpLib/menuBakSc + tải file JSON về máy), danh mục món (kpLib/dishesBakSc). */
+async function kpHistDiffLoad(h){const ids=Object.keys(h.menus);h.app=null;
+  try{const s=await S.db.collection('kpMenu').where('date','>=',h.from).where('date','<=',h.to).get();const A={};s.docs.forEach(x=>{if(h.menus[x.id])A[x.id]=x.data()});h.app=A}
+  catch(e){h.appErr=kpErr(e);h.app={}}
+  const cfg=kpCfg()||KP_CFG0,FM=kpFoodMap()||{},nm=l=>hpNorm(FM[l.f]?.name||l.name||''),cal=m=>{try{return kpCalc(m,cfg,FM).nut[5]}catch(e){return 0}};
+  h.days=ids.sort().map(id=>{const sc=h.menus[id],ap=h.app[id];
+    if(!ap||!(ap.lines||[]).length)return{id,date:sc.date,g:sc.g,isNew:true,on:true,L:[],cSc:cal(sc),cAp:0};
+    const L=[],used=new Set();
+    for(const l of sc.lines){let i=ap.lines.findIndex((x,k)=>!used.has(k)&&x.f===l.f);if(i<0)i=ap.lines.findIndex((x,k)=>!used.has(k)&&nm(x)===nm(l));if(i>=0)used.add(i);const a=i>=0?kpR2(ap.lines[i].g):null,b=kpR2(l.g);
+      if(a==null||Math.abs(a-b)>0.011)L.push({name:FM[l.f]?.name||l.name,a,b})}
+    ap.lines.forEach((x,k)=>{if(!used.has(k)&&+x.g)L.push({name:FM[x.f]?.name||x.name,a:kpR2(x.g),b:null})});
+    return{id,date:sc.date,g:sc.g,isNew:false,on:L.length>0,L,cSc:cal(sc),cAp:cal(ap)}});
+  // định lượng món theo thực đơn SC
+  const D=kpDishes()||[],R=kpDaRun(Object.values(h.menus),D.map(d=>({...d,items:[]})),FM).rows.filter(r=>r.src==='ls'&&r.items.length),DM=Object.fromEntries(D.map(d=>[d.id,d])),key=it=>it.f+':'+kpR2(it.g)+':'+(it.gNt!=null&&it.gNt!==''?kpR2(it.gNt):'');
+  h.dd=R.map(r=>{const old=DM[r.id]?.items||[];const same=old.length===r.items.length&&r.items.every(it=>old.some(o=>key(o)===key(it)));return same?null:{id:r.id,name:r.name,n:r.n,old,items:r.items,on:true}}).filter(Boolean);
+  if(kpS().hist===h)kpRender()}
+const kpItTxt=(L,FM)=>L.map(it=>`${FM[it.f]?.name||'?'} ${kpF(+it.g,1)}g${it.gNt!=null&&it.gNt!==''?` (NT ${kpF(+it.gNt,1)}g)`:''}`).join('; ');
+function kpVHistDiff(h){if(!h.days)return'<div class="small muted">Đang đối chiếu với thực đơn RoseKids…</div>';const FM=kpFoodMap()||{},G={nt:'Nhà trẻ',mg:'Mẫu giáo'};
+  const D=h.days.filter(d=>d.isNew||d.L.length),same=h.days.length-D.length,sd=D.filter(d=>d.on).length,sm=(h.dd||[]).filter(r=>r.on).length;
+  return`<div class="stack" style="gap:6px"><h4 style="margin:6px 0 0">1. Định mức g/trẻ trong thực đơn ngày</h4>
+    <div class="kp-warn small">${h.appErr?`Chưa đọc được thực đơn RoseKids (${esc(h.appErr)}). `:''}${h.days.length} thực đơn SC: <b>${same}</b> khớp RoseKids, <b>${D.filter(d=>!d.isNew).length}</b> khác g/trẻ, <b>${D.filter(d=>d.isNew).length}</b> RoseKids chưa có. Đang chọn <b>${sd}</b> thực đơn ghi theo SC; thực đơn bỏ chọn giữ nguyên RoseKids. Thực đơn khớp thì không ghi lại.</div>
+    <div class="row" style="gap:8px"><button class="btn" data-kp="hXls">📊 Xuất Excel chênh lệch</button><button class="btn" data-kp="hDAll">Chọn hết / bỏ hết ngày</button>${(h.dd||[]).length?'<button class="btn" data-kp="hMAll">Chọn hết / bỏ hết món</button>':''}</div>
+    ${D.length?`<div class="tablewrap" style="max-height:50vh"><table class="kp-t"><thead><tr><th>STT</th><th>Ngày</th><th>Chọn</th><th>Nhóm</th><th>Calo RoseKids</th><th>Calo SC</th><th>Thực phẩm khác g/trẻ (RoseKids → SC)</th></tr></thead><tbody>
+      ${D.map((d,i)=>`<tr><td class="c">${i+1}</td><td>${fmtD(d.date)}</td><td class="c"><input type="checkbox" data-khd="${esc(d.id)}"${d.on?' checked':''}></td><td>${G[d.g]||d.g}</td><td class="n">${d.isNew?'':kpF(d.cAp,0)}</td><td class="n">${kpF(d.cSc,0)}</td>
+        <td class="wr small">${d.isNew?'<i>RoseKids chưa có thực đơn ngày này</i>':d.L.slice(0,8).map(x=>`${esc(x.name)} ${x.a==null?'(không có)':kpF(x.a,1)} → ${x.b==null?'(không có)':kpF(x.b,1)}`).join('; ')+(d.L.length>8?` … (${d.L.length} thực phẩm)`:'')}</td></tr>`).join('')}</tbody></table></div>`:''}
+    <h4 style="margin:6px 0 0">2. Định lượng món ăn (Thư viện món ăn)</h4>
+    <div class="kp-warn small">SC không ghi g/trẻ trong món, nên em tính lại từ các thực đơn SC vừa nhận: thực phẩm tươi gắn vào món có tên chứa tên thực phẩm, g/trẻ là trung vị các ngày (thực phẩm kho không đưa vào món). ${(h.dd||[]).length?`<b>${h.dd.length}</b> món khác định lượng hiện có, đang chọn <b>${sm}</b> món ghi theo SC.`:'Định lượng các món đã khớp thực đơn SC.'}</div>
+    ${(h.dd||[]).length?`<div class="tablewrap" style="max-height:50vh"><table class="kp-t"><thead><tr><th>STT</th><th>Tên món ăn</th><th>Chọn</th><th>Số ngày có món</th><th>RoseKids đang dùng</th><th>Theo thực đơn SC</th></tr></thead><tbody>
+      ${h.dd.map((r,i)=>`<tr><td class="c">${i+1}</td><td class="wr"><b>${esc(r.name)}</b></td><td class="c"><input type="checkbox" data-khm="${i}"${r.on?' checked':''}></td><td class="n">${r.n}</td><td class="wr small">${esc(kpItTxt(r.old,FM))||'<i>chưa có</i>'}</td><td class="wr small">${esc(kpItTxt(r.items,FM))}</td></tr>`).join('')}</tbody></table></div>`:''}</div>`}
+document.addEventListener('change',e=>{const h=kpS().hist;if(!h)return;const t=e.target.closest('[data-khd],[data-khm]');if(!t)return;
+  if(t.dataset.khd){const d=(h.days||[]).find(x=>x.id===t.dataset.khd);if(d)d.on=t.checked}else{const r=h.dd?.[+t.dataset.khm];if(r)r.on=t.checked}kpRender()});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-kp="hXls"],[data-kp="hDAll"],[data-kp="hMAll"]');const h=kpS().hist;if(!b||!h)return;const a=b.dataset.kp;
+  if(a==='hXls'){kpHistXls(h);return}const L=a==='hDAll'?(h.days||[]).filter(d=>d.isNew||d.L.length):h.dd||[],v=!L.every(x=>x.on);L.forEach(x=>x.on=v);kpRender()});
+async function kpHistXls(h){if(!h.days)return;const FM=kpFoodMap()||{},G={nt:'Nhà trẻ',mg:'Mẫu giáo'},T=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',sub=`Thực đơn SC từ ${fmtD(h.from)} đến ${fmtD(h.to)} · đọc lúc ${new Date(h.at).toLocaleString('vi-VN')}`;
+  const D=h.days.filter(d=>d.isNew||d.L.length);
+  const r1=[[T],['CHÊNH LỆCH ĐỊNH MỨC G/TRẺ THỰC ĐƠN NGÀY: ROSEKIDS VÀ SC'],[sub],['STT','Ngày','Nhóm','Thực phẩm','g/trẻ RoseKids','g/trẻ SC','Chênh (SC − RoseKids)','Ghi theo SC']],s1=[17,2,15,4];
+  let k=0;for(const d of D){const L=d.isNew?[{name:'(RoseKids chưa có thực đơn ngày này)',a:null,b:null}]:d.L;for(const x of L){k++;r1.push([k,fmtD(d.date),G[d.g]||d.g,x.name,x.a??'',x.b??'',x.a!=null&&x.b!=null?kpR2(x.b-x.a):'',d.on?'Có':'Không']);s1.push([7,7,8,8,[9,'0.0'],[9,'0.0'],[11,'0.0'],7])}}
+  const r2=[[T],['TỔNG HỢP THEO NGÀY'],[sub],['STT','Ngày','Nhóm','Calo RoseKids','Calo SC','Số thực phẩm khác g/trẻ','Ghi theo SC']],s2=[17,2,15,4];
+  D.forEach((d,i)=>{r2.push([i+1,fmtD(d.date),G[d.g]||d.g,d.isNew?'':kpR2(d.cAp),kpR2(d.cSc),d.isNew?'Chưa có':d.L.length,d.on?'Có':'Không']);s2.push([7,7,8,[9,'#,##0'],[9,'#,##0'],7,7])});
+  const r3=[[T],['ĐỊNH LƯỢNG MÓN ĂN: ROSEKIDS VÀ TÍNH THEO THỰC ĐƠN SC'],[sub],['STT','Món ăn','Số ngày có món','RoseKids đang dùng','Theo thực đơn SC','Ghi theo SC']],s3=[17,2,15,4];
+  (h.dd||[]).forEach((r,i)=>{r3.push([i+1,r.name,r.n,kpItTxt(r.old,FM),kpItTxt(r.items,FM),r.on?'Có':'Không']);s3.push([7,8,7,8,8,7])});
+  const mg=n=>[[0,0,0,n],[1,0,1,n],[2,0,2,n]];
+  await rkXlsx([{name:'Chi tiet thuc pham',rows:r1,sty:s1,merges:mg(7),widths:[6,12,11,34,13,13,14,10],freeze:4,printRows:[3,3]},{name:'Theo ngay',rows:r2,sty:s2,merges:mg(6),widths:[6,12,11,13,13,14,10],freeze:4,printRows:[3,3]},
+    {name:'Dinh luong mon',rows:r3,sty:s3,merges:mg(5),widths:[6,34,10,50,50,10],freeze:4,landscape:true,printRows:[3,3]}],`Chenh lech dinh muc RoseKids - SC ${h.from}_${h.to}.xlsx`)}
 function kpVHist(){const h=kpS().hist;if(!h)return'';const ms=Object.values(h.menus);
   const by={};for(const m of ms){const k=m.date.slice(0,7);const x=by[k]=by[k]||{nt:0,mg:0,lines:0,ck:0,pn:0};x[m.g]++;x.lines+=m.lines.length}
   for(const iso of Object.keys(h.checks)){const x=by[iso.slice(0,7)];if(x)x.ck++}for(const p of h.nhap){const k=p.date.slice(0,7);(by[k]=by[k]||{nt:0,mg:0,lines:0,ck:0,pn:0}).pn++}
@@ -18471,15 +18521,25 @@ function kpVHist(){const h=kpS().hist;if(!h)return'';const ms=Object.values(h.me
     ${h.noFood.length?`<div class="kp-warn small">${h.noFood.length} thực phẩm trong thực đơn chưa có ở tab Thực phẩm (${esc(h.noFood.slice(0,8).join(', '))}${h.noFood.length>8?'…':''}): vẫn ghi, nhưng nên bấm “Gửi dữ liệu khẩu phần” trên SC trước để có đơn vị tính và thành phần dinh dưỡng.</div>`:''}
     ${h.noName?`<div class="kp-warn small">${h.noName} món trong thực đơn chưa có ở Thư viện món ăn nên chưa có tên. Cô bấm “Gửi dữ liệu khẩu phần sang RoseKids” trên SC, ghi vào RoseKids, rồi nhận lại phần này.</div>`:''}
     ${noL?`<div class="kp-warn small">${noL} phiếu nhập chưa đọc được chi tiết: ghi phần đầu phiếu, cô mở phiếu bổ sung sau.</div>`:''}
-    <p class="small muted" style="margin:0">Ghi vào RoseKids sẽ thay thực đơn, sổ kiểm thực và phiếu nhập (của SC) cùng ngày đã có trong RoseKids. Phiếu kê chợ, sổ trẻ thực ăn, sổ tính tiền chợ, kho và báo cáo tự tính lại theo dữ liệu này.</p>
-    <div class="row" style="gap:8px"><button class="btn pri" data-kp="histOk" ${kpS().busy?'disabled':''}>💾 Ghi vào RoseKids</button><button class="btn" data-kp="histX">Bỏ</button></div></section>`}
-async function kpHistSave(){const st=kpS(),h=st.hist;if(!h||st.busy)return;st.busy=true;kpRender();
+    ${kpVHistDiff(h)}
+    <p class="small muted" style="margin:0">Ghi vào RoseKids: thực đơn ngày cô chọn ở bảng 1 được thay bằng thực đơn SC (thực đơn khớp hoặc bỏ chọn giữ nguyên), định lượng món cô chọn ở bảng 2 ghi theo SC; sổ kiểm thực và phiếu nhập (của SC) cùng ngày được thay. Em hỏi lại và sao lưu trước khi ghi. Phiếu kê chợ, sổ trẻ thực ăn, sổ tính tiền chợ, kho và báo cáo tự tính lại theo dữ liệu này.</p>
+    <div class="row" style="gap:8px"><button class="btn pri" data-kp="histOk" ${kpS().busy||!h.days?'disabled':''}>💾 Sao lưu và ghi vào RoseKids</button><button class="btn" data-kp="histX">Bỏ</button></div></section>`}
+async function kpHistSave(){const st=kpS(),h=st.hist;if(!h||st.busy)return;if(!h.days){toast('Em đang đối chiếu với thực đơn RoseKids, cô đợi vài giây.');return}
+  // cô dặn 04/12/2026: chỉ ghi thực đơn, món cô chọn; hỏi xác nhận và sao lưu trước khi ghi đè
+  const W=new Set(h.days.filter(d=>d.on&&(d.isNew||d.L.length)).map(d=>d.id)),rep=h.days.filter(d=>W.has(d.id)&&!d.isNew).map(d=>d.id),DD=(h.dd||[]).filter(r=>r.on);
+  if(!await askYes(`Ghi dữ liệu SC vào RoseKids?\n• Thực đơn ngày: ghi ${W.size} thực đơn (thay ${rep.length} thực đơn RoseKids đang khác SC, thêm ${W.size-rep.length} thực đơn mới); giữ nguyên ${h.days.length-W.size} thực đơn.\n• Định lượng món: ghi theo SC ${DD.length} món.\n• Sổ kiểm thực ${Object.keys(h.checks).length} ngày, ${h.nhap.length} phiếu nhập kho.\nTrước khi ghi em sao lưu các thực đơn bị thay (tải file về máy) và danh mục món ăn.`,'Sao lưu và ghi'))return;
+  st.busy=true;kpRender();
   try{const at=new Date().toISOString(),by=S.meId||'',ops=[];
-    for(const [id,m] of Object.entries(h.menus)){const x={...m,at,by};x.lines=x.lines.map(l=>{const o={...l};if(o.n===null)delete o.n;return o});ops.push(['kpMenu/'+id,x])}
+    if(rep.length){const B=Object.fromEntries(rep.map(id=>[id,h.app[id]])),js=JSON.stringify(B,(k,v)=>v&&typeof v==='object'&&typeof v.toDate==='function'?v.toDate().toISOString():v);
+      dlSave(new Blob([js],{type:'application/json'}),`Sao luu thuc don RoseKids truoc khi ghi SC ${at.slice(0,10)}.json`);
+      if(js.length<900000)await S.db.doc('kpLib/menuBakSc').set({json:js,n:rep.length,at,by})}
+    if(DD.length)await kpScBackup();
+    for(const [id,m] of Object.entries(h.menus)){if(!W.has(id))continue;const x={...m,at,by};x.lines=x.lines.map(l=>{const o={...l};if(o.n===null)delete o.n;return o});ops.push(['kpMenu/'+id,x])}
     for(const [iso,C] of Object.entries(h.checks))ops.push(['kpCheck/'+iso,{...C,at,by,sc:true}]);
     for(const p of h.nhap){const {id,noLines,...x}=p;ops.push(['kpNhap/'+id,{...x,at,by}])}
     for(let i=0;i<ops.length;i+=400){const b=S.db.batch();for(const [path,data] of ops.slice(i,i+400))b.set(S.db.doc(path),data);await b.commit();st.msg=`Đang ghi… ${Math.min(ops.length,i+400)}/${ops.length}`;kpRender()}
-    if(st.ed&&!st.ed.dirty)st.ed=null;st.msg=`Đã ghi ${Object.keys(h.menus).length} thực đơn ngày, sổ kiểm thực ${Object.keys(h.checks).length} ngày và ${h.nhap.length} phiếu nhập kho từ SC.`;st.err='';st.hist=null}
+    if(DD.length)await kpListPut('dishes',L=>{const M=Object.fromEntries(DD.map(r=>[r.id,r.items]));return L.map(d=>M[d.id]?{...d,items:M[d.id].map(o=>({...o})),itemsSc:at}:d)});
+    if(st.ed&&!st.ed.dirty)st.ed=null;st.msg=`Đã sao lưu rồi ghi ${W.size} thực đơn ngày theo SC (giữ nguyên ${h.days.length-W.size}), định lượng ${DD.length} món, sổ kiểm thực ${Object.keys(h.checks).length} ngày và ${h.nhap.length} phiếu nhập kho từ SC.`;st.err='';st.hist=null}
   catch(e){st.err='Chưa ghi được: '+kpErr(e)}st.busy=false;kpRender()}
 document.addEventListener('click',e=>{const x=e.target.closest('[data-evx]'),bg=e.target.classList&&e.target.classList.contains('kp-ov');if(x||bg){kpS().evOpen=x?x.dataset.evx==='open':false;kpRender();return}});
 document.addEventListener('click',e=>{const b=e.target.closest('[data-kp="histOk"],[data-kp="histX"]');if(!b)return;if(b.dataset.kp==='histOk')kpHistSave();else{kpS().hist=null;render()}});
