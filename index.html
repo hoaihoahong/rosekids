@@ -16604,7 +16604,8 @@ function kpVMenu(cfg){const st=kpS();const E=kpEdit(cfg);if(E===undefined)return
   const menuV=`<div class="kp-meals">${meals}</div>${svcSec}`;
   const nL=m.lines.length,nD=m.dishes.length,sub=['tp','mon','dd'].includes(st.sub)?st.sub:'tp';
   const subT=`<div class="kp-stab kp-noprint">${[['tp',`🧺 Thực phẩm <i>${nL}</i>`],['mon',`🍽 Món ăn <i>${nD}</i>`],['dd',`📊 Dinh dưỡng <i class="${cc}">${cj}</i>`]].map(([k,l])=>`<button data-kp="sub" data-v="${k}" class="${k===sub?'on':''}">${l}</button>`).join('')}</div>`;
-  const body=sub==='mon'?menuV:sub==='dd'?nutV:`${kpVHd(cfg)}<div class="stack">${tbl}${kpVBal(m,R,FM,cfg)}</div>`;
+  const mis=kpDishMis(m,FM),misV=mis.length?`<div class="kp-warn kp-noprint">⚠️ Thư viện món ăn có thực phẩm không liên quan đến tên món (Cân đối, Cân tiếp sẽ bù theo định lượng này): ${mis.map(x=>`món <b>${esc(x.dish)}</b> có <b>${esc(x.food)}</b> ${kpF(x.g,2)} g/trẻ`).join('; ')}. Cô kiểm tra, sửa định lượng món ở Thư viện món ăn.</div>`:'';
+  const body=sub==='mon'?misV+menuV:sub==='dd'?nutV:`${misV}${kpVHd(cfg)}<div class="stack">${tbl}${kpVBal(m,R,FM,cfg)}</div>`;
   return`${bar}${dl}${kpi}${subT}${body}${st.evOpen?kpEvModal(R):''}`}
 // kết quả Đánh giá thực đơn hiện ngay đầu trang (Calo + tỷ lệ Đạm, Béo, Đường), tính lại mỗi lần sửa
 function kpEvTop(R,m,cfg,FM){const ok=(v,a,b)=>v<a-1e-9?'Thiếu':v>b+1e-9?'Thừa':'Đạt',cls=j=>j==='Đạt'?'kp-ok':'kp-lo';
@@ -16665,6 +16666,13 @@ const kpKhoBal=f=>{const n=f?.n||[];if(!n.some(v=>+v)||KP_KHO_SPICE.test(f.name|
 const KP_FAT_RE=/^thit (heo )?(ba chi|ba roi|nac dam)|^thit heo mo\b/,KP_BAL_FATG=[15,20],KP_FAT_ORD=f=>{const t=hpNorm(f.name||'');return/ba chi|ba roi/.test(t)?0:/nac dam/.test(t)?1:2};
 const KP_BAL_DEC=0.5,KP_BAL_X=1.5,KP_BAL_XS=[1.5,2,2.5,3],KP_DU_MAX=10000,KP_DU_AIM=[1000,9000];
 // o.tb: Cân tiếp — chỉnh hàng Cửa hàng Thái Bình (được tăng hoặc bớt dòng Thái Bình đang có); chỉ thiếu mới chỉnh thêm kho (dầu, gạo…); không đụng CO.OP; ưu tiên mọi chỉ tiêu Đạt
+// cô dặn (04/12/2026): món ở Thư viện món ăn (lấy từ SC) có thực phẩm động vật không liên quan tên món (Tôm rim thịt ghi Tim heo 26,98 g):
+// không tự bỏ, chỉ cảnh báo cô. Thực phẩm đạm động vật ≥ 10 g/100 g (thịt, cá, tôm, trứng, nội tạng) mà không có chữ nào chung với tên món
+const KP_MIS_SW=new Set(['loai','kg','g','gr','vdd','tuoi','sach','nguyen','con','tn990','vs990','cp','vissan','500g','1kg']);
+const kpMisW=s=>hpNorm(s).split(/[^a-z0-9]+/).filter(w=>w&&!/^\d/.test(w)&&!KP_MIS_SW.has(w));
+function kpDishMis(m,FM){const out=[],seen=new Set();for(const d of m?.dishes||[]){const dish=kpDishById(d.d)||(kpDishes()||[]).find(x=>x.name===d.name);if(!dish)continue;const dw=new Set(kpMisW(dish.name));
+    for(const it of dish.items||[]){const f=FM?.[it.f];if(!f||!((+f.n?.[0]||0)>=10))continue;const g=m.g==='nt'&&it.gNt!=null&&it.gNt!==''?+it.gNt:+it.g||0;if(!(g>0))continue;
+      if(kpMisW(f.name).some(w=>dw.has(w)))continue;const k=dish.name+'|'+f.name;if(seen.has(k))continue;seen.add(k);out.push({dish:dish.name,food:f.name,g})}}return out}
 // trần g/trẻ (phần ăn được) cho một thực phẩm khi cân đối, để app không đề xuất lượng vô lý (vd 500 g thanh long, 28 g tỏi, 30 g dầu)
 function kpCapG(f,g,sub){const t=' '+hpNorm(f?.name||'')+' ',n=f?.n||[],P=(+n[0]||0)+(+n[1]||0),L=(+n[2]||0)+(+n[3]||0),G=+n[4]||0,nt=g==='nt';
   if(/ (hanh|toi|gung|ot|sa|ngo|rau mui|thi la|tieu|nghe|bot ngot|hat nem|muoi|nuoc mam|nuoc tuong|bot canh|mat ong|duong)[ ,(]/.test(t))return 5;
@@ -16836,6 +16844,7 @@ async function kpBalMore(E,cfg,FM){const st=kpS();if(st.busy)return;const msg=[]
   // còn dư quá 10.000 đ mà không thêm được thực phẩm (dinh dưỡng đã sát ngưỡng): tăng đơn giá hàng Thái Bình trong mức ±5% (cô dặn 04/12/2026)
   const pr=kpBalPrice(MM.map(x=>x[2]),cfg,FM);if(pr.length){for(const [g,nm,m] of MM){if(!pr.ch.has(m))continue;if(!save.includes(m))save.push(m);if(m===E.m)E.dirty=true}
     msg.push('tăng giá Thái Bình trong mức ±5%: '+pr.join(', ')+' → dư cả nhóm '+MM.map(([g,nm,m])=>nm+' '+hpMoney(Math.round(kpCalc(m,cfg,FM).duAll))+' đ').join(', '))}
+  {const mis=kpDishMis(E.m,FM);if(mis.length)msg.push('⚠️ Thư viện món ăn: '+mis.map(x=>'món '+x.dish+' có '+x.food+' (không liên quan tên món)').join(', ')+', cô kiểm tra định lượng món')}
   if(!save.length){st.msg='Cân tiếp: '+msg.join('; ')+'.';kpRender();return}
   st.busy=true;st.balOv=null;st.balHide=kpBalOvK(E.m);kpRender();
   try{for(const m of save){await kpSaveMenu(m);if(m===E.m){E.dirty=false;E.saved=true}}
