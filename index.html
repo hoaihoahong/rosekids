@@ -16846,8 +16846,8 @@ async function kpBalMore(E,cfg,FM){const st=kpS();if(st.busy)return;const msg=[]
 // dinh dưỡng không đổi; nhóm nào cũng giữ dư không âm (nhóm đang dư ít thì không giảm thêm dưới KP_DU_AIM[0]). Trả về danh sách thực phẩm đã tăng giá (kèm .ch: các thực đơn có đổi)
 function kpBalPrice(Ms,cfg,FM){const out=[];out.ch=new Set();out.f=new Map();const Q=Ms.map(m=>{const R=kpCalc(m,cfg,FM);return{m,N:R.N,du:R.duAll}});
   if(!Q.some(q=>q.du>KP_DU_MAX))return out;
-  const K=new Map();for(const q of Q)for(const l of q.m.lines||[]){if(l.kho||kpSrc(l)!=='tb'||!(+l.price>0))continue;const f=FM[l.f],p0=f?.pCan?.d===q.m.date&&+f.pCan.p0>0?+f.pCan.p0:+f?.price||0,b=kpTbBand({price:p0});if(!b)continue;
-    const k=kpPriceK(l,FM),o=K.get(k)||{k,name:l.name||f.name,p:+l.price,max:b[1],q:new Map(),L:[],F:new Map()};o.F.set(f.id,p0);o.p=Math.max(o.p,+l.price);o.max=Math.min(o.max,b[1]);o.q.set(q,(o.q.get(q)||0)+kpLine(l,q.N).buy);o.L.push([q,l]);K.set(k,o)}
+  const K=new Map();for(const q of Q)for(const l of q.m.lines||[]){if(l.kho||kpSrc(l)!=='tb'||!(+l.price>0))continue;if(l.pm){K.set(kpPriceK(l,FM),{pm:1,q:new Map(),L:[],F:new Map(),p:0,max:0});continue}const f=FM[l.f],p0=f?.pCan?.d===q.m.date&&+f.pCan.p0>0?+f.pCan.p0:+f?.price||0,b=kpTbBand({price:p0});if(!b)continue;
+    const k=kpPriceK(l,FM);if(K.get(k)?.pm)continue;const o=K.get(k)||{k,name:l.name||f.name,p:+l.price,max:b[1],q:new Map(),L:[],F:new Map()};o.F.set(f.id,p0);o.p=Math.max(o.p,+l.price);o.max=Math.min(o.max,b[1]);o.q.set(q,(o.q.get(q)||0)+kpLine(l,q.N).buy);o.L.push([q,l]);K.set(k,o)}
   const over=q=>q.du>KP_DU_MAX,fl=new Map(Q.map(q=>[q,Math.min(q.du,KP_DU_AIM[0])]));
   // ưu tiên thực phẩm mua nhiều ở nhóm còn dư (tăng giá ít mà tiêu được nhiều)
   const L=[...K.values()].filter(o=>o.max>o.p).sort((a,b)=>[...b.q].filter(([q])=>over(q)).reduce((s,[,v])=>s+v,0)-[...a.q].filter(([q])=>over(q)).reduce((s,[,v])=>s+v,0));
@@ -16862,7 +16862,7 @@ function kpBalNudge(m,cfg,FM){const N=+m.siso||0;if(!(N>0))return 0;const EVR0=[
   // dòng Thái Bình chưa ghi Thực mua (tính từ g/trẻ) cũng nhích được: lấy số mua đang hiện rồi ghi hẳn vào Thực mua
   const TBL=()=>(m.lines||[]).filter(l=>!l.kho&&kpSrc(l)==='tb'&&FM[l.f]&&kpIsTB(FM[l.f])&&+l.price>0);
   const step=(l,d)=>{const ug=+l.ug||kpUg(l.unit||'')||1000,w=Math.min(99,Math.max(0,+l.waste||0)),cur=kpLine(l,N).buy,nb=kpR3(cur+d);if(nb<0||nb<(cur-(+l.balBuy||0))*0.5-1e-9)return false;
-    const dg=kpR2(nb*(1-w/100)*ug/N)-(+l.g||0);l.buy=nb;l.balBuy=kpR3((+l.balBuy||0)+d);l.g=kpR2((+l.g||0)+dg);l.bal=kpR2((+l.bal||0)+dg);return true};
+    const dg=kpR2(nb*(1-w/100)*ug/N)-(+l.g||0);l.buy=nb;delete l.bm;l.balBuy=kpR3((+l.balBuy||0)+d);l.g=kpR2((+l.g||0)+dg);l.bal=kpR2((+l.bal||0)+dg);return true};
   let R=kpCalc(m,cfg,FM),n=0;
   for(let k=0;k<40&&!kpBalOk(R);k++){const b0=bad(R);let best=null;
     for(const l of TBL()){const st=kpUnitW(l.unit)?0.1:1;for(const d of [st,-st]){const t=JSON.parse(JSON.stringify(m)),tl=t.lines[m.lines.indexOf(l)];if(!step(tl,d))continue;const Rt=kpCalc(t,cfg,FM);if(Rt.duAll<0)continue;
@@ -16870,8 +16870,8 @@ function kpBalNudge(m,cfg,FM){const N=+m.siso||0;if(!(N>0))return 0;const EVR0=[
     if(!best)break;step(m.lines[best.i],best.d);R=kpCalc(m,cfg,FM);n++}
   return kpBalOk(R)?n:-n}
 // mỗi dòng ghi lại phần cân đối đã thêm (bal: g/trẻ, balBuy: thực mua, balNew: dòng do cân đối tạo) để bấm Bỏ phần cân đối
-function kpBalApply(m,rows){for(const r of rows){const l=m.lines.find(x=>x.f===r.tb.id&&kpSrc(x)!=='coop');if(l&&!l.kho&&(r.pOv||kpIsTB(r.tb)&&+r.tb.price>0))l.price=kpTbClamp(kpFoodMap()?.[r.tb.id],+r.tb.price||0);
-    if(l){l.g=kpR2((+l.g||0)+r.g);l.bal=kpR2((+l.bal||0)+r.g);if(l.buy!=null&&l.buy!==''){l.buy=kpR3(+l.buy+r.buy);l.balBuy=kpR3((+l.balBuy||0)+r.buy)}}
+function kpBalApply(m,rows){for(const r of rows){const l=m.lines.find(x=>x.f===r.tb.id&&kpSrc(x)!=='coop');if(l&&!l.kho&&!l.pm&&(r.pOv||kpIsTB(r.tb)&&+r.tb.price>0))l.price=kpTbClamp(kpFoodMap()?.[r.tb.id],+r.tb.price||0);
+    if(l){l.g=kpR2((+l.g||0)+r.g);l.bal=kpR2((+l.bal||0)+r.g);if(l.buy!=null&&l.buy!==''){l.buy=kpR3(+l.buy+r.buy);if(Math.abs(r.buy)>1e-9)delete l.bm;l.balBuy=kpR3((+l.balBuy||0)+r.buy)}}
     else if(r.g>0)m.lines.push({f:r.tb.id,name:r.tb.name,unit:r.tb.unit||'',ug:+r.tb.ug||kpUg(r.tb.unit||''),g:r.g,waste:+r.tb.waste||0,price:+r.tb.price||0,kho:!!r.tb.kho,n:r.tb.n||null,bal:r.g,balNew:1})}
   // Cân tiếp bớt hết một dòng Thái Bình: bỏ dòng đó
   m.lines=m.lines.filter(l=>l.kho||+l.g>0.005||(l.buy!=null&&l.buy!==''&&+l.buy>0));kpTbRound(m)}
@@ -16879,8 +16879,8 @@ function kpBalApply(m,rows){for(const r of rows){const l=m.lines.find(x=>x.f===r
 // đơn giá chẵn 100 đ (180.050 → 180.000; 168.230 → 168.200); làm tròn xuống mà thấp hơn mức −5% thì lấy số chẵn 100 đ gần nhất còn trong mức
 const kpTbP=(f,v)=>{v=+v||0;if(v<1000)return v;let p=Math.floor(v/100+1e-9)*100;const b=kpTbBand(f);if(b&&p<b[0])p=Math.ceil(b[0]/100)*100;if(b&&p>b[1])p=v;return p};
 function kpTbRound(m){const FM=kpFoodMap()||{},N=+m.siso||0;for(const l of m.lines||[]){if(l.kho||kpSrc(l)!=='tb')continue;const f=FM[l.f];
-    if(+l.price>0)l.price=kpTbP(f,l.price);
-    if(l.buy==null||l.buy===''||!kpUnitW(l.unit)||!(N>0))continue;let nb=Math.floor(+l.buy*10+1e-6)/10;if(nb<0.1&&+l.buy>0)nb=0.1;nb=kpR3(nb);if(Math.abs(nb-+l.buy)<1e-9)continue;
+    if(+l.price>0&&!l.pm)l.price=kpTbP(f,l.price);
+    if(l.bm||l.buy==null||l.buy===''||!kpUnitW(l.unit)||!(N>0))continue;let nb=Math.floor(+l.buy*10+1e-6)/10;if(nb<0.1&&+l.buy>0)nb=0.1;nb=kpR3(nb);if(Math.abs(nb-+l.buy)<1e-9)continue;
     const ug=+l.ug||kpUg(l.unit||'')||1000,w=Math.min(99,Math.max(0,+l.waste||0)),d=kpR3(nb-+l.buy),g=kpR2(nb*(1-w/100)*ug/N),dg=kpR2(g-(+l.g||0));
     l.buy=nb;l.g=g;if(l.balBuy!=null)l.balBuy=kpR3(+l.balBuy+d);if(l.bal!=null)l.bal=kpR2(+l.bal+dg)}}
 function kpBalUndo(m){let n=0;m.lines=(m.lines||[]).filter(l=>{if(l.bal==null&&l.balBuy==null)return true;n++;if(l.balNew)return false;
@@ -17050,7 +17050,7 @@ async function kpHdSave(){const st=kpS(),H=st.hd,cfg=kpCfg(),FM=kpFoodMap()||{};
         // hàng theo hóa đơn là hàng mua trong ngày, không xuất kho (kể cả thực phẩm danh mục đánh dấu kho như sữa chua Nuvi)
         if(!l){l={f,name:food?.name||'',unit:food?.unit||'',ug:+food?.ug||kpUg(food?.unit||''),g:0,waste:+food?.waste||0,price,kho:false};m.lines.push(l)}
         l.kho=false;l.buy=kpR3(o.q);l.price=price;l.sup=hdSup;delete l.bal;delete l.balBuy;delete l.balNew;const N=+m.siso||0,w=Math.min(99,Math.max(0,+l.waste||0));if(N>0)l.g=kpR2(l.buy*(1-w/100)*(+l.ug||1000)/N)}
-      const lines=m.lines.map(l=>{const o={f:l.f,name:l.name||'',unit:l.unit||'',ug:+l.ug||1000,g:kpR2(l.g),waste:+l.waste||0,price:+l.price||0,kho:!!l.kho};if(l.sup)o.sup=l.sup;if(l.bal!=null)o.bal=+l.bal;if(l.balBuy!=null)o.balBuy=+l.balBuy;if(l.balNew)o.balNew=1;if(l.n)o.n=l.n;if(l.buy!=null&&l.buy!=='')o.buy=+l.buy;return o});
+      const lines=m.lines.map(l=>{const o={f:l.f,name:l.name||'',unit:l.unit||'',ug:+l.ug||1000,g:kpR2(l.g),waste:+l.waste||0,price:+l.price||0,kho:!!l.kho};if(l.sup)o.sup=l.sup;if(l.bal!=null)o.bal=+l.bal;if(l.balBuy!=null)o.balBuy=+l.balBuy;if(l.balNew)o.balNew=1;if(l.pm)o.pm=1;if(l.bm)o.bm=1;if(l.n)o.n=l.n;if(l.buy!=null&&l.buy!=='')o.buy=+l.buy;return o});
       const hd=[...new Set([...(m.hd||[]),id])];
       const cNo=[...new Set([...String(m.hdCoop||'').split(/\s*,\s*/),isCoop?String(H.no||'').trim():''].filter(Boolean))].join(', ');
       b.set(S.db.doc('kpMenu/'+H.date+'_'+g),{date:H.date,g,siso:+m.siso||0,tien:+m.tien||0,dishes:m.dishes||[],lines,svc:m.svc||[],hd,hdCoop:cNo,hdTb:m.hdTb||'',xf:m.xf||[],at,by,upd:firebase.firestore.FieldValue.serverTimestamp()});done[g]=Object.keys(per).length}
@@ -17120,7 +17120,7 @@ async function kpSave(){const st=kpS(),E=st.ed;if(!E||st.busy)return;const m=E.m
 // ghi một thực đơn ngày (một nhóm) lên Firestore; số hóa đơn là của cả ngày nên ghi luôn sang nhóm kia (nếu đã có thực đơn)
 async function kpSaveMenu(m){const id=m.date+'_'+m.g;kpMergeTb(m);
   for(const l of m.lines||[])if(l.kho){const k=kpKhoL(m,l);if(k.fifo)l.price=Math.round(k.price)}
-  const lines=m.lines.map(l=>{const o={f:l.f,name:l.name||'',unit:l.unit||'',ug:+l.ug||1000,g:kpR2(l.g),waste:+l.waste||0,price:+l.price||0,kho:!!l.kho};if(l.sup)o.sup=l.sup;if(l.bal!=null)o.bal=+l.bal;if(l.balBuy!=null)o.balBuy=+l.balBuy;if(l.balNew)o.balNew=1;if(l.n)o.n=l.n;if(l.buy!=null&&l.buy!=='')o.buy=+l.buy;return o});
+  const lines=m.lines.map(l=>{const o={f:l.f,name:l.name||'',unit:l.unit||'',ug:+l.ug||1000,g:kpR2(l.g),waste:+l.waste||0,price:+l.price||0,kho:!!l.kho};if(l.sup)o.sup=l.sup;if(l.bal!=null)o.bal=+l.bal;if(l.balBuy!=null)o.balBuy=+l.balBuy;if(l.balNew)o.balNew=1;if(l.pm)o.pm=1;if(l.bm)o.bm=1;if(l.n)o.n=l.n;if(l.buy!=null&&l.buy!=='')o.buy=+l.buy;return o});
   try{const hdTb=String(m.hdTb||'').trim(),hdCoop=String(m.hdCoop||'').trim();
     await S.db.doc('kpMenu/'+id).set({date:m.date,g:m.g,siso:+m.siso||0,tien:+m.tien||0,dishes:m.dishes,lines,svc:m.svc||[],hd:m.hd||[],hdTb,hdCoop,xf:m.xf||[],at:new Date().toISOString(),by:S.meId||'',upd:firebase.firestore.FieldValue.serverTimestamp()});
     // số hóa đơn là của cả ngày: ghi luôn sang nhóm kia (nếu đã có thực đơn)
@@ -17129,9 +17129,9 @@ async function kpSaveMenu(m){const id=m.date+'_'+m.g;kpMergeTb(m);
 // cô dặn (04/12/2026): cùng ngày, cùng thực phẩm thì Nhà trẻ và Mẫu giáo chung 1 đơn giá. Ghi (hoặc cân) nhóm này xong thì
 // cập nhật đơn giá thực phẩm chợ (không phải kho, giá kho theo FIFO) cùng tên, cùng ĐVT, cùng nhà cung cấp ở thực đơn nhóm kia.
 const kpPriceK=(l,FM)=>{const f=FM[l.f]||{},sup=l.sup||f.sup||'';return kpTbNK(l.name||f.name||'')+'|'+hpNorm(l.unit||f.unit||'')+'|'+(kpIsTB({sup})?'tb':hpNorm(sup))};
-async function kpSyncPrice(m,lines){const FM=kpFoodMap()||{},P=new Map();for(const l of lines)if(!l.kho&&+l.price>0)P.set(kpPriceK(l,FM),+l.price);if(!P.size)return;
+async function kpSyncPrice(m,lines){const FM=kpFoodMap()||{},P=new Map();for(const l of lines)if(!l.kho&&+l.price>0)P.set(kpPriceK(l,FM),{p:+l.price,pm:!!l.pm});if(!P.size)return;
   for(const [g] of KP_G){if(g===m.g)continue;const o=kpMenuOf(m.date,g);if(!o?.lines?.length)continue;let ch=0;
-    const L=o.lines.map(l=>{if(l.kho)return l;const p=P.get(kpPriceK(l,FM));if(p==null||p===+l.price)return l;ch=1;return{...l,price:p}});
+    const L=o.lines.map(l=>{if(l.kho)return l;const x=P.get(kpPriceK(l,FM));if(x==null||x.p===+l.price&&!!l.pm===x.pm)return l;ch=1;const n={...l,price:x.p};if(x.pm)n.pm=1;else delete n.pm;return n});
     if(ch)await S.db.doc('kpMenu/'+m.date+'_'+g).set({lines:L},{merge:true})}}
 // gộp các dòng Cửa hàng Thái Bình trùng tên, cùng ĐVT (SC có bản trùng tên: BANHPHO / BANHPHO_VDD) thành 1 dòng: cộng g/trẻ và thực mua, giữ dòng đầu
 function kpMergeTb(m){const FM=kpFoodMap()||{},K=new Map(),out=[];for(const l of m.lines||[]){const f=FM[l.f]||{};
@@ -17864,10 +17864,10 @@ document.addEventListener('change',async e=>{const t=e.target,st=kpS(),E=st.ed;i
     if(src==='coop'){toast('Hàng CO.OP giữ đúng hóa đơn, không sửa được.');kpRender();return}
     if(src==='kho'&&(f==='price'||f==='waste')){kpRender();return}
     if(f==='kho')l.kho=t.checked;
-    else if(f==='buy'){const v=t.value.trim();if(v===''){delete l.buy}else{l.buy=kpR2(kpNum(v));const N=+E.m.siso||0,w=Math.min(99,+l.waste||0);if(N>0)l.g=kpR2(l.buy*(1-w/100)*(+l.ug||1000)/N)}}
+    else if(f==='buy'){const v=t.value.trim();if(v===''){delete l.buy;delete l.bm}else{l.buy=kpR2(kpNum(v));l.bm=1;const N=+E.m.siso||0,w=Math.min(99,+l.waste||0);if(N>0)l.g=kpR2(l.buy*(1-w/100)*(+l.ug||1000)/N)}}
     else if(f==='g'){l.g=kpR2(kpNum(t.value));delete l.buy}
     else if(f==='waste'){l.waste=Math.min(99,Math.max(0,kpNum(t.value)));delete l.buy}
-    else if(f==='price'){const fd=kpFoodMap()?.[l.f],v=Math.round(kpNum(t.value)),c=kpTbClamp(fd,v);l.price=c;if(c!==v){const b=kpTbBand(fd);toast(`Giá Thái Bình chỉ được lệch ±5% so với giá mới nhất ${hpMoney(fd.price)} đ: trong khoảng ${hpMoney(b[0])} – ${hpMoney(b[1])} đ. App đã để ${hpMoney(c)} đ.`)}}
+    else if(f==='price'){const fd=kpFoodMap()?.[l.f],v=Math.round(kpNum(t.value)),c=kpTbClamp(fd,v);l.price=c;l.pm=1;if(c!==v){const b=kpTbBand(fd);toast(`Giá Thái Bình chỉ được lệch ±5% so với giá mới nhất ${hpMoney(fd.price)} đ: trong khoảng ${hpMoney(b[0])} – ${hpMoney(b[1])} đ. App đã để ${hpMoney(c)} đ.`)}}
     E.dirty=true;kpRender();return}
   if(t.dataset.kpd&&st.ded){if(t.dataset.kpd==='age'){const s=new Set(st.ded.ages||[]);t.checked?s.add(t.dataset.v):s.delete(t.dataset.v);st.ded.ages=KP_G.map(x=>x[0]).filter(k=>s.has(k));return}if(t.dataset.kpd==='sample'){st.ded.sample=kpR2(kpNum(t.value));return}if(t.dataset.kpd==='meal'){const s=new Set(st.ded.meals||[]);t.checked?s.add(t.dataset.v):s.delete(t.dataset.v);st.ded.meals=KP_MEALS.map(x=>x[0]).filter(k=>s.has(k))}return}
   if(t.dataset.kdg!=null&&st.ddup){const r=st.ddup.rows[+t.dataset.kdg];if(r)r.on=t.checked;render();return}
@@ -17984,7 +17984,12 @@ function kpTbMerge(L){const M=new Map();for(const x of L){const k=(x.code?'c:'+x
 const KP_AMIS_HEAD=['Hình thức bán hàng','Phương thức thanh toán','Kiêm phiếu xuất kho','Lập kèm hóa đơn','Đã lập hóa đơn','Ngày hạch toán (*)','Ngày chứng từ (*)','Số chứng từ (*)','Số phiếu xuất','Mẫu số HĐ','Ký hiệu HĐ','Số hóa đơn','Ngày hóa đơn','Tên khách hàng','Địa chỉ','Đơn vị giao đại lý','Người nộp','Nộp vào TK','Diễn giải/Lý do nộp','Lý do xuất','Có phát sinh giảm 20% thuế GTGT','Mã hàng (*)','Tên hàng','ĐVT','Số lượng','Đơn giá','Thành tiền','Mã khách hàng','Mã số thuế','Mã kho','Là dòng ghi chú','Hàng khuyến mại','Tỷ lệ CK (%)','Tiền chiết khấu','Nhóm ngành nghề','Đơn giá vốn','Tiền vốn','Không cập nhật giá xuất'];
 const KP_AMIS_FIX={A:'Bán hàng hóa trong nước',B:'Thu tiền ngay - Tiền mặt',C:'Có',D:'Có',E:'Đã lập',S:'Thu tiền bán hàng CHI NHÁNH CÔNG TY TNHH ĐẦU TƯ BÌNH MINH LONG AN - TRƯỜNG MẦM NON HOA HỒNG',AB:'HH',AC:'1101341512-002',AD:'KHO ĐỒ ĂN LIỀN',AE:'không',AF:'Không'};
 async function kpKcAmisXlsx(iso,R){if(!R?.L?.length||!await needLib('xlsx'))return;const FM=kpFoodMap()||{};
-  let L=R.L.filter(x=>!x.kho&&(kpIsTB(FM[x.f]||{sup:x.sup})||kpIsTB({sup:x.sup}))).map(x=>{const f=FM[x.f]||{};return{code:kpTbCodeOf(f.name?f:{name:x.name}).code,name:f.name||x.name,unit:f.unit||x.unit||'',q:kpR3(x.buy),price:+x.price||0,money:Math.round(+x.money||0)}});L=kpTbMerge(L).filter(x=>x.q>0).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+  // cô dặn (04/12/2026): lấy đúng số lượng, đơn giá đã lưu ở Thực đơn ngày (đã làm tròn hoặc cô sửa tay), không lấy giá bình quân 2 nhóm:
+  // cộng số lượng 2 nhóm theo thực phẩm + ĐVT + đơn giá; khác đơn giá thì tách dòng
+  const M=new Map();for(const [g] of KP_G){const m=kpMenuOf(iso,g);if(!m)continue;for(const b of kpBuys(m,FM)){if(b.kho||!(kpIsTB(FM[b.f]||{sup:b.sup})||kpIsTB({sup:b.sup}))||!(b.buy>0))continue;
+      const f=FM[b.f]||{},code=kpTbCodeOf(f.name?f:{name:b.name}).code,k=(code?'c:'+code:'n:'+kpTbNK(f.name||b.name))+'|'+hpNorm(f.unit||b.unit||'')+'|'+(+b.price||0),x=M.get(k);
+      if(x){x.q=kpR3(x.q+b.buy);x.money+=b.money}else M.set(k,{code,name:f.name||b.name,unit:f.unit||b.unit||'',q:kpR3(b.buy),price:+b.price||0,money:b.money})}}
+  let L=[...M.values()].map(x=>({...x,q:kpR2(x.q),money:Math.round(kpR2(x.q)*x.price)})).filter(x=>x.q>0).sort((a,b)=>a.name.localeCompare(b.name,'vi')||a.price-b.price);
   if(!L.length){toast('Ngày này không có hàng chợ của Cửa hàng Thái Bình.');return}
   const ci=c=>XLSX.utils.decode_col(c),dt=new Date(iso+'T00:00:00'),ymd=iso.replace(/-/g,'').slice(2),soCt='BH'+ymd,soXk='XK'+ymd,N=KP_AMIS_HEAD.length,tot=L.reduce((s,x)=>s+x.money,0);
   const blank=()=>Array(N).fill('');const top=[['FILE MẪU CHỨNG TỪ BÁN HÀNG ĐỂ NHẬP VÀO PHẦN MỀM AMIS ACCOUNTING'],['Hướng dẫn:'],['- Điền dữ liệu vào các cột tương ứng trên file này'],['- Các cột có dấu (*) là những cột bắt buộc'],['- Nếu muốn nhập nhiều thông tin hơn người dùng có thể tải mẫu đầy đủ/hoặc tự thêm cột trên mẫu cơ bản'],blank(),blank()].map(a=>{const b=blank();a.forEach((v,i)=>b[i]=v);return b});
