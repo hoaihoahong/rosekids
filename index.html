@@ -18327,8 +18327,8 @@ function kpVPnForm(){const st=kpS(),e=st.pn;if(!e)return'';const FM=kpFoodMap()|
     ${kpVPnHd(e)}${e.err?`<div class="kp-errb">${esc(e.err)}</div>`:''}<div class="row" style="gap:8px"><button class="btn pri" data-kq="pnSave" ${st.busy?'disabled':''}>💾 Lưu</button><button class="btn" data-kq="pnX">Thoát</button></div></section>`}
 
 /* ---- Báo cáo: Bảng kê thực phẩm (Mẫu 14) 5 cách xem, Tổng hợp khẩu phần dinh dưỡng tuần ---- */
-const KP_RP=[['tp','Bảng kê theo thực phẩm'],['ngay','Bảng kê theo ngày'],['loai','Bảng kê theo loại thực phẩm'],['ncc','Bảng kê theo nhà cung cấp'],['nccloai','Bảng kê theo nhà cung cấp và loại'],['dd','Tổng hợp khẩu phần dinh dưỡng tuần']];
-function kpRpD(cfg,inTc){const st=kpS(),rp=inTc&&st.rp==='dd'?'tp':st.rp||'tp';if(!st.rpFrom){const m=kpMon(today());st.rpFrom=m;st.rpTo=kpAdd(m,5)}const a=st.rpFrom,b=st.rpTo;
+const KP_RP=[['tp','Bảng kê theo thực phẩm'],['ngay','Bảng kê theo ngày'],['loai','Bảng kê theo loại thực phẩm'],['ncc','Bảng kê theo nhà cung cấp'],['nccloai','Bảng kê theo nhà cung cấp và loại'],['dd','Tổng hợp khẩu phần dinh dưỡng tuần'],['kq','Kết quả khẩu phần dinh dưỡng (1 ngày)']];
+function kpRpD(cfg,inTc){const st=kpS(),rp=inTc&&(st.rp==='dd'||st.rp==='kq')?'tp':st.rp||'tp';if(!st.rpFrom){const m=kpMon(today());st.rpFrom=m;st.rpTo=kpAdd(m,5)}const a=st.rpFrom,b=st.rpTo;
   const L=kpMenus(a,b);if(L===undefined)return undefined;const FM=kpFoodMap()||{},sub=`Từ ngày ${fmtD(a)} đến ngày ${fmtD(b)}`;
   if(rp==='dd'){const gs=st.rpG?[st.rpG]:['nt','mg'];const rows=[];
     for(const g of gs){const gc=cfg.groups[g],sd=kpStd(gc),ms=(L||[]).filter(m=>m.g===g).sort((x,y)=>x.date.localeCompare(y.date));if(!ms.length)continue;const sec=[`Nhóm ${gc.name}`,'','','','','','','','','','',''];sec._c='kp-sec';rows.push(sec);
@@ -18354,8 +18354,54 @@ function kpRpD(cfg,inTc){const st=kpS(),rp=inTc&&st.rp==='dd'?'tp':st.rp||'tp';i
       if(rp==='ncc')rows.push(...sec(sp,agg(A).sort(byName)));else{rows.push(hrow(sp,A,'kp-sec'));for(const [t,f] of [['Xuất kho',true],['Đi chợ',false]]){const a2=agg(A.filter(x=>x.kho===f)).sort(byName);if(a2.length)rows.push(...sec(t,a2,'kp-sub'))}}}}
   if(rows.length){const t=hrow('Tổng cộng',all,'kp-sec');rows.push(t)}
   return{title:'BẢNG KÊ THỰC PHẨM (MẪU 14) · '+KP_RP.find(x=>x[0]===rp)[1].replace('Bảng kê ','').toUpperCase(),sub,head,rows}}
-function kpVRp(cfg,inTc){const st=kpS(),rp=inTc&&st.rp==='dd'?'tp':st.rp||'tp';const D=kpRpD(cfg,inTc);
-  const bar=`<div class="kp-tabs kp-noprint">${KP_RP.filter(x=>!inTc||x[0]!=='dd').map(([k,l])=>`<button class="btn ${k===rp?'on':''}" data-kq="rp" data-v="${k}">${l}</button>`).join('')}</div>
+/* ---- Kết quả khẩu phần dinh dưỡng 1 ngày (mẫu SC "KẾT QUẢ KHẨU PHẦN DINH DƯỠNG") ----
+   cô dặn (04/12/2026): lọc 1 ngày thì hiện luôn thực đơn Nhà trẻ và Mẫu giáo; bấm In ra riêng mỗi nhóm 1 trang (Nhà trẻ trang 1, Mẫu giáo trang 2).
+   Mỗi dòng thực phẩm: lượng g/trẻ, ĐVT, đơn giá, đạm/béo động vật – thực vật, đường, calo (4P + 9L + 4G như SC), tiền 1 trẻ, tổng lượng, thải bỏ, thực mua. */
+const KP_KQ_HEAD=[['STT','Tên thực phẩm','Lượng khẩu phần (g)','Đơn vị tính','Đơn giá (đ/ĐVT)','Đạm (g)','','Béo (g)','','Đường (g)','Calo (Kcal)','Tiền (đ)','Tổng lượng (ĐVT)','Thải bỏ (%)','Thực mua (ĐVT)'],
+  ['','','','','','Động vật','Thực vật','Động vật','Thực vật','','','','','','']];
+function kpKqD(iso,g,cfg,FM){const m=kpMenuOf(iso,g);if(m===undefined)return undefined;if(!m)return null;const R=kpCalc(m,cfg,FM),N=R.N,tot=[0,0,0,0,0,0,0];
+  const rows=[];(m.lines||[]).forEach((l,i)=>{const r=R.lines[i]||{},f=r.f,g0=+l.g||0;if(!g0&&!+r.buy)return;const n=f?.n||l.n||[],v=[0,1,2,3,4].map(j=>g0*(+n[j]||0)/100),cal=4*(v[0]+v[1])+9*(v[2]+v[3])+4*v[4],tien=N>0?(+r.money||0)/N:0;
+    [...v,cal,tien].forEach((x,j)=>tot[j]+=x);rows.push([rows.length+1,f?.name||l.name||'?',kpR2(g0),l.unit||f?.unit||'',Math.round(+r.price||0),...v.map(kpR2),kpR2(cal),kpR2(tien),kpR2(r.qty),+l.waste||0,kpR2(r.buy)])});
+  const meals=KP_MEALS.map(([k,lb])=>[lb,(m.dishes||[]).filter(d=>d.meal===k).map(d=>d.name)]).filter(x=>x[1].length);
+  const code=m.sc?.code||(g==='nt'?'NT':'MG')+iso.split('-').reverse().join('-');
+  return{m,R,N,g,iso,code,rows,tot:tot.map(kpR2),meals,gname:cfg.groups[g]?.name||kpGName(g),tien:+m.tien||R.tien}}
+// một trang báo cáo của 1 nhóm (dùng chung cho màn hình và bản in)
+function kpKqHtml(D){const fN=(v,j)=>v===''||v==null?'':j===4||j===11?hpMoney(Math.round(v)):(typeof v==='number'?(j===0?v:kpF(v,2)):esc(v));
+  const td='border:.75pt solid #000;padding:2pt 3pt',th=td+';background:#40e0d0;font-weight:bold;text-align:center',num=j=>j===1||j===3?'':j===0?';text-align:center':';text-align:right';
+  const sp=ytSpans(KP_KQ_HEAD),R=D.R,pct=R.pct;
+  return`<div class="kq-pg"><table style="width:100%;border-collapse:collapse;font-size:10pt"><tr>
+    <td style="width:28%;vertical-align:top">${esc(prm('coQuan'))}<br>${esc(prm('tenTruong'))}<br>Ngày in: ${fmtD(today()).replace(/\//g,'-')}</td>
+    <td style="width:40%;vertical-align:top;text-align:center"><div style="font-size:13pt;font-weight:bold">KẾT QUẢ KHẨU PHẦN DINH DƯỠNG</div><b>THỰC ĐƠN: ${esc(D.code)}</b><br><b>${esc(D.gname)}</b> · ${kpThu(D.iso)} ${fmtD(D.iso)}<br>Sĩ số: ${D.N} trẻ; Tiền ăn 1 trẻ: ${hpMoney(D.tien)}<br>Tổng tiền: ${D.N} x ${hpMoney(D.tien)} = ${hpMoney(D.N*D.tien)}</td>
+    <td style="vertical-align:top"><table style="border-collapse:collapse;font-size:10pt">${D.meals.map(([lb,L])=>`<tr><td style="text-align:right;vertical-align:top;padding-right:6pt;white-space:nowrap"><b>${esc(lb)}:</b></td><td>${L.map(esc).join('<br>')}</td></tr>`).join('')}</table></td></tr></table>
+    <table data-nofix style="width:100%;border-collapse:collapse;font-size:9.5pt;margin-top:6pt"><thead>${KP_KQ_HEAD.map((_,r)=>`<tr>${sp.filter(x=>x.r===r).map(x=>`<th style="${th}"${x.cs>1?` colspan="${x.cs}"`:''}${x.rs>1?` rowspan="${x.rs}"`:''}>${esc(x.v)}</th>`).join('')}</tr>`).join('')}</thead>
+    <tbody>${D.rows.map(r=>`<tr>${r.map((v,j)=>`<td style="${td}${num(j)}">${fN(v,j)}</td>`).join('')}</tr>`).join('')}
+    <tr style="font-weight:bold"><td style="${td}" colspan="5">Tổng cộng</td>${D.tot.map((v,j)=>`<td style="${td};text-align:right">${j===6?hpMoney(Math.round(v)):kpF(v,2)}</td>`).join('')}<td style="${td}" colspan="3"></td></tr></tbody></table>
+    <div style="font-size:10pt;margin-top:4pt">Tỉ lệ đạt (so với nhu cầu ở trường): Đạm ${kpF(pct.dam,1)}% · Béo ${kpF(pct.beo,1)}% · Đường ${kpF(pct.duong,1)}% · Calo ${kpF(pct.calo,1)}% · P : L : G = ${R.plg.map(v=>kpF(v,1)).join(' : ')}
+      · Tiền 1 trẻ (gồm dịch vụ): ${hpMoney(Math.round(R.per))} đ · Dư 1 trẻ: ${hpMoney(Math.round(R.du))} đ</div>
+    <div style="font-size:10pt;margin-top:4pt">Thực đơn: ${esc(D.code)}</div></div>`}
+function kpKqAll(cfg){const st=kpS(),iso=st.kqDay=st.kqDay||today(),FM=kpFoodMap()||{};const L=KP_G.map(([g])=>kpKqD(iso,g,cfg,FM));return L.some(x=>x===undefined)?undefined:L.filter(Boolean)}
+function kpVKq(cfg){const st=kpS(),L=kpKqAll(cfg),iso=st.kqDay;
+  const bar=`<div class="kp-tabs kp-noprint">${KP_RP.map(([k,l])=>`<button class="btn ${k==='kq'?'on':''}" data-kq="rp" data-v="${k}">${l}</button>`).join('')}</div>
+    <div class="kp-bar kp-noprint"><label>Ngày<span class="row" style="gap:4px"><button class="btn sm" data-kq="kqDay" data-v="-1">◀</button><input type="date" data-kqf="kqDay" value="${esc(iso)}"><button class="btn sm" data-kq="kqDay" data-v="1">▶</button></span></label><span style="flex:1"></span>
+      <button class="btn" data-kq="kqXls" ${L?.length?'':'disabled'}>📊 Xuất Excel</button><button class="btn pri" data-kq="kqPrint" ${L?.length?'':'disabled'}>🖨 In</button></div>`;
+  if(L===undefined)return`<section class="sheet stack">${bar}<div class="empty">Đang tải thực đơn…</div></section>`;
+  if(!L.length)return`<section class="sheet stack">${bar}<div class="empty">Ngày ${fmtD(iso)} chưa có thực đơn Nhà trẻ, Mẫu giáo.</div></section>`;
+  return`<section class="sheet stack">${bar}<p class="small muted kp-noprint" style="margin:0">Bấm In: mỗi nhóm in riêng 1 trang A4 ngang (${L.map(D=>D.gname).join(' trang 1, ')} trang 2).</p>
+    ${L.map(D=>`<div class="tablewrap" style="background:#fff;color:#000;padding:10px;border:1px solid #ddd;border-radius:8px">${kpKqHtml(D)}</div>`).join('')}</section>`}
+function kpKqPrint(cfg){const L=kpKqAll(cfg);if(!L?.length){toast('Ngày này chưa có thực đơn để in.');return}
+  tuPrintDoc('Ket qua khau phan dinh duong '+kpS().kqDay,'@page{size:A4 landscape;margin:8mm}body{padding:0;font-family:Arial,sans-serif}th{-webkit-print-color-adjust:exact;print-color-adjust:exact}.kq-pg{page-break-after:always}.kq-pg:last-child{page-break-after:auto}thead{display:table-header-group}tr{page-break-inside:avoid}',L.map(kpKqHtml).join(''))}
+async function kpKqXls(cfg){const L=kpKqAll(cfg);if(!L?.length)return;const W=15;
+  const sheets=L.map(D=>{const R=D.R,pct=R.pct,rows=[[prm('coQuan')],[prm('tenTruong')],['KẾT QUẢ KHẨU PHẦN DINH DƯỠNG'],[`THỰC ĐƠN: ${D.code} · ${D.gname} · ${kpThu(D.iso)} ${fmtD(D.iso)}`],
+      [`Sĩ số: ${D.N} trẻ; Tiền ăn 1 trẻ: ${hpMoney(D.tien)}; Tổng tiền: ${D.N} x ${hpMoney(D.tien)} = ${hpMoney(D.N*D.tien)}`],[D.meals.map(([lb,M])=>`${lb}: ${M.join(', ')}`).join(' · ')],...KP_KQ_HEAD],sty=[17,17,2,16,15,15,4,4];
+    const nz=['0.00','0.00','0.00','0.00','0.00','0.00'];
+    for(const r of D.rows){rows.push(r);sty.push([7,8,[9,'0.00'],7,10,...nz.slice(0,5).map(z=>[9,z]),[9,'0.00'],10,[9,'0.00'],9,[9,'0.00']])}
+    rows.push(['Tổng cộng','','','','',...D.tot.slice(0,6),Math.round(D.tot[6]),'','','']);sty.push([11,11,11,11,11,...nz.map(z=>[11,z]),12,11,11,11]);
+    rows.push([`Tỉ lệ đạt: Đạm ${kpF(pct.dam,1)}% · Béo ${kpF(pct.beo,1)}% · Đường ${kpF(pct.duong,1)}% · Calo ${kpF(pct.calo,1)}% · P : L : G = ${R.plg.map(v=>kpF(v,1)).join(' : ')} · Tiền 1 trẻ (gồm dịch vụ): ${hpMoney(Math.round(R.per))} đ · Dư 1 trẻ: ${hpMoney(Math.round(R.du))} đ`]);sty.push(23);
+    const hr=6,tr=rows.length-2,merges=[0,1,2,3,4,5].map(r=>[r,0,r,W-1]).concat([[hr,0,hr+1,0],[hr,1,hr+1,1],[hr,2,hr+1,2],[hr,3,hr+1,3],[hr,4,hr+1,4],[hr,5,hr,6],[hr,7,hr,8],...[9,10,11,12,13,14].map(c=>[hr,c,hr+1,c]),[tr,0,tr,4]]);
+    return{name:(D.gname+' '+D.iso).slice(0,31),rows,sty,merges,widths:[5,30,10,9,11,9,9,9,9,9,9,11,10,8,10],landscape:true,freeze:8,printRows:[6,7]}});
+  await rkXlsx(sheets,`Ket qua khau phan dinh duong ${kpS().kqDay}.xlsx`)}
+function kpVRp(cfg,inTc){const st=kpS(),rp=inTc&&(st.rp==='dd'||st.rp==='kq')?'tp':st.rp||'tp';if(rp==='kq')return kpVKq(cfg);const D=kpRpD(cfg,inTc);
+  const bar=`<div class="kp-tabs kp-noprint">${KP_RP.filter(x=>!inTc||(x[0]!=='dd'&&x[0]!=='kq')).map(([k,l])=>`<button class="btn ${k===rp?'on':''}" data-kq="rp" data-v="${k}">${l}</button>`).join('')}</div>
     <div class="kp-bar kp-noprint"><label>Từ ngày<input type="date" data-kqf="rpFrom" value="${esc(st.rpFrom)}"></label><label>Đến ngày<input type="date" data-kqf="rpTo" value="${esc(st.rpTo)}"></label>
       <button class="btn sm" data-kq="rpWk" data-v="-7">◀ Tuần trước</button><button class="btn sm" data-kq="rpWk" data-v="7">Tuần sau ▶</button><button class="btn sm" data-kq="rpMonth">Cả tháng</button>
       ${rp!=='dd'?`<label>Hình thức<select data-kqf="rpHt"><option value="">Tất cả</option><option value="kho"${st.rpHt==='kho'?' selected':''}>Xuất kho</option><option value="cho"${st.rpHt==='cho'?' selected':''}>Đi chợ</option></select></label>`:''}
@@ -18426,6 +18472,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kq]'
   if(a==='rp'){st.rp=b.dataset.v;render();return}
   if(a==='rpWk'){st.rpFrom=kpAdd(kpMon(st.rpFrom),+b.dataset.v);st.rpTo=kpAdd(st.rpFrom,5);render();return}
   if(a==='rpMonth'){const ym=st.rpFrom.slice(0,7);st.rpFrom=ym+'-01';st.rpTo=kpYmEnd(ym);render();return}
+  if(a==='kqPrint'){kpKqPrint(cfg);return}
+  if(a==='kqXls'){kpKqXls(cfg);return}
+  if(a==='kqDay'){st.kqDay=kpAdd(st.kqDay||today(),+b.dataset.v);render();return}
   if(a==='rpXls'){const D=kpRpD(cfg,S.arg==='tiencho');if(D)kpBook([{name:'Bao cao',D}],`${ytFile(D.title)} ${st.rpFrom}_${st.rpTo}.xlsx`);return}
   }catch(er){console.warn(er);st.busy=false;st.err=kpErr(er);render()}});
 document.addEventListener('change',async e=>{const t=e.target,st=kpS();if(!t.dataset)return;
