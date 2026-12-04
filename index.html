@@ -14031,7 +14031,7 @@ document.addEventListener('change',e=>{const t=e.target;if(t.id==='khFile'&&t.fi
      cachTt ('cn' khách CKCN, 'cty' khách CKCTY), tkSo, tkNh, tkTen, ckLai (trạng thái CK lại trả khách: 'chua','da','khong' = không cần hoàn), ckNgay (ngày CK), note, at, by,
      man:{daThu,ph3,ksCk,ckCn,ckCty} số sửa tay}
    Mỗi dòng: Số tiền XHĐ (số xuất HĐ) = Số đêm × Đơn giá; Tiền phòng TT (thực tế) nhập tay; VAT (8%) = 8% × tiền phòng TT; Chênh lệch = Số tiền XHĐ − thực tế;
-   TT HĐ = Số tiền XHĐ + 8%; VAT thu thêm = ROUND(%VAT BS × chênh lệch / 100, −3). Dòng Tổng cộng = cộng các phòng.
+   TT HĐ = Số tiền XHĐ + 8%; VAT thu thêm = %VAT BS × chênh lệch / 100 (giữ số lẻ đến đồng, không làm tròn nghìn). Dòng Tổng cộng = cộng các phòng.
    Vùng tổng: (1) Tiền phòng TT = tổng thực tế; (2) VAT 8%; (3) VAT thu thêm, mỗi dòng có trạng thái TT; (4) Tổng đã thu = (1)+(2)+(3) các khoản khác Chưa TT, sửa tay được; (5) Tổng chưa thu = (1)+(2)+(3) − (4);
    (6) Tổng XHĐ = tổng cột Tổng HĐ (= Số tiền XHĐ + VAT 8%); (7) Tổng hoàn tiền lại khách = (6) − (5) − (4).
    Hình thức TT: Khách CKCN = (3) (chọn CKCTY thì để trống); Khách CKCTY = TT HĐ.
@@ -14076,14 +14076,14 @@ const hdUp=x=>{const y={...x,man:{...(x.man||{})}};if(y.sA==null&&y.pt1)y.sA=y.p
   return y};
 function hdCalcLine(l){const N=f=>hrN(l[f])||0,M=l.man||{},o=(k,v)=>hdHas(M,k)?+M[k]:v;
   const dem=N('dem'),gia=N('gia'),xu=o('xu',Math.round(dem*gia)),tt=N('tt'),vat8=o('vat8',Math.round(tt*HD_VAT)),cl=o('cl',xu-tt),tongHd=o('tongHd',Math.round(xu*(1+HD_VAT)));
-  const vatTl=N('vatTl'),vatThem=o('vatThem',Math.max(0,Math.round(vatTl*cl/100/1000)*1000));
+  const vatTl=N('vatTl'),vatThem=o('vatThem',Math.max(0,Math.round(vatTl*cl/100)));
   return{dem,gia,xu,tt,vat8,cl,tongHd,vatTl,vatThem}}
 function hdCalc(x){if(!Array.isArray(x.lines)||x.lines.some(l=>!('tt' in l)||!('vatTl' in l))||x.vatTl!=null)x=hdUp(x);
   const M=x.man||{},o=(k,v)=>hdHas(M,k)?+M[k]:v,paid=k=>!['chua','khong'].includes(x[k]||'chua');
   const Ls=x.lines.map(hdCalcLine),T={};for(const k of HD_LSUM)T[k]=Ls.reduce((s,l)=>s+(l[k]||0),0);
   const vatThem=T.vatThem;
-  // Khoản (4)(5)(6)(7): làm tròn đến hàng nghìn (1.002.200 -> 1.002.000)
-  const RK=v=>Math.round(v/1000)*1000,tongHd=RK(T.tongHd);
+  // Khoản (4)(5)(6)(7): không làm tròn hàng nghìn, giữ số lẻ đến đồng (cô yêu cầu 04/12/2026)
+  const RK=v=>Math.round(v),tongHd=RK(T.tongHd);
   const daThu=o('daThu',RK((paid('sA')?T.tt:0)+(paid('sB')?T.vat8:0)+(paid('sG')?vatThem:0)));
   const ph3=o('ph3',RK(T.tt+T.vat8+(x.sG==='khong'?0:vatThem))-daThu),ksCk=x.ckLai==='khong'&&!x.ckAuto?0:o('ksCk',tongHd-ph3-daThu);// (7) cô chọn Không cần hoàn thì = 0
   return{...T,tongHd,lines:Ls,thanh:T.tt+T.vat8,daThu,ph3,ksCk,ckCn:x.cachTt==='cty'?0:o('ckCn',ph3),ckCty:x.cachTt==='cn'?0:o('ckCty',tongHd),con:ph3}}
@@ -14349,7 +14349,7 @@ const hdPhieuRows=(x,part)=>{const R=hdPhieu(x);if(part!=='kh')return R;const i=
   const c=hdCalc(hdUp(x)),row=(l,v)=>[{v:l,t:'lbl',c:4},{v:Math.round(+v||0),t:'num',c:1},...Array.from({length:6},()=>({v:'',t:'e',c:1}))];
   // cắt còn 9 cột (A–I) như mẫu: bớt ô trống / thu hẹp ô cuối mỗi dòng
   const cut=r=>{r=r.map(o=>({...o}));let n=r.reduce((a,o)=>a+(o.c||1),0);while(n>HD_KHC&&r.length){const l=r[r.length-1];if((l.c||1)>1)l.c--;else r.pop();n--}return r};
-  const L=(v,n)=>({v,t:'lbl',c:n}),N=v=>({v:Math.round(+v||0),t:'num',c:1}),xu=hdUp(x),phong=(xu.sA||'chua')==='chua'?c.tt:0,thue=c.ph3-phong;// chỉ tính khoản Chưa TT; thuế = (5) - phòng để cộng khớp (đã làm tròn)
+  const L=(v,n)=>({v,t:'lbl',c:n}),N=v=>({v:Math.round(+v||0),t:'num',c:1}),xu=hdUp(x),phong=(xu.sA||'chua')==='chua'?c.tt:0,thue=c.ph3-phong;// chỉ tính khoản Chưa TT; thuế = (5) - phòng để cộng khớp
   
   // 1 hàng: Tiền phòng = (1) | Tiền thuế = VAT 8% + VAT thu thêm | Số tiền phòng và thuế = (5)
   return[R[i],[L('Tiền phòng',3),N(phong),L('Tiền thuế',1),N(thue),L('Số tiền phòng và thuế',2),N(c.ph3)],row('Số tiền hoàn lại khách',c.ksCk),...R.slice(i+1)].map(cut)};
