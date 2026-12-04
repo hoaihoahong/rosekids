@@ -17670,20 +17670,21 @@ function kpScDiff(im){if(im.diff)return im.diff;const F=kpFoods();if(!F)return[]
   for(const f of im.foods){if(f.n)(byN[hpNorm(f.name)]??=[]).push(f)}
   for(const r of im.ref){const k=hpNorm(r.name);if(!refN[k])refN[k]=r;refI[r.fId]=r}
   const v=x=>[...[0,1,2,3,4,5].map(j=>x.n&&x.n[j]!=null&&x.n[j]!==''?kpR2(x.n[j]):null),kpR2(x.waste)];
-  const R=[];
+  const R=[],miss=[];
   for(const o of F){let s=SC[o.id],how='';
     if(s){if(!s.n)continue;how='Cùng mã thực phẩm SC'}
     else{const c=byN[hpNorm(o.name)]||[];s=c.find(x=>kpCodeK(x.supCode)&&kpCodeK(x.supCode)===kpCodeK(o.supCode))||c[0];
       if(s)how='Cùng tên thực phẩm trường SC'+(s.sup?' · '+s.sup:'');
       else{const r=refN[hpNorm(o.name)]||(o.fId?refI[o.fId]:null);if(r){s={n:r.n,waste:r.waste,fId:r.fId,name:r.name};how='Bảng thành phần SC: '+r.name}}}
-    if(!s)continue;
+    if(!s){miss.push(o);continue}
     const a=v(o),b=v(s),dif=a.map((x,j)=>b[j]!=null&&(x==null||Math.abs(x-b[j])>0.011));if(!dif.some(Boolean))continue;
     R.push({id:o.id,name:o.name,sup:o.sup||'',kind:SC[o.id]?'Thực phẩm SC':o.hdNew?'🆕 Từ hóa đơn':'Tự thêm',how,a,b,dif,fId:s.fId||0,on:true})}
-  return im.diff=R}
+  im.miss=miss.filter(o=>!SC[o.id]);return im.diff=R}
 function kpVScDiff(im){if(!kpFoods())return'<div class="small muted">Đang tải danh mục thực phẩm để đối chiếu…</div>';const R=kpScDiff(im);
-  if(!R.length)return'<div class="small">✅ Thành phần dinh dưỡng và thải bỏ của mọi thực phẩm RoseKids đã khớp SC.</div>';
+  const MS=im.miss||[],ms=MS.length?`<div class="kp-warn small">${MS.length} thực phẩm cô tự thêm không tìm thấy trên SC (không trùng tên thực phẩm trường, không trùng tên trong Bảng thành phần): ${MS.slice(0,10).map(o=>`<b>${esc(o.name)}</b> (${(o.n||[]).map(x=>kpF(+x||0,1)).join(' / ')||'chưa có dinh dưỡng'})`).join(', ')}${MS.length>10?'…':''}. Cô bấm Sửa thực phẩm đó, ô “Lấy thành phần từ bảng Viện dinh dưỡng” để chọn đúng loại.</div>`:'';
+  if(!R.length)return ms+'<div class="small">✅ Thành phần dinh dưỡng và thải bỏ của các thực phẩm còn lại đã khớp SC.</div>';
   const sel=R.filter(r=>r.on).length,cell=(r,j)=>r.dif[j]?`<td class="n kp-hi"><s class="muted">${r.a[j]==null?'trống':kpF(r.a[j],2)}</s><br><b>${kpF(r.b[j],2)}</b></td>`:`<td class="n">${kpF(r.a[j],2)}</td>`;
-  return`<div class="stack" style="gap:6px"><div class="kp-warn small"><b>${R.length} thực phẩm</b> có thành phần dinh dưỡng hoặc thải bỏ khác SC (số gạch là RoseKids đang dùng, số đậm là SC). Đang chọn <b>${sel}</b> dòng sẽ ghi theo SC; dòng bỏ chọn giữ nguyên số RoseKids.
+  return`<div class="stack" style="gap:6px">${ms}<div class="kp-warn small"><b>${R.length} thực phẩm</b> có thành phần dinh dưỡng hoặc thải bỏ khác SC (số gạch là RoseKids đang dùng, số đậm là SC). Đang chọn <b>${sel}</b> dòng sẽ ghi theo SC; dòng bỏ chọn giữ nguyên số RoseKids.
       ${R.some(r=>r.kind!=='Thực phẩm SC')?` Thực phẩm 🆕 từ hóa đơn và thực phẩm tự thêm: em lấy theo thực phẩm trường SC cùng tên, không có thì theo Bảng thành phần SC (cột “Lấy theo SC”), cô xem kỹ cột này.`:''}</div>
     <div class="row" style="gap:8px"><button class="btn" data-kp="impXls">📊 Xuất Excel chênh lệch (${R.length})</button><button class="btn" data-kp="impDAll">Chọn hết / bỏ hết</button></div>
     <div class="tablewrap" style="max-height:60vh"><table class="kp-t"><thead><tr><th>STT</th><th>Tên thực phẩm</th><th>Chọn</th><th>Nhà cung cấp</th><th>Loại</th><th>Lấy theo SC</th>${KP_DCOL.map(n=>`<th>${n}</th>`).join('')}</tr></thead><tbody>
