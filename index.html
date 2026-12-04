@@ -16852,8 +16852,8 @@ function kpBalPrice(Ms,cfg,FM){const out=[];out.ch=new Set();out.f=new Map();con
   // ưu tiên thực phẩm mua nhiều ở nhóm còn dư (tăng giá ít mà tiêu được nhiều)
   const L=[...K.values()].filter(o=>o.max>o.p).sort((a,b)=>[...b.q].filter(([q])=>over(q)).reduce((s,[,v])=>s+v,0)-[...a.q].filter(([q])=>over(q)).reduce((s,[,v])=>s+v,0));
   for(const o of L){if(!Q.some(over))break;if(![...o.q].some(([q,v])=>over(q)&&v>0))continue;
-    let dp=o.max-o.p;for(const [q,v] of o.q){if(!(v>0))continue;dp=Math.min(dp,over(q)?(q.du-(KP_DU_AIM[0]+KP_DU_AIM[1])/2)/v:(q.du-fl.get(q))/v)}// giá chẵn 100 đ (cô dặn 04/12/2026)
-    const sp=o.p>=1000?100:1,np=Math.floor((o.p+Math.max(0,dp))/sp)*sp;if(!(np>o.p))continue;for(const [q,l] of o.L){l.price=np;out.ch.add(q.m)}for(const [id,p0] of o.F)out.f.set(id,{price:np,p0});for(const q of Q)if(o.q.has(q))q.du=kpCalc(q.m,cfg,FM).duAll;out.push(o.name+' '+hpMoney(o.p)+'→'+hpMoney(np)+' đ')}
+    let dp=o.max-o.p;for(const [q,v] of o.q){if(!(v>0))continue;dp=Math.min(dp,over(q)?(q.du-(KP_DU_AIM[0]+KP_DU_AIM[1])/2)/v:(q.du-fl.get(q))/v)}// giá chẵn 1.000 đ (giá nhỏ hơn 10.000 đ thì chẵn 100 đ), cô dặn 04/12/2026
+    const sp=o.p>=10000?1000:o.p>=1000?100:1,np=Math.floor((o.p+Math.max(0,dp))/sp)*sp;if(!(np>o.p))continue;for(const [q,l] of o.L){l.price=np;out.ch.add(q.m)}for(const [id,p0] of o.F)out.f.set(id,{price:np,p0});for(const q of Q)if(o.q.has(q))q.du=kpCalc(q.m,cfg,FM).duAll;out.push(o.name+' '+hpMoney(o.p)+'→'+hpMoney(np)+' đ')}
   return out}
 // Cân tiếp còn lệch chút ít vì làm tròn số mua (0,1 kg, 1 quả/gói), hay gặp ở nhóm ít trẻ (Nhà trẻ: Đạm 20,15% > 20%):
 // nhích từng bước 0,1 kg (hoặc 1 đơn vị) các dòng Thái Bình, mỗi lần chọn bước làm chỉ tiêu lệch ít nhất, không để dư âm, tới khi Đạt (cô báo 04/12/2026)
@@ -16876,8 +16876,9 @@ function kpBalApply(m,rows){for(const r of rows){const l=m.lines.find(x=>x.f===r
   // Cân tiếp bớt hết một dòng Thái Bình: bỏ dòng đó
   m.lines=m.lines.filter(l=>l.kho||+l.g>0.005||(l.buy!=null&&l.buy!==''&&+l.buy>0));kpTbRound(m)}
 // cô dặn (04/12/2026): Cân đối, Cân tiếp xong thì hàng Cửa hàng Thái Bình làm tròn xuống: số lượng (Kg, Lít) 1 số lẻ (10,23 → 10,20; 6,53 → 6,50),
-// đơn giá chẵn 100 đ (180.050 → 180.000; 168.230 → 168.200); làm tròn xuống mà thấp hơn mức −5% thì lấy số chẵn 100 đ gần nhất còn trong mức
-const kpTbP=(f,v)=>{v=+v||0;if(v<1000)return v;let p=Math.floor(v/100+1e-9)*100;const b=kpTbBand(f);if(b&&p<b[0])p=Math.ceil(b[0]/100)*100;if(b&&p>b[1])p=v;return p};
+// đơn giá làm tròn xuống (xem kpTbP); làm tròn xuống mà thấp hơn mức −5% thì lấy số chẵn gần nhất còn trong mức
+// cô dặn lại (04/12/2026 chiều): đơn giá chẵn 1.000 đ (180.150 → 180.000; 36.230 → 36.000; 87.200 → 87.000); trong mức ±5% không có số chẵn 1.000 đ (giá nhỏ) thì chẵn 100 đ
+const kpTbP=(f,v)=>{v=+v||0;if(v<1000)return v;const b=kpTbBand(f);for(const st of [1000,100]){let p=Math.floor(v/st+1e-9)*st;if(b&&p<b[0])p=Math.ceil(b[0]/st)*st;if(!b||p<=b[1])return p}return v};
 function kpTbRound(m){const FM=kpFoodMap()||{},N=+m.siso||0;for(const l of m.lines||[]){if(l.kho||kpSrc(l)!=='tb')continue;const f=FM[l.f];
     if(+l.price>0&&!l.pm)l.price=kpTbP(f,l.price);
     if(l.bm||l.buy==null||l.buy===''||!kpUnitW(l.unit)||!(N>0))continue;let nb=Math.floor(+l.buy*10+1e-6)/10;if(nb<0.1&&+l.buy>0)nb=0.1;nb=kpR3(nb);if(Math.abs(nb-+l.buy)<1e-9)continue;
