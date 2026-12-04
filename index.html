@@ -15624,9 +15624,18 @@ function tuVSoThu(){const st=tuS(),B=tuBillsOf(st.ym);if(B===undefined)return'<d
 /* Chuyển dữ liệu từ SC: dựng phiếu từ Sổ thu SC đã nhận (mục Học phí → Sổ thu SC các tháng) */
 const tuScKey=cc=>cc.kind==='nk'?'nk_'+cc.nk:cc.kind==='tu'?'m_tu':cc.kind==='khac'?'sc':cc.kind==='tong'?'sc':cc.kind;
 function tuMigPlan(yms){const all=tuBillsAll()||[],ex=Object.fromEntries(all.map(b=>[b.id,b])),out=[],stale=[];
+  // số biên lai đã nằm ở phiếu của tháng khác (phiếu có sẵn hoặc phiếu tháng khác trong lần chuyển này): dòng "tháng trước nộp bù" mang số đó không lập phiếu nữa, tránh cộng hai lần
+  const blAt={};const blPut=(bl,ym)=>{bl=String(bl||'').trim();if(bl)(blAt[bl]=blAt[bl]||new Set()).add(ym)};
+  all.forEach(b=>{if(!b.old)(b.pays||[]).forEach(p=>blPut(p.bl,b.ym))});
+  [...yms].sort().forEach(ym=>hpSoThuFiles(ym).forEach(f=>f.rows.forEach(r=>{if(!r.prev&&r.ngayThu&&Math.round(r.tong)>0)blPut(r.bl,ym)})));
+  const blElse=(bl,ym)=>{const a=blAt[String(bl||'').trim()];return!!a&&[...a].some(m=>m!==ym)};
   for(const ym of yms){const raw=[],cls=new Set();
     for(const f of hpSoThuFiles(ym)){const c=tClasses().find(x=>x.name===f.lop);if(!c)continue;cls.add(c.id);
-      f.rows.forEach(r=>{const k=r.childId?S.children.find(x=>x.id===r.childId):hpSoThuKid(r,c);raw.push({f,r,c,k,id:k?`${ym}_${k.id}${r.prev?'_cu':''}`:`${ym}_sc_${c.id}_${r.line}`})})}
+      f.rows.forEach(r=>{const k=r.childId?S.children.find(x=>x.id===r.childId):hpSoThuKid(r,c);
+        // phiếu tháng trước nộp bù: phiếu tháng trước đã có biên lai này thì bỏ (đã tính ở tháng trước)
+        if(r.prev&&r.bl&&blElse(r.bl,ym))return;
+        if(r.prev&&k&&!r.bl&&ex[`${ymAdd(ym,-1)}_${k.id}`]&&Math.round(+ex[`${ymAdd(ym,-1)}_${k.id}`].tong||0)===Math.round(r.tong||0))return;
+        raw.push({f,r,c,k,id:k?`${ym}_${k.id}${r.prev?'_cu':''}`:`${ym}_sc_${c.id}_${r.line}`})})}
     // một bé có 2 dòng trên sổ thu (vd chuyển lớp, lớp cũ còn phiếu): dòng ở lớp hiện tại của bé giữ mã phiếu chính, dòng lớp kia thêm mã lớp, không dòng nào bị mất
     const grp={};raw.forEach(x=>(grp[x.id]=grp[x.id]||[]).push(x));
     Object.values(grp).forEach(g=>{if(g.length<2)return;const keep=g.find(x=>x.k&&x.k.classId===x.c.id)||g.slice().sort((p,q)=>p.c.id<q.c.id?-1:1)[0];
