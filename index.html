@@ -11845,10 +11845,12 @@ function ddVNgay(){
   // bé học theo ngày, học thứ 7 xếp xuống cuối danh sách
   const kids0=ddKidsOn(c,iso,doc),kids=[...kids0.filter(k=>!ddStuNote(k)),...kids0.filter(k=>ddStuNote(k))];
   const can=hpCanEditAtt(iso),w=wdOf(iso);
+  // Ngày nghỉ lễ ở Lịch tháng (chỉ BGH, kế toán đọc được): không tự điền có mặt, nhắc không cần điểm danh (cô dặn 04/12/2026)
+  const mcfg=hpFee()?hpMonth(ymOf(iso)):null,hol=!!mcfg&&w!==0&&!hpSchoolDays(ymOf(iso),mcfg).includes(iso);
   if(!st.marks||st.marks.key!==ddDocId(iso,c)){st.marks={key:ddDocId(iso,c),m:{...(doc?.marks||{})},notes:{...(doc?.notes||{})},gv:ddStaffOf(iso,c,sdocs,doc),dirty:false};
     // mặc định có mặt (C); bé tạm nghỉ, bé học theo ngày, học T7 mặc định có phép (P)
     if(c._vp&&can&&w!==0&&!Object.keys(st.marks.gv).length)st.marks.dirty=true;
-    if(can&&w!==0)kids.forEach(k=>{if(!st.marks.m[k.id]){st.marks.m[k.id]=k.status==='Tạm nghỉ'||ddStuNote(k)?'P':'+';st.marks.dirty=true}})}
+    if(can&&w!==0&&!hol)kids.forEach(k=>{if(!st.marks.m[k.id]){st.marks.m[k.id]=k.status==='Tạm nghỉ'||ddStuNote(k)?'P':'+';st.marks.dirty=true}})}
   const M=st.marks.m,NT=st.marks.notes;const MC={'+':'var(--leaf)','P':'var(--sun)','K':'var(--rose)'};const n=t=>kids.filter(k=>M[k.id]===t).length;
   // Dấu điểm danh còn sót trong ngày của bé không hiện trong danh sách (đã nghỉ, tạm nghỉ, chuyển lớp…): hiện ra để cô xóa (cô dặn 04/12/2026)
   const kidIds=new Set(kids.map(k=>k.id)),stale=c._vp?[]:Object.entries(doc?.marks||{}).filter(([id,m])=>m&&!kidIds.has(id)).map(([id,m])=>({id,m,k:S.children.find(x=>x.id===id)}));
@@ -11858,6 +11860,8 @@ function ddVNgay(){
     ${c._vp?'':`<div class="row small"><span class="pill st-duyet">Có mặt ${n('+')}</span><span class="pill st-cho">Có phép ${n('P')}</span><span class="pill st-sua">Không phép ${n('K')}</span><span class="pill st-nhap">Chưa điểm danh ${kids.length-n('+')-n('P')-n('K')}</span>${doc?`<span class="small muted">Đã lưu lúc ${esc((doc.at||'').slice(11,16))} ${fmtD((doc.at||'').slice(0,10))}${doc.src==='pdf'?' (từ file PDF)':''}</span>`:''}</div${can?`<button class="btn pri" data-hp="ddSave">Lưu điểm danh</button>${st.marks.dirty?`<span class="small" style="color:var(--rose)">${doc?'Chưa lưu thay đổi':c._vp?'Chưa lưu: mọi người đang để có mặt, cô sửa người nghỉ rồi Lưu':'Chưa lưu: cả lớp đang để có mặt (C), bé học theo ngày, học T7 để P; cô sửa bé khác rồi Lưu'}</span>`:''}`:''}</div>`}
     ${!can?`<p class="small" style="margin:0;color:var(--rose)">Chưa tới ngày này nên chưa điểm danh được.</p>`:''}
     ${w===0?`<p class="small muted" style="margin:0">Hôm nay là chủ nhật.</p>`:''}
+    ${hol?`<p class="small" style="margin:0;color:var(--rose)">Ngày nghỉ lễ ở Lịch tháng: không cần điểm danh học sinh.${doc&&!c._vp?' Lớp này đang có điểm danh đã lưu, cô bấm Xóa điểm danh ngày này để để trống như các lớp khác.':''}</p>`:''}
+    ${hpFee()&&doc&&!c._vp?`<div><button class="btn sm warn" data-hp="ddDayDel" title="Xóa điểm danh học sinh của lớp trong ngày này (em tải file sao lưu về máy trước khi xóa)">${S.confirm==='ddday'+ddDocId(iso,c)?'Bấm lần nữa để xóa':'Xóa điểm danh ngày này'}</button></div>`:''}
     ${can&&c._vp?`<div class="row">${can?`<button class="btn pri" data-hp="ddSave">Lưu điểm danh</button>${st.marks.dirty?`<span class="small" style="color:var(--rose)">${doc?'Chưa lưu thay đổi':c._vp?'Chưa lưu: mọi người đang để có mặt, cô sửa người nghỉ rồi Lưu':'Chưa lưu: cả lớp đang để có mặt (C), bé học theo ngày, học T7 để P; cô sửa bé khác rồi Lưu'}</span>`:''}`:''}</div>`:''}
     <div class="ddg">${c._vp?'':`<div class="ddh">STT</div><div class="ddh">Họ tên</div><div class="ddh">Điểm danh</div><div class="ddh ddn">Ghi chú</div>${kids.length?'':'<div class="ddsec muted">Lớp chưa có học sinh.</div>'}`}${kids.map((k,i)=>`<div class="ddc dds">${i+1}</div><div class="ddc ddnm"><b>${esc(k.name)}</b>${ddKidOut(k,iso)?` <span class="pill st-sua">${esc(k.status)} từ ${fmtD(k.fromDate)}</span>`:k.status==='Tạm nghỉ'?' <span class="pill st-cho">Tạm nghỉ</span>':''}</div>
       <div class="ddc ddb">${ddKidOut(k,iso)&&M[k.id]&&can?`<button class="btn sm warn" data-hp="ddUnmark" data-id="${k.id}" title="Bé đã nghỉ ngày này: bỏ dấu điểm danh, bấm Lưu để ghi">Bỏ dấu</button>`:''}${['+','P','K'].map(t=>{const on=M[k.id]===t;return`<button class="btn sm" data-hp="ddMark" data-id="${k.id}" data-t="${t}" ${can?'':'disabled'} title="${ATT_MARK[t][0]}" style="${on?`background:${MC[t]};border-color:${MC[t]};color:#fff`:`color:${MC[t]}`}">${t==='+'?'C':t}</button>`}).join('')}</div>
@@ -12175,6 +12179,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hp]'
   if(a==='ddHtDel'){if(!dd.marks)return;delete dd.marks.gv[b.dataset.id];dd.marks.dirty=true;render();return}
   if(a==='ddGvTc'){const G=dd.marks?.gv;if(!G)return;const id=b.dataset.id,g=G[id]||{t:'co'};const on=!(g.tcOn||+g.tc>0);G[id]={...g,tcOn:on,...(on?{}:{tc:'',tcLoai:''})};dd.marks.dirty=true;render();return}
   if(a==='ddGv'){const G=dd.marks?.gv;if(!G)return;const id=b.dataset.id,g=G[id]||{t:'co'};if(g.t===b.dataset.t)return;G[id]={...(b.dataset.t==='nghi'?{t:'nghi',k:'1'}:{t:'co'}),...(g.ht?{ht:true,name:g.name||''}:{}),...(g.tcOn||+g.tc>0?{tcOn:true,tc:g.tc,tcLoai:g.tcLoai||''}:{})};dd.marks.dirty=true;render();return}
+  if(a==='ddDayDel'){const c=ddCls(dd.cls),iso=dd.date;if(!c||!hpFee())return;const id=ddDocId(iso,c);if(!armConfirm('ddday'+id))return;
+    // sao lưu bản ghi về máy rồi mới xóa (chỉ điểm danh học sinh, không đụng điểm danh giáo viên)
+    const ok=await guard(async()=>{const sn=await S.db.doc('attendance/'+id).get();if(sn.exists)await dlSave(new Blob([JSON.stringify({id,...sn.data()},null,1)],{type:'application/json'}),`Sao luu diem danh ${id}.json`);await S.db.doc('attendance/'+id).delete()},`Đã xóa điểm danh lớp ${c.name} ngày ${fmtD(iso)} (đã tải file sao lưu)`);
+    if(ok){dd.marks=null}lastKey='';render();return}
   if(a==='ddUnmark'){const M=dd.marks?.m;if(!M)return;delete M[b.dataset.id];if(dd.marks.notes)delete dd.marks.notes[b.dataset.id];dd.marks.dirty=true;render();return}
   if(a==='ddMark'){const M=dd.marks?.m;if(!M||M[b.dataset.id]===b.dataset.t)return;M[b.dataset.id]=b.dataset.t;dd.marks.dirty=true;render();return}
   if(a==='ddSave'){ddSave();return}
