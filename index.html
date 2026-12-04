@@ -16956,9 +16956,10 @@ const kpMap=()=>{const d=kpDoc('map');if(d===undefined)return undefined;const c=
 const kpHdOf=iso=>hpGet('kphd_'+iso,db=>db.collection('kpHd').where('date','==',iso));
 async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa tải được thư viện đọc PDF');
   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,items=[];
-  for(let pn=1;pn<=pdf.numPages;pn++){const pg=await pdf.getPage(pn),tc=await pg.getTextContent();tc.items.forEach(it=>{const s=it.str.trim();if(s)items.push({s,x:it.transform[4],y:it.transform[5]+(pdf.numPages-pn)*10000})})}
+  for(let pn=1;pn<=pdf.numPages;pn++){const pg=await pdf.getPage(pn),tc=await pg.getTextContent();tc.items.forEach(it=>{const s=it.str.trim();if(s)items.push({s,x:it.transform[4],w:+it.width||0,h:+it.height||Math.abs(it.transform[3])||8,y:it.transform[5]+(pdf.numPages-pn)*10000})})}
   const L=[];items.sort((a,b)=>b.y-a.y||a.x-b.x).forEach(it=>{const l=L.find(r=>Math.abs(r.y-it.y)<3);if(l)l.it.push(it);else L.push({y:it.y,it:[it]})});
-  const rows=L.map(l=>l.it.sort((a,b)=>a.x-b.x).map(i=>i.s));
+  // hóa đơn EasyInvoice mới (Kim Vân Phát 04/12/2026): chữ bị tách từng mảnh sát nhau ("H" "ộ" "p", "Ký hi" "ệ" "u") → ghép mảnh liền kề (khoảng cách < 0,2 cỡ chữ) thành một ô
+  const rows=L.map(l=>{const a=l.it.sort((p,q)=>p.x-q.x),o=[];for(const i of a){const p=o[o.length-1];if(p&&p.w>0&&i.x-(p.x+p.w)<Math.max(0.6,(i.h||8)*0.2)&&i.x>=p.x){p.s+=i.s;p.w=i.x+i.w-p.x}else o.push({...i})}return o.map(i=>i.s)});
   const all=rows.map(r=>r.join(' ')).join('\n'),g=re=>((all.match(re)||[])[1]||'').trim();
   const isN=s=>/^-?[\d.]+(,\d+)?$/.test(s),isT=s=>/^\d+([.,]\d+)?\s*%$/.test(s);
   const lines=[];let last=null,pend=[];
@@ -16981,7 +16982,8 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
       const qty=hdNum(r[ti-3]),price=hdNum(r[ti-2]),amt=hdNum(r[ti-1]),tax=hdNum(r[ti].replace('%','').trim()),tot=hdNum(r[r.length-1]);
       if(qty>0&&Math.abs(qty*price-amt)<=Math.max(2,amt*0.01)){let name=r.slice(1,ti-4).join(' ').replace(/\s+/g,' ').trim();if(!name&&!last&&pend.length){name=pend.join(' ');}
         last={code:'',name,unit:r[ti-4],qty,price,amt,ck:0,tax,after:r.length>ti+2&&tot>amt?tot:Math.round(amt*(1+tax/100))};lines.push(last);pend=[];continue}}}
-    if(r.length===1&&!/[:%]/.test(r[0])&&!/^(Ghi chú|Thuế suất|Thuế|suất|Tổng|Cộng)/i.test(r[0])){if(last){last.name+=' '+r[0];(last.tail=last.tail||[]).push(r[0])}else pend.push(r[0])}else{last=null;pend=[]}}
+    // dòng chữ (tên hàng xuống dòng); mẫu chữ tách mảnh có thể còn vài ô chữ trên cùng dòng → nối lại
+    {const t=r.join(' ');if(r.length<=4&&!r.some(isN)&&!/[:%]/.test(t)&&!/^(Ghi chú|Thuế suất|Thuế|suất|Tổng|Cộng|STT)/i.test(t)){if(last){last.name+=' '+t;(last.tail=last.tail||[]).push(t)}else pend.push(t)}else{last=null;pend=[]}}}
   for(const l of lines)delete l.tail;
   // mẫu MISA ghi kèm tiếng Anh trong ngoặc: "Ngày (Date) 30 tháng (month) 11", "Số (No.): 00045160" → bỏ phần tiếng Anh rồi đọc lại
   const all2=all.split('\n').map(x=>x.replace(/\s*\([A-Za-z][^()]*\)/g,'').trim()).join('\n'),g2=re=>g(re)||((all2.match(re)||[])[1]||'').trim();
