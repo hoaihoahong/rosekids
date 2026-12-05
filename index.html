@@ -19413,7 +19413,7 @@ function qyVVFormChi(dm){const st=qyS(),e=st.vf,x=e.x,auto=x.src!=='tay',lk=auto
     ${inp('maDt','Mã người nhận','','list="qyMaL" autocomplete="off" placeholder="Mã NCC, mã GV"')}${inp('nguoi','Tên người nhận','','list="qyNnL" autocomplete="off" placeholder="Tên NCC, tên viết tắt GV"')}
     ${inp('lyDo','Diễn giải','w2')}
     <label>Số tiền<input id="qyV_tien" data-qyv="tien" class="n" inputmode="numeric" value="${esc(x.tienTx??hpMoney(x.tien||''))}"${lk}></label>
-    <label>Quỹ chi<select id="qyV_quy" data-qyv="quy"${auto?' disabled':''}>${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===x.quy?' selected':''}>${esc(q.code+' · '+q.name)}</option>`).join('')}</select></label>
+    <label>Quỹ chi<select id="qyV_quy" data-qyv="quy"${auto&&!(x.src==='mua'&&x.tt!=='da')?' disabled title="Phiếu đã TT: Hủy xác nhận rồi mới đổi Quỹ chi"':''}>${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===x.quy?' selected':''}>${esc(q.code+' · '+q.name)}</option>`).join('')}</select></label>
     ${inp('ngay','Ngày chi','','type="date"',auto?lk:'')}
     ${!auto&&!e.id?`<label>Trạng thái<select id="qyV_tt" data-qyv="tt"><option value="da"${x.tt==='da'?' selected':''}${canTT?'':' disabled'}>Đã TT</option><option value="chua"${x.tt!=='da'?' selected':''}>Chưa TT</option></select>${canTT?'':`<small class="muted" style="font-weight:400">Chỉ thủ quỹ ${esc(gvAb(qyTq(dm,x.quy)))} ghi Đã TT được</small>`}</label>`
       :`<label>Trạng thái<input value="${x.tt==='da'?'Đã TT'+(x.ngayTT?' ngày '+fmtD(x.ngayTT):''):'Chưa TT'}" readonly tabindex="-1"></label>`}
@@ -19433,6 +19433,8 @@ async function qyVSave(next){const st=qyS(),e=st.vf;if(!e)return;const x=e.x,T=v
   if(e.id&&!qyOwn(x)){e.err=qyNoOwn(x);render();return}
   try{if(x.src!=='tay'){st.busy=true;render();const d={...W,at};for(const f of QY_VTXT)d[f]=T(x[f]);d.att=await qyAttSave(e,x.id);
       if(x.src==='kc'||x.src==='hp'){d.src=x.src;d.loai=x.loai;d.an=0;if(!x.so)d.so=qyVNo(x.loai,x.ngay)}else if(T(x.ngay))d.ngay=x.ngay;
+      // phiếu chi gom từ đơn mua hàng còn Chưa TT: cô đổi được Quỹ chi (06/12/2026)
+      if(x.src==='mua'&&x.loai==='chi'&&x.tt!=='da'&&T(x.quy))d.quy=T(x.quy);
       await S.db.doc('quyChi/'+x.id).set(d,{merge:true})}
     else{const thu=x.loai==='thu';let lines=(x.lines||[]).map(l=>({dg:T(l.dg),no:T(l.no),co:T(l.co),tien:Math.round(+l.tien||0),dt:T(l.dt)})).filter(l=>l.dg||l.tien);let tien=lines.reduce((s,l)=>s+l.tien,0);
       // phiếu thu: Số tiền gõ ở ô Số tiền; hạch toán giữ nhiều dòng cũ nếu tổng vẫn khớp, không thì ghi lại 1 dòng
