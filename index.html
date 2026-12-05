@@ -19105,10 +19105,10 @@ const QY_BANKW=[['VCB','vietcombank|ngoai thuong|vcb'],['HDB','hdbank|hd bank|ph
 function qyBankOf(t){for(const s of [t?.bank,t?.chu]){const v=hpNorm(String(s||'')).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();if(!v)continue;
     const c=v.replace(/ /g,'').toUpperCase();if(QY_BIN[c])return c;if(/^\d{6}$/.test(c))return Object.keys(QY_BIN).find(k=>QY_BIN[k]===c)||'';
     for(const [k,w] of QY_BANKW)if(w.split('|').some(p=>p.startsWith('^')?new RegExp(p).test(v):new RegExp('(^| )'+p+'( |$)').test(v)))return k}return''}
-const qyAscii=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^A-Za-z0-9 .,\-_/]/g,' ').replace(/\s+/g,' ').trim();
+const qyAscii=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^A-Za-z0-9 .,;\-_/]/g,' ').replace(/\s+/g,' ').trim();
 function qyCrc16(s){let c=0xFFFF;for(let i=0;i<s.length;i++){c^=s.charCodeAt(i)<<8;for(let j=0;j<8;j++)c=c&0x8000?((c<<1)^0x1021)&0xFFFF:(c<<1)&0xFFFF}return c.toString(16).toUpperCase().padStart(4,'0')}
-// chuỗi VietQR: ngân hàng (mã BIN), số TK, số tiền, nội dung (không dấu, ≤ 50 ký tự)
-function qyVietQr(bin,stk,amt,nd){const f=(id,v)=>id+String(v.length).padStart(2,'0')+v;const a=Math.round(+amt||0),n=qyAscii(nd).slice(0,50);
+// chuỗi VietQR: ngân hàng (mã BIN), số TK, số tiền, nội dung (không dấu, ≤ 95 ký tự)
+function qyVietQr(bin,stk,amt,nd){const f=(id,v)=>id+String(v.length).padStart(2,'0')+v;const a=Math.round(+amt||0),n=qyAscii(nd).slice(0,QY_NDMAX);
   const s='000201'+f('01',a>0?'12':'11')+f('38',f('00','A000000727')+f('01',f('00',bin)+f('01',String(stk).replace(/\D/g,'')))+f('02','QRIBFTTA'))+'5303704'+(a>0?f('54',String(a)):'')+'5802VN'+(n?f('62',f('08',n)):'')+'6304';
   return s+qyCrc16(s)}
 // bộ tạo mã QR (ISO 18004): trả về ma trận true/false
@@ -19156,6 +19156,15 @@ function qrMatrix(text){const data=[...new TextEncoder().encode(text)];
   let best=null,bs=1e9;for(let m=0;m<8;m++){const A=build(m),s=score(A);if(s<bs){bs=s;best=A}}return best}
 function qrSvg(text,px){const A=qrMatrix(text),N=A.length,q=4;let d='';A.forEach((r,y)=>r.forEach((b,x)=>{if(b)d+=`M${x+q} ${y+q}h1v1h-1z`}));
   return`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${N+2*q} ${N+2*q}" width="${px||200}" height="${px||200}" shape-rendering="crispEdges" style="background:#fff"><path d="${d}" fill="#000"/></svg>`}
+// Nội dung chuyển khoản đơn mua hàng (cô yêu cầu 06/12/2026): ≤ 3 hóa đơn: "TrMN Hoa Hong TT {mã NCC} HD so 106686;106401 tu dd/mm/yy den dd/mm/yy";
+// từ 4 hóa đơn trở lên (hoặc không có số HĐ): "TrMN Hoa Hong TT {mã NCC} HD tu dd/mm/yy den dd/mm/yy"; cùng ngày thì "ngay dd/mm/yy".
+// mã NCC lấy ở Khẩu phần → Nhà cung cấp, chưa có mã thì dùng tên NCC; không dấu, tối đa 95 ký tự (giới hạn của mã VietQR); dài quá thì bỏ năm, rồi bỏ số HĐ
+const QY_NDMAX=95;
+function qyCkNd(ncc,days,hds){const k=qyK(ncc),s=(kpSups()||[]).find(o=>qyK(o.name)===k),ma=qyAscii(String(s?.code||'').trim()||ncc),D=days.filter(Boolean).sort();
+  const H=[...new Set((hds||[]).map(h=>qyAscii(h).replace(/\s/g,'')).filter(Boolean))];
+  const f=(d,y)=>d?d.slice(8,10)+'/'+d.slice(5,7)+(y?'/'+d.slice(2,4):''):'',a=D[0],b=D[D.length-1];
+  const mk=(y,so)=>`TrMN Hoa Hong TT ${ma} HD ${so?'so '+H.join(';')+' ':''}${a===b?'ngay '+f(a,y):'tu '+f(a,y)+' den '+f(b,y)}`;
+  for(const so of H.length&&H.length<=3?[1,0]:[0])for(const y of [1,0]){const t=mk(y,so);if(t.length<=QY_NDMAX)return t}return mk(0,0).slice(0,QY_NDMAX)}
 const qySupTk=()=>(kpSups()||[]).filter(s=>String(s.stk||'').trim()||s.qr).map(s=>({name:s.name,bank:String(s.bank||'').trim().toUpperCase(),stk:String(s.stk||'').replace(/\s/g,''),chu:String(s.tk||'').trim().toUpperCase(),sid:s.id,qr:s.qr||null}));
 const qyNccNames=()=>{const off=new Set((kpSups()||[]).filter(s=>!kpSupOn(s)).map(s=>qyK(s.name)));return[...new Set([...kpSupsOn().map(s=>s.name),...(qyOrders()||[]).map(o=>o.ncc)].filter(n=>n&&!off.has(qyK(n))))].sort((a,b)=>a.localeCompare(b,'vi'))};
 const qyTkOf=(dm,ncc)=>{const k=qyK(ncc),T=[...qySupTk(),...dm.nccTk];return T.find(t=>qyK(t.name)===k)||T.find(t=>qyK(t.name)&&(k.includes(qyK(t.name))||qyK(t.name).includes(k)))};
@@ -19215,7 +19224,7 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
   return tb+bar+qyVVForm(dm)+qyVChiOne(dm,A,C)+kpi+tbl}
 function qyVChiOne(dm,A,C){const st=qyS(),c=C.find(x=>x.id===st.cv);if(!c)return'';const D=qyChiDons(c,A),cf=st.cf&&st.cf.id===c.id?st.cf:null;
   const quy=cf?cf.quy:c.quy,ck=qyIsCk(dm,quy);const byN={};D.forEach(x=>{(byN[x.ncc]=byN[x.ncc]||[]).push(x)});if(!D.length&&c.src==='tay'&&(c.tenDt||c.nguoi))byN[c.tenDt||c.nguoi]=[{tien:c.tien,soHd:''}];
-  const qr=ck&&c.tt!=='da'?`<h4 style="margin:6px 0 0">Thông tin chuyển khoản cho nhà cung cấp</h4><div class="qy-qr">${Object.entries(byN).map(([n,X])=>{const t=qyTkOf(dm,n),amt=X.reduce((s,x)=>s+(+x.tien||0),0),nd=`${c.so} TT ${X.map(x=>x.soHd).filter(Boolean).join(' ')} MN Hoa Hong`;
+  const qr=ck&&c.tt!=='da'?`<h4 style="margin:6px 0 0">Thông tin chuyển khoản cho nhà cung cấp</h4><div class="qy-qr">${Object.entries(byN).map(([n,X])=>{const t=qyTkOf(dm,n),amt=X.reduce((s,x)=>s+(+x.tien||0),0),nd=qyCkNd(n,X.map(x=>x.ngay).filter(Boolean).length?X.map(x=>x.ngay):[c.ngay],X.map(x=>x.soHd));
       const bk=t&&t.stk?qyBankOf(t):'';let qs='';if(bk)try{qs=qrSvg(qyVietQr(QY_BIN[bk],t.stk,amt,nd),210)}catch(er){console.warn(er)}
       return`<div>${qs?`<div class="qy-qrc" title="Quét bằng app ngân hàng: tự điền số TK, số tiền, nội dung">${qs}<div class="small muted" style="text-align:center">Quét bằng app ngân hàng</div></div>`:''}<div><b>${esc(n)}</b><br>${t&&t.stk?`Ngân hàng: <b>${esc(t.bank||bk)}</b>${bk?'':' <span class="qy-err" style="display:inline-block;padding:2px 6px">Chưa rõ ngân hàng: cô ghi ô Ngân hàng ở <a href="#" data-go="kp" data-arg="ncc">Nhà cung cấp</a> để app tạo mã QR</span>'}<br>Số TK: <b style="font-size:1.2em">${esc(t.stk)}</b> <button class="btn sm" data-qy="copy" data-v="${esc(t.stk)}">Chép</button><br>Chủ TK: ${esc(t.chu||'')}`:`<span class="qy-err" style="display:inline-block">Chưa có số tài khoản: cô thêm ở <a href="#" data-go="kp" data-arg="ncc">Khẩu phần dinh dưỡng → Nhà cung cấp</a>.</span>`}${t?.qr&&t.sid?`<br><button class="btn sm" data-ncc="att" data-id="${esc(t.sid)}" data-k="qr">🔳 Mã QR nhà cung cấp gửi</button>`:''}<br>Số tiền: <b style="color:#c62828;font-size:1.2em">${hpMoney(amt)} đ</b><br>Nội dung: ${esc(nd)} <button class="btn sm" data-qy="copy" data-v="${esc(nd)}">Chép</button></div></div>`}).join('')}</div>`:'';
   const pay=cf?`<div class="qy-f" style="border-top:1px dashed var(--line);padding-top:10px"><label>Ngày thanh toán<input type="date" id="qyCfNgay" data-qycf="ngayTT" value="${esc(cf.ngayTT)}"></label><label>Chi từ quỹ<select id="qyCfQuy" data-qycf="quy">${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===cf.quy?' selected':''}>${esc(q.code+' · '+q.name+(q.code==='TM'?' (chi tiền mặt)':' (chuyển khoản)'))}</option>`).join('')}</select></label><label>Ghi chú<input id="qyCfNote" data-qycf="note" value="${esc(cf.note||'')}" placeholder="vd Mã giao dịch CK"></label></div>
