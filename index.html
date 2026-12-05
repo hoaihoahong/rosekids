@@ -17469,8 +17469,8 @@ function kpVFoodForm(){const st=kpS(),e=st.fed;if(!e)return'';const R=kpRef()||[
     ${R.length?`<datalist id="kpRefL">${R.map(r=>`<option value="${esc(r.name)}">${esc(r.abbr||'')}</option>`).join('')}</datalist><label class="f">Lấy thành phần từ bảng Viện dinh dưỡng<span class="row" style="gap:6px"><input list="kpRefL" data-kpk="fref" data-kpref="1" placeholder="Gõ tên thực phẩm chuẩn…" style="flex:1"><button class="btn sm" data-kp="fRef">Lấy</button></span></label>`:'<div class="small muted">Nhận dữ liệu từ SC một lần để có bảng thành phần Viện dinh dưỡng, chọn nhanh khi thêm thực phẩm.</div>'}
     <div class="grid2"><label class="f">Tên thực phẩm<input data-kpk="fe:name" data-kpfe="name" value="${esc(e.name||'')}"></label><label class="f">Tên tắt<input data-kpk="fe:abbr" data-kpfe="abbr" value="${esc(e.abbr||'')}"></label><label class="f">Mã thực phẩm (mã hàng nhà cung cấp)<input data-kpk="fe:code" data-kpfe="code" value="${esc(e.code||'')}" placeholder="VD: TPTS002"></label>
       <label class="f">Đơn vị tính<input data-kpk="fe:unit" data-kpfe="unit" value="${esc(e.unit||'')}" placeholder="Kg, Lít, Gói (500g)…"></label>${num('ug','Số gam của 1 đơn vị tính',e.ug,'Kg: 1000')}
-      ${(()=>{const SL=(kpSups()||[]).filter(x=>kpCodeK(x.code)).sort((a,b)=>String(a.code).localeCompare(String(b.code),'vi',{numeric:true})),cur=kpSupOf(e,SL),cc=cur?kpCodeK(cur.code):'';
-        return`<label class="f">Nhà cung cấp (theo Mã NCC)<select data-kpfe="supCode"><option value="">— Chưa chọn —</option>${SL.map(x=>`<option value="${esc(x.code)}"${kpCodeK(x.code)===cc?' selected':''}>${esc(x.code)} · ${esc(x.name)}</option>`).join('')}</select>${e.sup&&!cur?`<span class="small kp-lo">Đang ghi “${esc(e.sup)}” chưa có trong danh sách Nhà cung cấp</span>`:''}</label>`})()}${num('price','Giá mua (đ/đơn vị tính)',e.price?hpMoney(e.price):'')}
+      ${(()=>{const SL=(kpSups()||[]).filter(x=>kpCodeK(x.code)&&(kpSupOn(x)||kpCodeK(x.code)===kpCodeK(e.supCode))).sort((a,b)=>String(a.code).localeCompare(String(b.code),'vi',{numeric:true})),cur=kpSupOf(e,SL),cc=cur?kpCodeK(cur.code):'';
+        return`<label class="f">Nhà cung cấp (theo Mã NCC)<select data-kpfe="supCode"><option value="">— Chưa chọn —</option>${SL.map(x=>`<option value="${esc(x.code)}"${kpCodeK(x.code)===cc?' selected':''}>${esc(x.code)} · ${esc(x.name)}${kpSupOn(x)?'':' (Dừng)'}</option>`).join('')}</select>${e.sup&&!cur?`<span class="small kp-lo">Đang ghi “${esc(e.sup)}” chưa có trong danh sách Nhà cung cấp</span>`:''}</label>`})()}${num('price','Giá mua (đ/đơn vị tính)',e.price?hpMoney(e.price):'')}
       ${num('waste','Thải bỏ (%)',e.waste)}<label class="f">Loại<select data-kpfe="kho"><option value="0"${!e.kho?' selected':''}>Thực phẩm chợ (mua trong ngày)</option><option value="1"${e.kho?' selected':''}>Thực phẩm kho</option></select></label>
       <label class="row" style="gap:6px"><input type="checkbox" data-kpfe="often"${e.often?' checked':''}> Thường dùng</label></div>
     <div class="grid2" style="grid-template-columns:repeat(auto-fit,minmax(120px,1fr))">${KP_NUT.map((n,j)=>num('n'+j,n+(j<5?' (g)':' (kcal)'),(e.n||[])[j]!=null?kpF(+e.n[j],2):'')).join('')}</div>
@@ -17489,6 +17489,32 @@ async function kpListPut(k,fn){const ref=S.db.doc('kpLib/'+k);await S.db.runTran
 const kpSups=()=>kpParse('sups');
 const kpSupK=s=>hpNorm(String(s||'')).replace(/\s+/g,' ').trim();
 const KP_SUPF=[['code','Mã nhà cung cấp',1],['name','Tên nhà cung cấp',1],['tax','Mã số thuế'],['csdl','Mã nhà cung cấp CSDL ngành'],['addr','Địa chỉ'],['email','Email cơ quan'],['tel','Điện thoại cơ quan'],['owner','Chủ giao hàng'],['ownerTel','Điện thoại'],['ship','Người giao hàng'],['shipTel','Điện thoại']];
+/* cô dặn (05/12/2026): tab Nhà cung cấp thêm Trạng thái (Đang GD / Dừng), Số TK, Ngân hàng, Tên TK, Mã QR (đính kèm ảnh), Hình thức TT (Tiền mặt, CK VCB, CK HDB),
+   Mẫu hóa đơn (đính kèm tệp, để Tải hóa đơn ở Kế toán dùng sau). Chỉ NCC Đang GD hiện để chọn ở Khẩu phần dinh dưỡng và Quản lý Quỹ.
+   Tài khoản, mã QR ở đây dùng chung cho Chi tiền của Quỹ (thay mục 4 Tài khoản ngân hàng của nhà cung cấp bên Quỹ).
+   - sups thêm: stt ('' = Đang GD, 'dung' = Dừng), httt, bank, stk, tk, qr/hd = {name,type,size,at} (chỉ thông tin tệp)
+   - tệp đính kèm lưu riêng kpLib/supAtt_{id NCC}_{qr|hd} = {name,type,size,b64,at,by} (≤ 700 KB, ảnh QR nén JPEG), để danh sách NCC nhẹ */
+const KP_SUP_TT=['Tiền mặt','CK VCB','CK HDB'],KP_SUP_ATT={qr:'Mã QR',hd:'Mẫu hóa đơn'},KP_SUP_ATTMAX=700*1024;
+const KP_BANKS=['VCB','BIDV','VietinBank','Agribank','ACB','TCB','MB','VPB','HDB','SACOMBANK','TPB','SHB','VIB','OCB','MSB','EIB','SCB','LPB','NAB','BAB'];
+const kpSupOn=s=>!!s&&s.stt!=='dung';
+const kpSupsOn=()=>(kpSups()||[]).filter(kpSupOn);
+const KP_SATT={};// bộ nhớ tạm tệp đính kèm đã tải: 'id_k' → {name,type,b64} | null (không có) | 'wait'
+async function kpSupAttGet(id,k){const key=id+'_'+k;if(KP_SATT[key]&&KP_SATT[key]!=='wait')return KP_SATT[key];
+  const d=await S.db.doc('kpLib/supAtt_'+key).get();const v=d.exists?d.data():null;KP_SATT[key]=v&&v.b64?v:null;return KP_SATT[key]}
+const kpSupAttBlob=a=>{const bin=atob(a.b64),u=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)u[i]=bin.charCodeAt(i);return new Blob([u],{type:a.type||'application/octet-stream'})};
+// mở tệp đính kèm: ảnh, PDF mở tab mới; tệp khác (Excel, XML…) tải về
+async function kpSupAttOpen(id,k){try{const a=await kpSupAttGet(id,k);if(!a){toast('Chưa có '+KP_SUP_ATT[k].toLowerCase()+' đính kèm');return}
+  const b=kpSupAttBlob(a),u=URL.createObjectURL(b);if(/^image\/|pdf/.test(a.type||'')){const w=window.open(u,'_blank','noopener');if(!w){const l=document.createElement('a');l.href=u;l.download=a.name||'tep';l.click()}}
+  else{const l=document.createElement('a');l.href=u;l.download=a.name||'tep';document.body.appendChild(l);l.click();l.remove()}setTimeout(()=>URL.revokeObjectURL(u),60000)}
+  catch(er){toast('Chưa mở được tệp: '+kpErr(er))}}
+// đọc tệp cô chọn trong form Sửa nhà cung cấp: ảnh QR nén JPEG cạnh dài 900px; mẫu hóa đơn giữ nguyên
+async function kpSupAttRead(k,f){const st=kpS(),e=st.sed;if(!e||!f)return;
+  try{let blob=f,type=f.type||'',name=f.name;if(k==='qr'){if(!/^image\//.test(type)){toast('Mã QR cô chọn tệp ảnh (PNG, JPG)');return}const r=await mcShrink(f,900,.9);blob=r.blob;type='image/jpeg';name=name.replace(/\.\w+$/,'')+'.jpg'}
+    if(blob.size>KP_SUP_ATTMAX){toast(`Tệp ${f.name} lớn hơn 700 KB, cô nén nhỏ hoặc lưu bản PDF nhẹ hơn rồi chọn lại`);return}
+    const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(blob)});
+    e._att=e._att||{};e._att[k]={name,type,size:blob.size,b64};if(e._del)delete e._del[k];kpRender()}catch(er){toast('Chưa đọc được tệp: '+(er?.message||er))}}
+const kpSupAttUrl=(e,k)=>{const p=e._att?.[k];if(p)return'data:'+p.type+';base64,'+p.b64;if(e._del?.[k]||!e.id||!e[k])return'';const c=KP_SATT[e.id+'_'+k];
+  if(c===undefined){KP_SATT[e.id+'_'+k]='wait';kpSupAttGet(e.id,k).then(()=>kpRender(),()=>{KP_SATT[e.id+'_'+k]=null})}return c&&c!=='wait'?'data:'+c.type+';base64,'+c.b64:''};
 // nhà cung cấp từ SC: tên trường của SC đoán theo tên khóa (s_name, s_address, s_taxcode…)
 function kpSupFromSc(s){const E=Object.entries(s||{}).filter(([k,v])=>v!=null&&typeof v!=='object'&&String(v).trim()!==''),T=v=>String(v).trim();
   const pick=(re,no)=>{const x=E.find(([k])=>re.test(k)&&!(no&&no.test(k)));return x?T(x[1]):''};
@@ -17615,48 +17641,71 @@ function kpVSupForm(){const st=kpS(),e=st.sed;if(!e)return'';
     <div class="ncc-bd"><div class="ncc-r" style="grid-template-columns:1fr 2fr">${inp(F.code)}${inp(F.name)}</div><div class="ncc-r">${inp(F.tax)}${inp(F.csdl)}</div>
       <div class="ncc-r" style="grid-template-columns:1fr">${inp(F.addr)}</div><div class="ncc-r" style="grid-template-columns:2fr 1fr">${inp(F.email)}${inp(F.tel)}</div>
       <div class="ncc-r" style="grid-template-columns:2fr 1fr">${inp(F.owner)}${inp(F.ownerTel)}</div><div class="ncc-r" style="grid-template-columns:2fr 1fr">${inp(F.ship)}${inp(F.shipTel)}</div>
+      <div class="ncc-sec">Trạng thái, thanh toán</div>
+      <div class="ncc-r"><label>Trạng thái<select data-ncf="stt"><option value="">Đang GD</option><option value="dung"${e.stt==='dung'?' selected':''}>Dừng</option></select></label>
+        <label>Hình thức TT<select data-ncf="httt"><option value="">— Chưa chọn —</option>${KP_SUP_TT.map(x=>`<option${e.httt===x?' selected':''}>${x}</option>`).join('')}</select></label></div>
+      <div class="ncc-r" style="grid-template-columns:1fr 2fr"><label>Ngân hàng<input data-kpk="se:bank" data-ncf="bank" list="kpBankL" autocomplete="off" value="${esc(e.bank||'')}" placeholder="VCB, BIDV, ACB…"></label><label>Số TK<input data-kpk="se:stk" data-ncf="stk" inputmode="numeric" value="${esc(e.stk||'')}"></label></div>
+      <div class="ncc-r" style="grid-template-columns:1fr"><label>Tên TK<input data-kpk="se:tk" data-ncf="tk" value="${esc(e.tk||'')}" placeholder="Tên chủ tài khoản"></label></div>
+      <datalist id="kpBankL">${KP_BANKS.map(n=>`<option value="${n}">`).join('')}</datalist>
+      <div class="ncc-r">${['qr','hd'].map(k=>{const has=e._att?.[k]||(!e._del?.[k]&&e[k]),nm=e._att?.[k]?.name||e[k]?.name||'',u=k==='qr'&&has?kpSupAttUrl(e,k):'';
+        return`<div class="ncc-att"><b>${KP_SUP_ATT[k]}</b>${u?`<img src="${u}" alt="Mã QR">`:''}${has?`<span class="small">${e._att?.[k]?'🆕 ':''}${esc(nm)}</span>`:`<span class="small muted">Chưa đính kèm</span>`}
+          <span class="row" style="gap:6px;flex-wrap:wrap"><label class="btn sm" style="cursor:pointer">${has?'Đổi tệp':'📎 Đính kèm'}<input type="file" data-ncfile="${k}" accept="${k==='qr'?'image/*':'.pdf,.xml,.xlsx,.xls,.doc,.docx,image/*'}" hidden></label>${has&&e.id&&!e._att?.[k]?`<button class="btn sm" data-ncc="att" data-id="${esc(e.id)}" data-k="${k}">Xem</button>`:''}${has?`<button class="btn sm warn" data-ncc="attDel" data-k="${k}">Bỏ</button>`:''}</span></div>`}).join('')}</div>
+      <div class="small muted">Ảnh QR, mẫu hóa đơn mỗi tệp tối đa 700 KB (ảnh QR app tự nén). Mẫu hóa đơn dùng cho chức năng Tải hóa đơn ở Kế toán.</div>
       ${e.err?`<div class="kp-errb">${esc(e.err)}</div>`:''}</div>
     <div class="ncc-ft"><button class="btn pri" data-ncc="save" ${st.busy?'disabled':''}>💾 Lưu</button><button class="btn" data-ncc="x">⏻ Đóng</button></div></div></div>`}
 function kpVSup(){const st=kpS(),L0=kpSups(),F=kpFoods()||[];if(L0===undefined)return'<div class="empty">Đang tải danh sách nhà cung cấp…</div>';const L=L0||[];
-  const q=kpSupK(st.nq||'');const show=L.filter(s=>!q||kpSupK([s.name,s.code,s.tax,s.csdl,s.addr,s.owner,s.ship,s.tel,s.ownerTel,s.shipTel].join(' ')).includes(q)).sort((a,b)=>(+a.code||1e9)-(+b.code||1e9)||String(a.code||'').localeCompare(String(b.code||''),'vi')||a.name.localeCompare(b.name,'vi'));
+  const q=kpSupK(st.nq||''),fst=st.nst||'';const show=L.filter(s=>(!fst||(fst==='dung')===!kpSupOn(s))&&(!q||kpSupK([s.name,s.code,s.tax,s.csdl,s.addr,s.owner,s.ship,s.tel,s.ownerTel,s.shipTel,s.stk,s.tk,s.bank].join(' ')).includes(q))).sort((a,b)=>(+a.code||1e9)-(+b.code||1e9)||String(a.code||'').localeCompare(String(b.code||''),'vi')||a.name.localeCompare(b.name,'vi'));
   const known=new Set(L.map(s=>kpSupK(s.name))),miss=[...new Set(F.map(f=>String(f.sup||'').trim()).filter(n=>n&&!known.has(kpSupK(n))))];
   const two=(a,b)=>`${esc(a||'')}${b?`<br><span class="small muted">${esc(b)}</span>`:''}`;
   const byCode=F.filter(f=>kpCodeK(f.supCode)&&kpSupOf(f,L)).length,byName=F.filter(f=>!kpCodeK(f.supCode)&&kpSupOf(f,L)&&kpCodeK(kpSupOf(f,L).code)).length,
     lost=F.filter(f=>(kpCodeK(f.supCode)||kpSupK(f.sup))&&!kpSupOf(f,L)).length,noCode=L.filter(s=>!kpCodeK(s.code)).length;
-  const rows=show.map((s,i)=>{const nf=kpSupFoods(s,F).length;return`<tr><td class="c">${i+1}</td><td class="wr" style="min-width:280px"><b class="ncc-nm">${esc(s.name)}</b>${s.addr?`<br><span class="small muted">📍 ${esc(s.addr)}</span>`:''}${s.tel||s.email?`<br><span class="small muted">☎ ${esc([s.tel,s.email].filter(Boolean).join(' · '))}</span>`:''}</td>
+  const att=(s,k)=>s[k]?`<button class="btn sm" data-ncc="att" data-id="${esc(s.id)}" data-k="${k}" title="${esc(s[k].name||'')}">${k==='qr'?'🔳 Xem':'📄 '+esc(String(s[k].name||'Xem').slice(0,24))}</button>`:'';
+  const rows=show.map((s,i)=>{const nf=kpSupFoods(s,F).length;return`<tr${kpSupOn(s)?'':' class="ncc-dung"'}><td class="c">${i+1}</td><td class="wr" style="min-width:280px"><b class="ncc-nm">${esc(s.name)}</b>${s.addr?`<br><span class="small muted">📍 ${esc(s.addr)}</span>`:''}${s.tel||s.email?`<br><span class="small muted">☎ ${esc([s.tel,s.email].filter(Boolean).join(' · '))}</span>`:''}</td>
     <td class="c">${s.code?`<b>${esc(s.code)}</b>`:'<span class="kp-lo">Chưa có mã</span>'}</td><td class="c">${esc(s.csdl||'')}</td><td class="c">${esc(s.tax||'')}</td><td>${two(s.owner,s.ownerTel)}</td><td>${two(s.ship,s.shipTel)}</td>
+    <td class="c"><span class="ncc-st ${kpSupOn(s)?'ncc-on':'ncc-off'}">${kpSupOn(s)?'Đang GD':'Dừng'}</span></td><td class="c" style="white-space:nowrap">${esc(s.httt||'')}</td><td class="c">${esc(s.bank||'')}</td><td class="c" style="white-space:nowrap">${esc(s.stk||'')}</td><td>${esc(s.tk||'')}</td><td class="c">${att(s,'qr')}</td><td class="c">${att(s,'hd')}</td>
     <td class="c">${nf?`<button class="btn sm" data-ncc="foods" data-id="${esc(s.id)}" title="Xem các thực phẩm của nhà cung cấp này">${nf}</button>`:'0'}</td>
     <td class="c" style="white-space:nowrap"><button class="btn sm" data-ncc="ed" data-id="${esc(s.id)}">Sửa</button> <button class="btn sm warn" data-ncc="del" data-id="${esc(s.id)}" title="${nf?nf+' thực phẩm đang nối với Mã NCC này: chuyển các thực phẩm sang nhà cung cấp khác trước khi xóa':''}">${st.confirm==='s'+s.id?'Bấm lần nữa':'Xóa'}</button></td></tr>`}).join('');
   return`<style>.ncc-ov{position:fixed;inset:0;background:rgba(20,20,20,.45);display:flex;align-items:flex-start;justify-content:center;z-index:1000;padding:24px 12px;overflow:auto}
 .ncc-md{background:var(--sheet,#fff);border-radius:10px;width:min(640px,100%);box-shadow:0 10px 40px rgba(0,0,0,.3);overflow:hidden}.ncc-bd{padding:12px 16px;display:flex;flex-direction:column;gap:10px}
 .ncc-r{display:grid;grid-template-columns:1fr 1fr;gap:12px}.ncc-r label{display:flex;flex-direction:column;gap:4px;font-size:.88rem;font-weight:600}.ncc-r input{width:100%;box-sizing:border-box}
-.ncc-ft{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line)}.ncc-nm{color:#1f6fb2}@media(max-width:560px){.ncc-r{grid-template-columns:1fr!important}}</style>
-    ${kpVImp()}${kpVSupForm()}<section class="sheet stack"><div class="kp-bar"><label style="flex:1;min-width:220px">Tìm kiếm<input data-kpk="nq" data-kpf="nq" value="${esc(st.nq||'')}" placeholder="Nhập tên, mã, mã số thuế, người giao hàng…"></label>
+.ncc-ft{display:flex;justify-content:flex-end;gap:8px;padding:10px 16px;border-top:1px solid var(--line)}.ncc-sec{font-weight:700;color:var(--rose);border-top:1px dashed var(--line);padding-top:8px}.ncc-r select{width:100%}
+.ncc-att{display:flex;flex-direction:column;gap:6px;align-items:flex-start;border:1px dashed var(--line);border-radius:8px;padding:8px}.ncc-att img{max-width:160px;max-height:160px;border:1px solid var(--line);border-radius:6px}
+.ncc-st{display:inline-block;padding:1px 8px;border-radius:10px;font-size:.8rem;font-weight:700;white-space:nowrap}.ncc-on{background:var(--leaf-soft);color:var(--leaf)}.ncc-off{background:#eee;color:#777}tr.ncc-dung td{color:#888}.ncc-nm{color:#1f6fb2}@media(max-width:560px){.ncc-r{grid-template-columns:1fr!important}}</style>
+    ${kpVImp()}${kpVSupForm()}<section class="sheet stack"><div class="kp-bar"><label style="flex:1;min-width:220px">Tìm kiếm<input data-kpk="nq" data-kpf="nq" value="${esc(st.nq||'')}" placeholder="Nhập tên, mã, mã số thuế, số TK, người giao hàng…"></label>
+      <label>Trạng thái<select data-kpf="nst"><option value="">Tất cả (${L.length})</option><option value="gd"${fst==='gd'?' selected':''}>Đang GD (${L.filter(kpSupOn).length})</option><option value="dung"${fst==='dung'?' selected':''}>Dừng (${L.filter(s=>!kpSupOn(s)).length})</option></select></label>
       <button class="btn pri" data-ncc="new">+ Thêm nhà cung cấp</button><button class="btn" data-kp="scHelp">📥 Nhận dữ liệu từ SC</button>${miss.length?`<button class="btn" data-ncc="fromFoods" title="${esc(miss.join(', '))}">➕ Thêm ${miss.length} nhà cung cấp đang ghi ở Thực phẩm</button>`:''}<button class="btn" data-ncc="norm" ${byName&&!st.busy?'':'disabled'} title="Ghi Mã NCC vào các thực phẩm đang nối theo tên">🔗 Chuẩn hoá liên kết Mã NCC${byName?` (${byName})`:''}</button><button class="btn" data-ncc="xls" ${L.length?'':'disabled'}>📊 Xuất Excel</button></div>
     ${st.scHelp?kpVScHelp():''}
-    <div class="small muted">${L.length} nhà cung cấp${q?` · đang hiện ${show.length}`:''}. Thực phẩm nối với nhà cung cấp bằng <b>Mã NCC</b>: <b>${byCode}</b> thực phẩm đã nối bằng mã${byName?` · <span class="kp-hi">${byName} thực phẩm còn nối theo tên (bấm Chuẩn hoá)</span>`:''}${lost?` · <span class="kp-lo">${lost} thực phẩm ghi nhà cung cấp chưa có trong danh sách</span>`:''}${noCode?` · <span class="kp-lo">${noCode} nhà cung cấp chưa có Mã NCC</span>`:''}. Bấm số ở cột Thực phẩm để xem; đổi mã hoặc tên nhà cung cấp thì các thực phẩm đang nối đổi theo.</div>
-    ${show.length?`<div class="tablewrap"><table class="kp-t"><thead><tr><th>STT</th><th>Tên nhà cung cấp</th><th>Mã NCC</th><th>Mã CSDL ngành</th><th>Mã số thuế</th><th>Chủ giao hàng</th><th>Người giao hàng</th><th>Thực phẩm</th><th>Hành động</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">${L.length?'Không có nhà cung cấp khớp ô tìm kiếm.':'Chưa có nhà cung cấp. Cô bấm Nhận dữ liệu từ SC rồi bấm nút Chỉ gửi Nhà cung cấp và Mã NCC của thực phẩm trên SC để lấy danh sách nhà cung cấp của trường, hoặc + Thêm nhà cung cấp.'}</div>`}</section>`}
+    <div class="small muted">${L.length} nhà cung cấp${q?` · đang hiện ${show.length}`:''}. Thực phẩm nối với nhà cung cấp bằng <b>Mã NCC</b>: <b>${byCode}</b> thực phẩm đã nối bằng mã${byName?` · <span class="kp-hi">${byName} thực phẩm còn nối theo tên (bấm Chuẩn hoá)</span>`:''}${lost?` · <span class="kp-lo">${lost} thực phẩm ghi nhà cung cấp chưa có trong danh sách</span>`:''}${noCode?` · <span class="kp-lo">${noCode} nhà cung cấp chưa có Mã NCC</span>`:''}. Chỉ nhà cung cấp <b>Đang GD</b> hiện để chọn ở Khẩu phần dinh dưỡng và Quản lý Quỹ; số tài khoản, mã QR dùng cho Chi tiền của Quỹ. Bấm số ở cột Thực phẩm để xem; đổi mã hoặc tên nhà cung cấp thì các thực phẩm đang nối đổi theo.</div>
+    ${show.length?`<div class="tablewrap"><table class="kp-t"><thead><tr><th>STT</th><th>Tên nhà cung cấp</th><th>Mã NCC</th><th>Mã CSDL ngành</th><th>Mã số thuế</th><th>Chủ giao hàng</th><th>Người giao hàng</th><th>Trạng thái</th><th>Hình thức TT</th><th>Ngân hàng</th><th>Số TK</th><th>Tên TK</th><th>Mã QR</th><th>Mẫu hóa đơn</th><th>Thực phẩm</th><th>Hành động</th></tr></thead><tbody>${rows}</tbody></table></div>`:`<div class="empty">${L.length?'Không có nhà cung cấp khớp ô tìm kiếm.':'Chưa có nhà cung cấp. Cô bấm Nhận dữ liệu từ SC rồi bấm nút Chỉ gửi Nhà cung cấp và Mã NCC của thực phẩm trên SC để lấy danh sách nhà cung cấp của trường, hoặc + Thêm nhà cung cấp.'}</div>`}</section>`}
 async function kpSupSave(){const st=kpS(),e=st.sed;if(!e||st.busy)return;const v={};for(const [k] of KP_SUPF)v[k]=String(e[k]||'').trim();
+  v.stt=e.stt==='dung'?'dung':'';v.httt=KP_SUP_TT.includes(e.httt)?e.httt:'';v.bank=String(e.bank||'').trim().toUpperCase();v.stk=String(e.stk||'').replace(/[\s.]/g,'');v.tk=String(e.tk||'').trim().toUpperCase();
   if(!v.code||!v.name){e.err='Cô nhập Mã nhà cung cấp và Tên nhà cung cấp.';kpRender();return}
   const L=kpSups()||[];if(L.some(x=>x.id!==e.id&&String(x.code||'').trim().toLowerCase()===v.code.toLowerCase())){e.err='Mã nhà cung cấp '+v.code+' đã có.';kpRender();return}
   if(L.some(x=>x.id!==e.id&&kpSupK(x.name)===kpSupK(v.name))){e.err='Đã có nhà cung cấp tên này.';kpRender();return}
   const old=e.id?L.find(x=>x.id===e.id):null,chg=old&&(kpCodeK(old.code)!==kpCodeK(v.code)||old.name!==v.name);st.busy=true;e.err='';kpRender();
-  try{let nf=0;await kpListPut('sups',a=>{const i=a.findIndex(x=>x.id===e.id);if(i>=0){a[i]={...a[i],...v};return a}return[...a,{id:kpId('s'),...v}]});
+  const sid=e.id||kpId('s'),now=new Date().toISOString();
+  try{let nf=0;// tệp đính kèm ghi trước (kpLib/supAtt_…), danh sách chỉ giữ tên tệp
+    for(const k of Object.keys(KP_SUP_ATT)){const p=e._att?.[k];
+      if(p){await S.db.doc(`kpLib/supAtt_${sid}_${k}`).set({...p,at:now,by:S.meId||''});KP_SATT[sid+'_'+k]=p;v[k]={name:p.name,type:p.type,size:p.size,at:now}}
+      else if(e._del?.[k]){await S.db.doc(`kpLib/supAtt_${sid}_${k}`).delete().catch(()=>{});delete KP_SATT[sid+'_'+k];v[k]=null}}
+    await kpListPut('sups',a=>{const i=a.findIndex(x=>x.id===sid);if(i>=0){a[i]={...a[i],...v};return a}return[...a,{id:sid,...v}]});
     if(chg)await kpListPut('foods',a=>{const b=kpSupCascade(a,[[old.code,old.name,v.code,v.name]]);nf=b.n;return b});
     st.sed=null;st.msg=`Đã lưu nhà cung cấp ${v.name}.${nf?` Cập nhật Mã NCC, tên nhà cung cấp ở ${nf} thực phẩm.`:''}`}catch(er){e.err='Chưa lưu được: '+kpErr(er)}st.busy=false;kpRender()}
 async function kpSupXls(){if(!await needLib('xlsx'))return;const L=(kpSups()||[]).slice().sort((a,b)=>(+a.code||1e9)-(+b.code||1e9)||a.name.localeCompare(b.name,'vi')),F=kpFoods()||[];
-  const head=['STT','Tên nhà cung cấp','Mã NCC','Mã CSDL ngành','Mã số thuế','Địa chỉ','Email cơ quan','Điện thoại cơ quan','Chủ giao hàng','Điện thoại chủ giao hàng','Người giao hàng','Điện thoại người giao hàng','Số thực phẩm'];
+  const head=['STT','Tên nhà cung cấp','Mã NCC','Mã CSDL ngành','Mã số thuế','Địa chỉ','Email cơ quan','Điện thoại cơ quan','Chủ giao hàng','Điện thoại chủ giao hàng','Người giao hàng','Điện thoại người giao hàng','Trạng thái','Hình thức TT','Ngân hàng','Số TK','Tên TK','Mã QR','Mẫu hóa đơn','Số thực phẩm'];
   const top=[[prm('tenTruong').toUpperCase()],['DANH SÁCH NHÀ CUNG CẤP'],[`Phân hệ Khẩu phần dinh dưỡng · ${L.length} nhà cung cấp · ngày ${fmtD(today())}`],[]];
   // mã, số điện thoại, mã số thuế giữ dạng chữ (không mất số 0 ở đầu)
-  const aoa=[...top,head,...L.map((s,i)=>[i+1,s.name,s.code||'',s.csdl||'',s.tax||'',s.addr||'',s.email||'',s.tel||'',s.owner||'',s.ownerTel||'',s.ship||'',s.shipTel||'',kpSupFoods(s,F).length]),[],['','','','','',`Ngày ${today().slice(8)} tháng ${+today().slice(5,7)} năm ${today().slice(0,4)}`],['','','','','','Người lập biểu']];
+  const aoa=[...top,head,...L.map((s,i)=>[i+1,s.name,s.code||'',s.csdl||'',s.tax||'',s.addr||'',s.email||'',s.tel||'',s.owner||'',s.ownerTel||'',s.ship||'',s.shipTel||'',kpSupOn(s)?'Đang GD':'Dừng',s.httt||'',s.bank||'',s.stk||'',s.tk||'',s.qr?'Có':'',s.hd?.name||'',kpSupFoods(s,F).length]),[],['','','','','',`Ngày ${today().slice(8)} tháng ${+today().slice(5,7)} năm ${today().slice(0,4)}`],['','','','','','Người lập biểu']];
   const ws=XLSX.utils.aoa_to_sheet(aoa);ws['!merges']=[0,1,2].map(r=>({s:{r,c:0},e:{r,c:head.length-1}}));
-  ws['!cols']=[6,40,10,12,14,40,24,14,22,14,22,14,10].map(wch=>({wch}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Nha cung cap');
+  ws['!cols']=[6,40,10,12,14,40,24,14,22,14,22,14,10,12,10,18,30,8,24,10].map(wch=>({wch}));const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'Nha cung cap');
   await dlXlsx(wb,`Danh sach nha cung cap ${today()}.xlsx`)}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-ncc]');if(!b)return;const st=kpS(),a=b.dataset.ncc,L=kpSups()||[],id=b.dataset.id;
   if(a==='new'){st.sed={};kpRender();setTimeout(()=>document.querySelector('[data-ncf="code"]')?.focus(),30);return}
   if(a==='ed'){const s=L.find(x=>x.id===id);if(s){st.sed={...s};kpRender()}return}
   if(a==='x'){st.sed=null;kpRender();return}
   if(a==='save'){kpSupSave();return}
+  if(a==='att'){kpSupAttOpen(id,b.dataset.k);return}
+  if(a==='attDel'&&st.sed){const k=b.dataset.k,e1=st.sed;if(e1._att)delete e1._att[k];if(e1[k]){e1._del=e1._del||{};e1._del[k]=1}kpRender();return}
   if(a==='xls'){kpSupXls().catch(er=>toast('Chưa xuất được: '+er.message));return}
   if(a==='tbm'){kpTbMissXls().catch(er=>toast('Chưa xuất được: '+er.message));return}
   if(a==='foods'){const s=L.find(x=>x.id===id);if(s){st.fq=s.name;st.ff='';go('kp','thucpham')}return}
@@ -17675,7 +17724,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-ncc]
     try{let n=0;await kpListPut('sups',x=>{const known=new Set(x.map(s=>kpSupK(s.name)));const add=[];
         for(const f of F){const nm=String(f.sup||'').trim(),k=kpSupK(nm);if(!k||known.has(k))continue;known.add(k);add.push({id:kpId('s'),code:String(f.supCode||'').trim(),name:nm})}n=add.length;return[...x,...add]});
       st.msg=`Đã thêm ${n} nhà cung cấp lấy từ cột Nhà cung cấp của tab Thực phẩm. Nhà cung cấp chưa có Mã NCC: cô bấm Sửa để nhập mã (hoặc Nhận dữ liệu từ SC để lấy mã của SC), rồi bấm Chuẩn hoá liên kết Mã NCC.`}catch(er){st.err='Chưa ghi được: '+kpErr(er)}st.busy=false;kpRender();return}});
-document.addEventListener('change',e=>{const t=e.target;if(t.dataset?.nccfile){const fl=t.files&&t.files[0];t.value='';if(fl)kpFoodSupRead(fl)}});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset?.nccfile){const fl=t.files&&t.files[0];t.value='';if(fl)kpFoodSupRead(fl)}
+  if(t.dataset?.ncfile){const fl=t.files&&t.files[0];t.value='';if(fl)kpSupAttRead(t.dataset.ncfile,fl)}
+  if(t.dataset?.ncf&&t.tagName==='SELECT'&&S.kp?.sed){S.kp.sed[t.dataset.ncf]=t.value}
+  if(t.dataset?.kpf==='nst'){kpS().nst=t.value;kpRender()}});
 document.addEventListener('input',e=>{const t=e.target,st=kpS();if(!t.dataset)return;
   if(t.dataset.ncf&&st.sed){st.sed[t.dataset.ncf]=t.value;return}
   if(t.dataset.kpf==='nq'){st.nq=t.value;clearTimeout(st.qt);st.qt=setTimeout(kpRender,300)}});
@@ -18384,7 +18436,7 @@ function kpVPnForm(){const st=kpS(),e=st.pn;if(!e)return'';const FM=kpFoodMap()|
     <div class="kp-bar"><label>Kho hàng<select disabled><option>Kho Thực phẩm</option></select></label><label title="Ngày lập phiếu = ngày trên hóa đơn">Ngày hóa đơn (ngày lập)<input type="date" data-kqp="date" value="${esc(e.date)}"></label><label>Số phiếu<input data-kpk="pn:no" data-kqp="no" value="${esc(e.no||'')}"></label>
       <label>Loại<select data-kqp="kind"><option value="nhap">Nhập kho</option><option value="dau"${e.kind==='dau'?' selected':''}>Tồn đầu kỳ</option></select></label>
       <label class="btn kp-noprint" style="align-self:flex-end" title="Tải PDF hóa đơn điện tử (CO.OP, MISA meInvoice…): app đọc tên hàng, số lượng, giá (gồm thuế) rồi điền vào bảng thực phẩm của phiếu">📄 Tải hóa đơn<input type="file" accept="application/pdf,.pdf" data-kpnhd hidden></label></div>
-    <datalist id="kpSupL">${SU.map(x=>`<option value="${esc(x.name)}">${esc([x.code,x.tax].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
+    <datalist id="kpSupL">${SU.filter(kpSupOn).map(x=>`<option value="${esc(x.name)}">${esc([x.code,x.tax].filter(Boolean).join(' · '))}</option>`).join('')}</datalist>
     <div class="kp-bar">${inp('ncc','Nhà cung cấp','Chọn trong danh mục Nhà cung cấp',' list="kpSupL" data-kqpncc="1"')}${inp('soHd','Số hóa đơn')}${inp('kyHieu','Ký hiệu hóa đơn')}</div>
     <div class="kp-bar">${inp('nguoiLap','Người lập phiếu *')}${inp('nguoiGiao','Người giao hàng')}</div>
     <div class="kp-bar">${inp('diaChi','Địa chỉ nhà cung cấp')}${inp('lyDo','Lý do nhập','Vd: Nhập hàng theo hóa đơn số …')}</div>
@@ -18803,11 +18855,17 @@ function qyVDm(){const st=qyS(),dm=qyDm();if(dm===undefined)return'<div class="e
   ${E.ncc.map((x,i)=>`<tr><td class="c">${i+1}</td><td style="min-width:300px">${inp('ncc',i,'name','Tên nhà cung cấp')}</td><td class="c">${(qyKpAll()||[]).filter(h=>qyNccHit(h,[x.name])).length||''}</td><td class="c">${del('ncc',i)}</td></tr>`).join('')}
   </tbody></table></div><div><button class="btn sm" data-qy="dmAdd" data-g="ncc">+ Thêm nhà cung cấp</button></div></section>`;
   const banks=['VCB','BIDV','VietinBank','Agribank','ACB','TCB','MB','VPB','HDB','SACOMBANK','TPB','SHB','VIB','OCB','MSB','EIB','SCB','LPB','NAB','BAB'];
-  const nccNames=[...new Set([...(kpSups()||[]).map(x=>x.name),...(qyOrders()||[]).map(o=>o.ncc)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
-  const t4=`<section class="sheet stack"><h3 style="margin:0">4. Tài khoản ngân hàng của nhà cung cấp</h3><p class="small muted" style="margin:0">Dùng khi chi chuyển khoản: tab Chi tiền hiện số tài khoản và mã QR để thủ quỹ quét chuyển. Ngân hàng ghi mã viết tắt (VCB, BIDV, ACB, MB…). Tên nhà cung cấp ghi giống tên trên đơn hàng (hoặc phần tên dễ nhận ra).</p>
+  const nccNames=qyNccNames();
+  // cô dặn (05/12/2026): tài khoản, mã QR của nhà cung cấp nhập ở Khẩu phần dinh dưỡng → Nhà cung cấp (dùng chung), ở đây chỉ xem; chỉ NCC Đang GD
+  const SK=kpSupsOn().filter(x=>x.stk||x.qr||x.httt).sort((a,b)=>a.name.localeCompare(b.name,'vi'));
+  const t4=`<section class="sheet stack"><h3 style="margin:0">4. Tài khoản ngân hàng của nhà cung cấp</h3><p class="small muted" style="margin:0">Lấy từ danh mục <a href="#" data-go="kp" data-arg="ncc">Khẩu phần dinh dưỡng → Nhà cung cấp</a> (chỉ nhà cung cấp Đang GD). Cô thêm, sửa số tài khoản, mã QR, hình thức thanh toán ở đó; tab Chi tiền hiện số tài khoản và mã QR để thủ quỹ quét chuyển.</p>
+  ${SK.length?`<div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>Tên nhà cung cấp</th><th>Hình thức TT</th><th>Ngân hàng</th><th>Số tài khoản</th><th>Tên tài khoản</th><th>Mã QR</th></tr></thead><tbody>
+  ${SK.map((x,i)=>`<tr><td class="c">${i+1}</td><td>${esc(x.name)}</td><td class="c">${esc(x.httt||'')}</td><td class="c">${esc(x.bank||'')}</td><td>${esc(x.stk||'')}</td><td>${esc(x.tk||'')}</td><td class="c">${x.qr?`<button class="btn sm" data-ncc="att" data-id="${esc(x.id)}" data-k="qr">🔳 Xem</button>`:''}</td></tr>`).join('')}
+  </tbody></table></div>`:'<div class="empty">Chưa có nhà cung cấp Đang GD nào ghi số tài khoản.</div>'}
+  ${E.nccTk.length?`<h4 style="margin:6px 0 0">Tài khoản nhập riêng ở Quỹ trước đây (${E.nccTk.length})</h4><p class="small muted" style="margin:0">Cô bấm Chuyển sang tab Nhà cung cấp: dòng nào khớp tên nhà cung cấp (chưa có số TK) sẽ chuyển sang, dòng chưa khớp giữ lại đây để cô sửa tên rồi chuyển lại.</p>
   <div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>Tên nhà cung cấp</th><th>Ngân hàng</th><th>Số tài khoản</th><th>Chủ tài khoản</th><th>Ghi chú</th><th></th></tr></thead><tbody>
   ${E.nccTk.map((x,i)=>`<tr><td class="c">${i+1}</td><td style="min-width:260px">${inp('nccTk',i,'name','Tên nhà cung cấp').replace('<input','<input list="qyNccDm" autocomplete="off"')}</td><td style="width:120px">${inp('nccTk',i,'bank','VCB').replace('<input','<input list="qyBankL" autocomplete="off"')}</td><td>${inp('nccTk',i,'stk')}</td><td style="min-width:220px">${inp('nccTk',i,'chu','Tên chủ tài khoản')}</td><td>${inp('nccTk',i,'note')}</td><td class="c">${del('nccTk',i)}</td></tr>`).join('')}
-  </tbody></table></div><datalist id="qyNccDm">${nccNames.map(n=>`<option value="${esc(n)}">`).join('')}</datalist><datalist id="qyBankL">${banks.map(n=>`<option value="${n}">`).join('')}</datalist><div><button class="btn sm" data-qy="dmAdd" data-g="nccTk">+ Thêm tài khoản nhà cung cấp</button></div></section>`;
+  </tbody></table></div><datalist id="qyNccDm">${nccNames.map(n=>`<option value="${esc(n)}">`).join('')}</datalist><datalist id="qyBankL">${banks.map(n=>`<option value="${n}">`).join('')}</datalist><div><button class="btn sm pri" data-qy="tkMove" ${dirty||st.busy?'disabled title="Cô ghi danh mục trước"':''}>➜ Chuyển sang tab Nhà cung cấp</button></div>`:''}</section>`;
   const bar=`<div class="row" style="gap:8px;flex-wrap:wrap;align-items:center">${dirty?`<button class="btn pri" data-qy="dmSave" ${st.busy?'disabled':''}>💾 Ghi danh mục</button><button class="btn" data-qy="dmCancel">Bỏ thay đổi</button><span class="small muted">Có thay đổi chưa ghi.</span>`:`<span class="small muted">${dm.saved?'Danh mục đã ghi.':'Đang dùng danh mục mặc định, cô sửa rồi bấm Ghi để lưu.'}</span>${dm.saved?'':`<button class="btn pri" data-qy="dmSave">💾 Ghi danh mục mặc định</button>`}`}</div>`;
   return bar+t1+t2+t3+t4+(dirty?bar:'')}
 const qyDmCopy=dm=>({ngayDk:dm.ngayDk||QY_DK0,quy:dm.quy.map(x=>({...x,dauKy:x.dauKy?hpMoney(x.dauKy):''})),pl:dm.pl.map(x=>({...x})),ncc:dm.ncc.map(name=>({name})),nccTk:(dm.nccTk||[]).map(x=>({...x}))});
@@ -18861,7 +18919,7 @@ const qyTot=x=>{const L=x.lines||[],hang=L.reduce((s,l)=>s+(+l.amt||0),0),vat=L.
 const qyLnCalc=l=>{l.amt=Math.round((+l.qty||0)*(+l.price||0));l.tienVat=Math.round(l.amt*(+l.vat||0)/100);return l};
 function qyDonNo(){let n=0;for(const x of qyDonAll()||[]){const m=/^ĐMH(\d+)$/.exec(String(x.so||''));if(m)n=Math.max(n,+m[1])}return'ĐMH'+String(n+1).padStart(5,'0')}
 function qyVForm(dm){const st=qyS(),e=st.ed;if(!e)return'';const x=e.x,kp=x.src==='kp';
-  const nccs=[...new Set([...(kpSups()||[]).map(s=>s.name),...(qyOrders()||[]).map(o=>o.ncc)].filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));
+  const nccs=qyNccNames();
   const RO=['maNcc','ncc','mst','diaChi','soHd','ngay'],ro=f=>kp&&RO.includes(f)?' readonly tabindex="-1" title="Lấy từ hóa đơn ở Thực đơn ngày"':'';
   const inp=(f,l,cls='',ex='')=>`<label class="${cls}">${l}<input id="qyF_${f}" data-qyf="${f}" value="${esc(x[f]??'')}" ${ex}${ro(f)}></label>`;
   const L=x.lines||[],T=kp?{hang:L.reduce((s,l)=>s+(+l.amt||0),0),vat:L.reduce((s,l)=>s+(+l.tienVat||0),0),ck:+x.ck||0,tong:+x.tien||0}:qyTot(x);
@@ -18929,7 +18987,9 @@ function qyChiNo(ngay){const p='PC'+ngay.slice(2,4)+ngay.slice(5,7)+'-';let n=0;
 // phiếu chi = các đơn trong phiếu (đọc lại từ đơn hàng để thấy số mới)
 const qyChiDons=(c,A)=>(c.dons||[]).map(id=>A.find(x=>x.id===id)).filter(Boolean);
 // tài khoản ngân hàng của nhà cung cấp (Danh mục mục 4): khớp tên đầy đủ trước, rồi khớp phần tên
-const qyTkOf=(dm,ncc)=>{const k=qyK(ncc);return dm.nccTk.find(t=>qyK(t.name)===k)||dm.nccTk.find(t=>qyK(t.name)&&(k.includes(qyK(t.name))||qyK(t.name).includes(k)))};
+const qySupTk=()=>(kpSups()||[]).filter(s=>String(s.stk||'').trim()||s.qr).map(s=>({name:s.name,bank:String(s.bank||'').trim().toUpperCase(),stk:String(s.stk||'').replace(/\s/g,''),chu:String(s.tk||'').trim().toUpperCase(),sid:s.id,qr:s.qr||null}));
+const qyNccNames=()=>{const off=new Set((kpSups()||[]).filter(s=>!kpSupOn(s)).map(s=>qyK(s.name)));return[...new Set([...kpSupsOn().map(s=>s.name),...(qyOrders()||[]).map(o=>o.ncc)].filter(n=>n&&!off.has(qyK(n))))].sort((a,b)=>a.localeCompare(b,'vi'))};
+const qyTkOf=(dm,ncc)=>{const k=qyK(ncc),T=[...qySupTk(),...dm.nccTk];return T.find(t=>qyK(t.name)===k)||T.find(t=>qyK(t.name)&&(k.includes(qyK(t.name))||qyK(t.name).includes(k)))};
 const qyIsCk=(dm,code)=>code&&code!=='TM'&&!!dm.quy.find(q=>q.code===code&&(q.stk||code!=='TM'));
 const qyQrUrl=(t,amt,nd)=>`https://img.vietqr.io/image/${encodeURIComponent(t.bank)}-${encodeURIComponent(t.stk)}-compact2.png?amount=${Math.round(amt)}&addInfo=${encodeURIComponent(nd.slice(0,50))}&accountName=${encodeURIComponent(t.chu||'')}`;
 async function qyMkChi(){const st=qyS(),dm=qyDm(),A=qyOrders();if(!dm||!A)return;const SL=A.filter(x=>st.sel[x.id]&&qyCanSel(x));if(!SL.length)return;
@@ -18967,7 +19027,7 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
 function qyVChiOne(dm,A,C){const st=qyS(),c=C.find(x=>x.id===st.cv);if(!c)return'';const D=qyChiDons(c,A),cf=st.cf&&st.cf.id===c.id?st.cf:null;
   const quy=cf?cf.quy:c.quy,ck=qyIsCk(dm,quy);const byN={};D.forEach(x=>{(byN[x.ncc]=byN[x.ncc]||[]).push(x)});if(!D.length&&c.src==='tay'&&(c.tenDt||c.nguoi))byN[c.tenDt||c.nguoi]=[{tien:c.tien,soHd:''}];
   const qr=ck&&c.tt!=='da'?`<h4 style="margin:6px 0 0">Thông tin chuyển khoản cho nhà cung cấp</h4><div class="qy-qr">${Object.entries(byN).map(([n,X])=>{const t=qyTkOf(dm,n),amt=X.reduce((s,x)=>s+(+x.tien||0),0),nd=`${c.so} TT ${X.map(x=>x.soHd).filter(Boolean).join(' ')} MN Hoa Hong`;
-      return`<div>${t?`<img src="${esc(qyQrUrl(t,amt,nd))}" alt="Mã QR chuyển khoản" loading="lazy">`:''}<div><b>${esc(n)}</b><br>${t?`Ngân hàng: <b>${esc(t.bank)}</b><br>Số TK: <b style="font-size:1.2em">${esc(t.stk)}</b> <button class="btn sm" data-qy="copy" data-v="${esc(t.stk)}">Chép</button><br>Chủ TK: ${esc(t.chu||'')}`:`<span class="qy-err" style="display:inline-block">Chưa có tài khoản ngân hàng: cô thêm ở Danh mục → mục 4.</span>`}<br>Số tiền: <b style="color:#c62828;font-size:1.2em">${hpMoney(amt)} đ</b><br>Nội dung: ${esc(nd)} <button class="btn sm" data-qy="copy" data-v="${esc(nd)}">Chép</button></div></div>`}).join('')}</div>`:'';
+      return`<div>${t&&t.stk&&t.bank?`<img src="${esc(qyQrUrl(t,amt,nd))}" alt="Mã QR chuyển khoản" loading="lazy">`:''}<div><b>${esc(n)}</b><br>${t&&t.stk?`Ngân hàng: <b>${esc(t.bank)}</b><br>Số TK: <b style="font-size:1.2em">${esc(t.stk)}</b> <button class="btn sm" data-qy="copy" data-v="${esc(t.stk)}">Chép</button><br>Chủ TK: ${esc(t.chu||'')}`:`<span class="qy-err" style="display:inline-block">Chưa có số tài khoản: cô thêm ở <a href="#" data-go="kp" data-arg="ncc">Khẩu phần dinh dưỡng → Nhà cung cấp</a>.</span>`}${t?.qr&&t.sid?`<br><button class="btn sm" data-ncc="att" data-id="${esc(t.sid)}" data-k="qr">🔳 Mã QR nhà cung cấp gửi</button>`:''}<br>Số tiền: <b style="color:#c62828;font-size:1.2em">${hpMoney(amt)} đ</b><br>Nội dung: ${esc(nd)} <button class="btn sm" data-qy="copy" data-v="${esc(nd)}">Chép</button></div></div>`}).join('')}</div>`:'';
   const pay=cf?`<div class="qy-f" style="border-top:1px dashed var(--line);padding-top:10px"><label>Ngày thanh toán<input type="date" id="qyCfNgay" data-qycf="ngayTT" value="${esc(cf.ngayTT)}"></label><label>Chi từ quỹ<select id="qyCfQuy" data-qycf="quy">${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===cf.quy?' selected':''}>${esc(q.code+' · '+q.name+(q.code==='TM'?' (chi tiền mặt)':' (chuyển khoản)'))}</option>`).join('')}</select></label><label>Ghi chú<input id="qyCfNote" data-qycf="note" value="${esc(cf.note||'')}" placeholder="vd Mã giao dịch CK"></label></div>
     <div class="row" style="gap:8px">${qyTqOk(dm,cf.quy)?'':`<p class="qy-err">Quỹ ${esc(cf.quy)} do thủ quỹ ${esc(qyTq(dm,cf.quy))} xác nhận, tài khoản của cô không xác nhận được.</p>`}<button class="btn pri" data-qy="cPayOk" data-id="${esc(c.id)}" ${st.busy||!qyTqOk(dm,cf.quy)?'disabled':''}>✔ Xác nhận Đã TT ${hpMoney(c.tien)} đ</button><button class="btn" data-qy="cPayX">Hủy</button></div>`:'';
   return`<section class="sheet stack" style="border:2px solid var(--sky)"><h3 style="margin:0">Phiếu chi ${esc(c.so||'')} · ${c.tt==='da'?'<span class="qy-tg kp">✔ Đã TT</span>':'<span class="qy-tg cho">Chưa TT</span>'}</h3>
@@ -19063,7 +19123,7 @@ function qyVVForm(dm){const st=qyS(),e=st.vf;if(!e)return'';const x=e.x,k=x.loai
     <label>Quỹ ${thu?'thu':'chi'}<select id="qyV_quy" data-qyv="quy"${auto?' disabled':''}>${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===x.quy?' selected':''}>${esc(q.code+' · '+q.name)}</option>`).join('')}</select></label>
     ${thu?'':`<label>Phân loại chi<select id="qyV_pl" data-qyv="pl"><option value="">— Chọn —</option>${dm.pl.map(p=>`<option value="${esc(p.id)}"${p.id===x.pl?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`}
     ${!thu&&!auto&&!e.id?`<label>Trạng thái<select id="qyV_tt" data-qyv="tt"><option value="chua"${x.tt!=='da'?' selected':''}>Chưa TT</option>${canTT?`<option value="da"${x.tt==='da'?' selected':''}>Đã TT (chi luôn)</option>`:''}</select></label>`:''}</div>
-  <datalist id="qyDtL">${[...new Set([...(S.staff||[]).map(s=>s.name),...(kpSups()||[]).map(s=>s.name)].filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist><datalist id="qyStaffL3">${(S.staff||[]).map(s=>s.name).filter(Boolean).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <datalist id="qyDtL">${[...new Set([...(S.staff||[]).map(s=>s.name),...kpSupsOn().map(s=>s.name)].filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist><datalist id="qyStaffL3">${(S.staff||[]).map(s=>s.name).filter(Boolean).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
   <h4 style="margin:4px 0 0">Hạch toán</h4><div class="tablewrap"><table class="qy-t" data-nofix><thead><tr><th>#</th><th>Diễn giải</th><th>TK Nợ</th><th>TK Có</th><th class="n">Số tiền</th><th>Đối tượng</th>${auto?'':'<th></th>'}</tr></thead><tbody>${rows}<tr style="background:var(--rose-soft)"><td></td><td colspan="3"><b>Tổng</b></td><td class="n"><b>${hpMoney(tot)}</b></td><td colspan="${auto?1:2}"></td></tr></tbody></table></div>
   ${auto?'':`<div class="row" style="gap:8px"><button class="btn sm" data-qy="vlAdd">+ Thêm dòng</button><button class="btn sm warn" data-qy="vlClr">Xóa hết dòng</button></div>`}
   ${e.err?`<p class="qy-err">${esc(e.err)}</p>`:''}
@@ -19113,6 +19173,14 @@ async function qyVXls(kind){const st=qyS(),dm=qyDm(),V=qyVouch();if(!dm||!V)retu
   await rkXlsx([{name:thu?'Phieu thu':'Phieu chi',rows,sty:[17,2,15,4,...L.map(()=>body),tot],merges:[[0,0,0,n-1],[1,0,1,n-1],[2,0,2,n-1],[rows.length-1,0,rows.length-1,6]],widths:[6,11,13,18,26,44,8,14,...(thu?[]:[10,11]),14,18],freeze:4,landscape:true,printRows:[3,3]}],`${thu?'Phieu_thu':'Phieu_chi'}_${ym?'T'+ym.slice(5)+'-'+ym.slice(0,4):'tat_ca'}.xlsx`)}
 
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]');if(!b||S.view!=='quy')return;const st=qyS(),a=b.dataset.qy,id=b.dataset.id;
+  if(a==='tkMove'){const dm=qyDm();if(!dm||st.busy)return;const T=dm.nccTk||[],SL=kpSups()||[],done=new Set(),pick={};
+    for(let i=0;i<T.length;i++){const t=T[i],k=qyK(t.name);if(!k)continue;const s=SL.find(x=>qyK(x.name)===k)||SL.find(x=>qyK(x.name)&&(qyK(x.name).includes(k)||k.includes(qyK(x.name))));
+      if(!s||pick[s.id])continue;if(String(s.stk||'').trim()&&String(s.stk).replace(/\s/g,'')!==t.stk)continue;pick[s.id]=t;done.add(i)}
+    if(!done.size){toast('Chưa có dòng nào khớp tên nhà cung cấp (hoặc nhà cung cấp đã có số TK khác). Cô sửa tên cho giống tab Nhà cung cấp rồi bấm lại.');return}
+    st.busy=true;render();
+    try{await kpListPut('sups',a=>a.map(x=>pick[x.id]?{...x,bank:pick[x.id].bank,stk:pick[x.id].stk,tk:x.tk||pick[x.id].chu}:x));
+      await S.db.doc('quyDm/main').set({nccTk:T.filter((_,i)=>!done.has(i))},{merge:true});st.msg=`Đã chuyển ${done.size} tài khoản sang tab Nhà cung cấp.${T.length-done.size?` Còn ${T.length-done.size} dòng chưa khớp tên.`:''}`;st.err=''}
+    catch(er){st.err='Chưa chuyển được: '+(er?.message||er)}st.busy=false;render();return}
   if(a==='dmAdd'){const E=qyDmDraft(),g=b.dataset.g;E[g].push(g==='quy'?{code:'',name:''}:g==='pl'?{id:'',name:''}:g==='nccTk'?{name:'',bank:'',stk:'',chu:''}:{name:''});render();return}
   if(a==='dmDel'){const E=qyDmDraft(),g=b.dataset.g,i=+b.dataset.i,x=E[g][i];
     if(g==='pl'&&x?.id){const n=(qyOrders()||[]).filter(o=>o.pl===x.id&&!o.an).length;if(n&&!await askYes(`Phân loại “${x.name}” đang dùng ở ${n} đơn hàng. Bỏ đi thì các đơn đó thành Chưa phân loại. Vẫn bỏ?`,'Bỏ'))return}
