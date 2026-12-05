@@ -18719,7 +18719,7 @@ window.addEventListener('beforeunload',e=>{if(S.kp?.ed?.dirty){e.preventDefault(
      đơn được gắn pc = id phiếu. Ở tab Chi tiền thủ quỹ xác nhận Đã TT (tiền mặt hoặc chuyển khoản VCB, HDB) thì các đơn trong phiếu cũng thành Đã TT;
      hủy xác nhận hoặc xóa phiếu thì trả đơn về Chưa TT. Chi chuyển khoản: hiện số tài khoản, mã QR (VietQR) từng nhà cung cấp lấy ở Danh mục (quyDm.nccTk).
    Quyền: menu quy:* (mặc định Kế toán, Ban giám hiệu; cấp thêm người ở Quản trị → Phân quyền); luật Firestore quyDm, quyDon, quyChi cho isQuy(). */
-const QY_TABS=[['danhmuc','Danh mục'],['muahang','Mua hàng'],['chitien','Chi tiền'],['baocao','Báo cáo quỹ']];
+const QY_TABS=[['danhmuc','Danh mục'],['muahang','Mua hàng'],['thutien','Thu tiền'],['chitien','Chi tiền'],['baocao','Báo cáo quỹ']];
 const QY_QUY0=[{code:'TM',name:'Tiền mặt',tq:'Nguyễn Thị Bảo Trâm'},{code:'VCB',name:'Tài khoản VCB',stk:'0021000610884',chu:'Đặng Thị Hoài',nh:'Vietcombank',tq:'Đặng Thị Thu Hoài'},
   {code:'HDB',name:'Tài khoản HDB',stk:'01970407000770',chu:'CN CTY TNHH Đầu tư Bình Minh Long An - Trường MN Hoa Hồng',nh:'HDBank',tq:'Đặng Thị Thu Hoài'}];
 // thủ quỹ của từng quỹ (Danh mục): chỉ thủ quỹ của quỹ đó (hoặc Hiệu trưởng) được xác nhận Đã TT
@@ -18728,7 +18728,7 @@ const qyTq=(dm,code)=>(dm.quy.find(q=>q.code===code)||{}).tq||'';
 const qyTqOk=(dm,code)=>{const t=qyTq(dm,code);return !t||isHT()||hpNorm(t)===hpNorm(qyMe())};
 const QY_PL0=['Thực phẩm bếp','Văn phòng phẩm','Đồ dùng, đồ chơi','Học phẩm','Điện, nước, internet','Sửa chữa, bảo trì','Khác'].map((name,i)=>({id:'pl'+(i+1),name}));
 const QY_NCC0=['CO.OP','Huệ Thiên Phú','Kim Vân Phát'];
-const qyS=()=>S.qy=S.qy||{bkQ:'',bkMode:'thang',bkYm:'',bkA:'',bkB:'',ym:hpToday().slice(0,7),src:'',pl:'',quy:'',tt:'',sel:{},cym:hpToday().slice(0,7),ctt:'',cv:'',cf:null,q:'',ed:null,dm:null,open:'',msg:'',err:'',busy:false};
+const qyS=()=>S.qy=S.qy||{tym:hpToday().slice(0,7),tq:'',tsrc:'',tqq:'',vf:null,bkQ:'',bkMode:'thang',bkYm:'',bkA:'',bkB:'',ym:hpToday().slice(0,7),src:'',pl:'',quy:'',tt:'',sel:{},cym:hpToday().slice(0,7),ctt:'',cv:'',cf:null,q:'',ed:null,dm:null,open:'',msg:'',err:'',busy:false};
 function qyDm(){const d=hpGet('quy_dm',db=>db.doc('quyDm/main'));if(d===undefined)return undefined;
   return{ngayDk:d?.ngayDk||QY_DK0,quy:d?.quy?.length?d.quy:QY_QUY0,pl:d?.pl?.length?d.pl:QY_PL0,ncc:Array.isArray(d?.ncc)?d.ncc:QY_NCC0,nccTk:Array.isArray(d?.nccTk)?d.nccTk:[],saved:!!d}}
 const qyChiAll=()=>hpGet('quy_chi',db=>db.collection('quyChi'));
@@ -18780,7 +18780,7 @@ function vQuy(){const st=qyS(),tab=QY_TABS.some(t=>t[0]===S.arg)&&canMenu('quy:'
   if(st.tab!==tab){if(st.tab){st.msg='';st.err=''}st.tab=tab}
   const tabs=`<div class="qy-tabs">${QY_TABS.filter(([k])=>canMenu('quy:'+k)).map(([k,l])=>`<button class="btn sm ${k===tab?'on':''}" data-go="quy" data-arg="${k}">${l}</button>`).join('')}</div>`;
   const deny=HPD.deny?.quy_dm||HPD.deny?.quy_don?`<div class="qy-err">Firebase chưa cho đọc, ghi dữ liệu Quản lý Quỹ: cô dán bản firestore.rules mới (có quyDm, quyDon, quyChi) vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.</div>`:'';
-  const body=tab==='danhmuc'?qyVDm():tab==='chitien'?qyVChi():tab==='baocao'?qyVBc():qyVMua();
+  const body=tab==='danhmuc'?qyVDm():tab==='chitien'?qyVChi():tab==='baocao'?qyVBc():tab==='thutien'?qyVThu():qyVMua();
   return`<div class="stack">${QY_CSS}<h2 style="margin:0">Quản lý Quỹ · ${esc(QY_TABS.find(t=>t[0]===tab)[1])}</h2>${tabs}${deny}${st.err?`<p class="qy-err">${esc(st.err)}</p>`:''}${st.msg?`<p class="qy-msg">${esc(st.msg)}</p>`:''}${body}</div>`}
 
 /* ---- Danh mục: quỹ, phân loại chi, nhà cung cấp tự lấy hóa đơn ---- */
@@ -18949,44 +18949,44 @@ async function qyChiSet(c,o,del){const st=qyS(),A=qyOrders()||[],W=tuWho(),at=ne
       b.set(S.db.doc('quyDon/'+id),x?.src==='kp'||id.startsWith('kp_')?{src:'kp',kp:id.slice(3),...d}:d,{merge:true})}
     await b.commit();st.err='';st.cf=null;st.msg=del?`Đã xóa phiếu chi ${c.so}, các đơn hàng trở về Chưa TT.`:o.tt==='da'?`Đã xác nhận phiếu chi ${c.so} Đã TT, các đơn hàng trong phiếu cũng thành Đã TT.`:`Đã đưa phiếu chi ${c.so} về Chưa TT.`}
   catch(e){console.warn(e);st.err=qyErr(e)}st.busy=false;render()}
-function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),C=qyChiAll();if(!dm||!A||C===undefined)return'<div class="empty">Đang tải…</div>';
-  const L=(C||[]).filter(c=>(!st.cym||ymOf(c.ngay)===st.cym)&&(!st.ctt||(c.tt==='da'?'da':'chua')===st.ctt)).sort((a,b)=>String(b.so).localeCompare(String(a.so)));
-  const ms=[...new Set([hpToday().slice(0,7),...(C||[]).map(c=>ymOf(c.ngay))].filter(Boolean))].sort().reverse(),sum=X=>X.reduce((s,c)=>s+(+c.tien||0),0);
+function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||!V)return'<div class="empty">Đang tải…</div>';const C=V.filter(v=>v.loai==='chi'),ed=!!st.vf;
+  const L=C.filter(c=>(st.ctt==='an'?c.an:!c.an)&&(!st.cym||ymOf(c.ngay)===st.cym)&&(!st.ctt||st.ctt==='an'||(c.tt==='da'?'da':'chua')===st.ctt)).sort((a,b)=>String(b.ngay).localeCompare(String(a.ngay))||String(b.so).localeCompare(String(a.so)));
+  const ms=[...new Set([hpToday().slice(0,7),...C.map(c=>ymOf(c.ngay))].filter(Boolean))].sort().reverse(),sum=X=>X.reduce((s,c)=>s+(+c.tien||0),0);
   const opt=(a,v)=>a.map(([k,l])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(l)}</option>`).join('');
   const qn=c=>{const q=dm.quy.find(x=>x.code===c);return q?`${q.code} · ${q.name}`:c||''};
-  const bar=`<section class="sheet stack"><div class="qy-bar"><label>Tháng<select data-qyflt="cym">${opt([['','Tất cả các tháng'],...ms.map(m=>[m,'Tháng '+(+m.slice(5))+'/'+m.slice(0,4)])],st.cym)}</select></label><label>Trạng thái<select data-qyflt="ctt">${opt([['','Tất cả'],['chua','Chưa TT'],['da','Đã TT']],st.ctt)}</select></label>
-    <span class="small muted" style="align-self:center">Phiếu chi tạo ở tab <a href="#" data-go="quy" data-arg="muahang">Mua hàng</a> (chọn đơn → Tổng hợp thành 1 phiếu chi).</span></div></section>`;
+  const bar=`<section class="sheet stack"><div class="qy-bar"><label>Tháng<select data-qyflt="cym">${opt([['','Tất cả các tháng'],...ms.map(m=>[m,'Tháng '+(+m.slice(5))+'/'+m.slice(0,4)])],st.cym)}</select></label><label>Trạng thái<select data-qyflt="ctt">${opt([['','Tất cả'],['chua','Chưa TT'],['da','Đã TT'],['an','Đã ẩn (từ Kết chuyển quỹ)']],st.ctt)}</select></label>
+    <button class="btn pri" data-qy="vAdd" data-k="chi" ${ed?'disabled':''}>+ Thêm phiếu chi</button>${L.length?'<button class="btn" data-qy="vXls" data-k="chi">Xuất Excel</button>':''}
+    <span class="small muted" style="align-self:center">Phiếu chi tự lấy từ tab <a href="#" data-go="quy" data-arg="muahang">Mua hàng</a> (chọn đơn → Tổng hợp thành 1 phiếu chi) và Kết chuyển quỹ tiền mặt; cô thêm phiếu chi khác bằng tay.</span></div></section>`;
   const kpi=`<div class="qy-kpi"><div class="tot"><span>Tổng phiếu chi</span><b>${hpMoney(sum(L))}</b></div><div><span>Số phiếu</span><b>${L.length}</b></div><div><span>Chưa TT</span><b style="color:#8a5a00">${hpMoney(sum(L.filter(c=>c.tt!=='da')))}</b></div><div><span>Đã TT</span><b style="color:#1b7a3d">${hpMoney(sum(L.filter(c=>c.tt==='da')))}</b></div></div>`;
-  const tbl=`<section class="sheet stack"><h3 style="margin:0">Danh sách phiếu chi (${L.length})</h3>${!L.length?'<div class="empty">Chưa có phiếu chi nào.</div>':`<div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>Số phiếu</th><th>Ngày lập</th><th>Nhà cung cấp</th><th>Nội dung</th><th>Số đơn</th><th>Quỹ chi</th><th class="n">Số tiền</th><th>Trạng thái</th><th>Ngày TT</th><th>Người xác nhận</th><th></th></tr></thead><tbody>
-    ${L.map((c,i)=>`<tr class="${st.cv===c.id?'qy-open':''}"><td class="c">${i+1}</td><td><b>${esc(c.so)}</b></td><td class="c">${fmtD(c.ngay)}</td><td class="w2">${esc((c.ncc||[]).join(', '))}</td><td class="w">${esc(c.nd||'')}</td><td class="c">${(c.dons||[]).length}</td><td class="w2">${esc(qn(c.quy))}<div class="small muted">${qyIsCk(dm,c.quy)?'Chuyển khoản':'Tiền mặt'}${qyTq(dm,c.quy)?' · thủ quỹ '+esc(qyTq(dm,c.quy)):''}</div></td><td class="n"><b>${hpMoney(c.tien)}</b></td>
+  const tbl=`<section class="sheet stack"><h3 style="margin:0">Danh sách phiếu chi (${L.length})</h3>${!L.length?'<div class="empty">Chưa có phiếu chi nào.</div>':`<div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>Số phiếu</th><th>Ngày lập</th><th>Người nhận</th><th>Lý do chi</th><th>Nguồn</th><th>Quỹ chi</th><th class="n">Số tiền</th><th>Trạng thái</th><th>Ngày TT</th><th>Người xác nhận</th><th></th></tr></thead><tbody>
+    ${L.map((c,i)=>`<tr class="${st.cv===c.id?'qy-open':''}"><td class="c">${i+1}</td><td><b>${esc(c.so)}</b></td><td class="c">${fmtD(c.ngay)}</td><td class="w2">${esc(c.nguoi||c.tenDt||(c.ncc||[]).join(', '))}</td><td class="w">${esc(c.lyDo||c.nd||'')}</td><td class="c"><span class="qy-tg ${c.src==='tay'?'tay':'kp'}">${c.src==='mua'?(c.dons||[]).length+' đơn mua hàng':c.src==='kc'?'Kết chuyển quỹ':'Nhập tay'}</span></td><td class="w2">${esc(qn(c.quy))}<div class="small muted">${qyIsCk(dm,c.quy)?'Chuyển khoản':'Tiền mặt'}${qyTq(dm,c.quy)?' · thủ quỹ '+esc(qyTq(dm,c.quy)):''}</div></td><td class="n"><b>${hpMoney(c.tien)}</b></td>
       <td class="c">${c.tt==='da'?'<span class="qy-tg kp">✔ Đã TT</span>':'<span class="qy-tg cho">Chưa TT</span>'}</td><td class="c">${c.tt==='da'?fmtD(c.ngayTT):''}</td><td class="small">${esc(c.tt==='da'?c.byTT||'':'')}</td>
-      <td><div class="act"><button class="btn sm" data-qy="cView" data-id="${esc(c.id)}">${st.cv===c.id?'Đóng':'Xem'}</button>${c.tt==='da'?`<button class="btn sm" data-qy="cUndo" data-id="${esc(c.id)}">Hủy xác nhận</button>`:`<button class="btn sm ok" data-qy="cPay" data-id="${esc(c.id)}"${qyTqOk(dm,c.quy)||dm.quy.some(q=>qyTqOk(dm,q.code)&&hpNorm(q.tq||'')===hpNorm(qyMe()))?'':` disabled title="Chỉ thủ quỹ ${esc(qyTq(dm,c.quy))} xác nhận được"`}>Xác nhận Đã TT</button><button class="btn sm warn" data-qy="cDel" data-id="${esc(c.id)}">Xóa</button>`}</div></td></tr>`).join('')}
+      <td><div class="act">${st.ctt==='an'?`<button class="btn sm ok" data-qy="vRestore" data-id="${esc(c.id)}">Khôi phục</button></div></td></tr>`:`<button class="btn sm" data-qy="cView" data-id="${esc(c.id)}">${st.cv===c.id?'Đóng':'Xem'}</button><button class="btn sm" data-qy="vEdit" data-id="${esc(c.id)}" ${ed||(c.src==='tay'&&c.tt==='da')?'disabled title="Phiếu đã TT: Hủy xác nhận rồi mới sửa"':''}>Sửa</button>${c.src==='kc'?`<button class="btn sm warn" data-qy="vDel" data-id="${esc(c.id)}">Ẩn</button>`:c.tt==='da'?`<button class="btn sm" data-qy="cUndo" data-id="${esc(c.id)}">Hủy xác nhận</button>`:`<button class="btn sm ok" data-qy="cPay" data-id="${esc(c.id)}"${qyTqOk(dm,c.quy)||dm.quy.some(q=>qyTqOk(dm,q.code)&&hpNorm(q.tq||'')===hpNorm(qyMe()))?'':` disabled title="Chỉ thủ quỹ ${esc(qyTq(dm,c.quy))} xác nhận được"`}>Xác nhận Đã TT</button><button class="btn sm warn" data-qy="cDel" data-id="${esc(c.id)}">Xóa</button>`}</div></td></tr>`}`).join('')}
     <tr style="background:var(--rose-soft)"><td colspan="7"><b>Tổng cộng</b></td><td class="n"><b>${hpMoney(sum(L))}</b></td><td colspan="4"></td></tr></tbody></table></div>`}</section>`;
-  return bar+qyVChiOne(dm,A,C||[])+kpi+tbl}
+  return bar+qyVVForm(dm)+qyVChiOne(dm,A,C)+kpi+tbl}
 function qyVChiOne(dm,A,C){const st=qyS(),c=C.find(x=>x.id===st.cv);if(!c)return'';const D=qyChiDons(c,A),cf=st.cf&&st.cf.id===c.id?st.cf:null;
-  const quy=cf?cf.quy:c.quy,ck=qyIsCk(dm,quy);const byN={};D.forEach(x=>{(byN[x.ncc]=byN[x.ncc]||[]).push(x)});
+  const quy=cf?cf.quy:c.quy,ck=qyIsCk(dm,quy);const byN={};D.forEach(x=>{(byN[x.ncc]=byN[x.ncc]||[]).push(x)});if(!D.length&&c.src==='tay'&&(c.tenDt||c.nguoi))byN[c.tenDt||c.nguoi]=[{tien:c.tien,soHd:''}];
   const qr=ck&&c.tt!=='da'?`<h4 style="margin:6px 0 0">Thông tin chuyển khoản cho nhà cung cấp</h4><div class="qy-qr">${Object.entries(byN).map(([n,X])=>{const t=qyTkOf(dm,n),amt=X.reduce((s,x)=>s+(+x.tien||0),0),nd=`${c.so} TT ${X.map(x=>x.soHd).filter(Boolean).join(' ')} MN Hoa Hong`;
       return`<div>${t?`<img src="${esc(qyQrUrl(t,amt,nd))}" alt="Mã QR chuyển khoản" loading="lazy">`:''}<div><b>${esc(n)}</b><br>${t?`Ngân hàng: <b>${esc(t.bank)}</b><br>Số TK: <b style="font-size:1.2em">${esc(t.stk)}</b> <button class="btn sm" data-qy="copy" data-v="${esc(t.stk)}">Chép</button><br>Chủ TK: ${esc(t.chu||'')}`:`<span class="qy-err" style="display:inline-block">Chưa có tài khoản ngân hàng: cô thêm ở Danh mục → mục 4.</span>`}<br>Số tiền: <b style="color:#c62828;font-size:1.2em">${hpMoney(amt)} đ</b><br>Nội dung: ${esc(nd)} <button class="btn sm" data-qy="copy" data-v="${esc(nd)}">Chép</button></div></div>`}).join('')}</div>`:'';
   const pay=cf?`<div class="qy-f" style="border-top:1px dashed var(--line);padding-top:10px"><label>Ngày thanh toán<input type="date" id="qyCfNgay" data-qycf="ngayTT" value="${esc(cf.ngayTT)}"></label><label>Chi từ quỹ<select id="qyCfQuy" data-qycf="quy">${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===cf.quy?' selected':''}>${esc(q.code+' · '+q.name+(q.code==='TM'?' (chi tiền mặt)':' (chuyển khoản)'))}</option>`).join('')}</select></label><label>Ghi chú<input id="qyCfNote" data-qycf="note" value="${esc(cf.note||'')}" placeholder="vd Mã giao dịch CK"></label></div>
     <div class="row" style="gap:8px">${qyTqOk(dm,cf.quy)?'':`<p class="qy-err">Quỹ ${esc(cf.quy)} do thủ quỹ ${esc(qyTq(dm,cf.quy))} xác nhận, tài khoản của cô không xác nhận được.</p>`}<button class="btn pri" data-qy="cPayOk" data-id="${esc(c.id)}" ${st.busy||!qyTqOk(dm,cf.quy)?'disabled':''}>✔ Xác nhận Đã TT ${hpMoney(c.tien)} đ</button><button class="btn" data-qy="cPayX">Hủy</button></div>`:'';
-  return`<section class="sheet stack" style="border:2px solid var(--sky)"><h3 style="margin:0">Phiếu chi ${esc(c.so)} · ${c.tt==='da'?'<span class="qy-tg kp">✔ Đã TT</span>':'<span class="qy-tg cho">Chưa TT</span>'}</h3>
+  return`<section class="sheet stack" style="border:2px solid var(--sky)"><h3 style="margin:0">Phiếu chi ${esc(c.so||'')} · ${c.tt==='da'?'<span class="qy-tg kp">✔ Đã TT</span>':'<span class="qy-tg cho">Chưa TT</span>'}</h3>
   <div>Ngày lập ${fmtD(c.ngay)} · Người lập ${esc(c.byName||'')} · Quỹ chi <b>${esc(quy)}</b> (${ck?'chuyển khoản':'tiền mặt'}${qyTq(dm,quy)?', thủ quỹ '+esc(qyTq(dm,quy)):''}) · Số tiền <b style="color:#c62828">${hpMoney(c.tien)} đ</b>${c.tt==='da'?` · Đã TT ngày ${fmtD(c.ngayTT)} (${esc(c.byTT||'')})${c.noteTT?' · '+esc(c.noteTT):''}`:''}</div>
-  <div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>Ngày</th><th>Số hóa đơn</th><th>Nhà cung cấp</th><th>Nội dung</th><th class="n">Số tiền</th></tr></thead><tbody>${D.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${fmtD(x.ngay)}</td><td>${esc(x.soHd||'')}</td><td>${esc(x.ncc)}</td><td>${esc(x.nd||'')}</td><td class="n">${hpMoney(x.tien)}</td></tr>`).join('')}</tbody></table></div>
+  ${c.lyDo?`<div>Lý do chi: ${esc(c.lyDo)}${c.nguoi?' · Người nhận: '+esc(c.nguoi):''}</div>`:''}
+  ${D.length?`<div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>Ngày</th><th>Số hóa đơn</th><th>Nhà cung cấp</th><th>Nội dung</th><th class="n">Số tiền</th></tr></thead><tbody>${D.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${fmtD(x.ngay)}</td><td>${esc(x.soHd||'')}</td><td>${esc(x.ncc)}</td><td>${esc(x.nd||'')}</td><td class="n">${hpMoney(x.tien)}</td></tr>`).join('')}</tbody></table></div>`
+    :(c.lines||[]).length?`<div class="tablewrap"><table class="qy-t"><thead><tr><th>#</th><th>Diễn giải</th><th>TK Nợ</th><th>TK Có</th><th class="n">Số tiền</th><th>Đối tượng</th></tr></thead><tbody>${c.lines.map((l,i)=>`<tr><td class="c">${i+1}</td><td>${esc(l.dg||'')}</td><td class="c">${esc(l.no||'')}</td><td class="c">${esc(l.co||'')}</td><td class="n">${hpMoney(l.tien)}</td><td>${esc(l.dt||'')}</td></tr>`).join('')}</tbody></table></div>`:''}
   ${qr}${pay}</section>`}
 
 /* ---- Báo cáo quỹ (cô chốt 06/12/2026): chọn quỹ, chọn tháng hoặc từ ngày đến ngày; cột Ngày, Số chứng từ, Diễn giải, Thu, Chi, Tồn; dòng Tồn đầu, dòng Tồn cuối.
    Tồn đầu kỳ = Số dư đầu kỳ của quỹ (Danh mục, tính từ ngày đầu kỳ, mặc định 01/12/2026) + Thu − Chi từ ngày đầu kỳ đến trước ngày bắt đầu xem.
-   Thu, chi lấy từ: Kết chuyển quỹ tiền mặt (quỹ TM: người khác chuyển cho thủ quỹ TM là Thu, thủ quỹ TM chuyển cho người khác là Chi)
-   và phiếu chi Đã TT ở tab Chi tiền (theo quỹ chi, ngày thanh toán). */
+   Thu lấy từ phiếu thu (tab Thu tiền), chi lấy từ phiếu chi Đã TT (tab Chi tiền, theo ngày thanh toán); Kết chuyển quỹ đã thành phiếu thu, phiếu chi ở hai tab đó. */
 const QY_DK0='2026-12-01';
 const qyYms=(a,b)=>{const o=[];let y=+a.slice(0,4),m=+a.slice(5,7);const e=b.slice(0,7);for(let k=0;k<240;k++){const s=y+'-'+String(m).padStart(2,'0');if(s>e)break;o.push(s);if(++m>12){m=1;y++}}return o};
 // các phát sinh của quỹ code từ ngày a đến ngày b (yyyy-mm-dd); undefined khi còn đang tải
-function qyMoves(dm,code,a,b){const C=qyChiAll();if(C===undefined)return undefined;const out=[];
-  for(const c of C||[])if(c.tt==='da'&&(c.quy||'TM')===code&&c.ngayTT>=a&&c.ngayTT<=b)out.push({d:c.ngayTT,so:c.so,nd:c.nd||'',thu:0,chi:+c.tien||0,k:'pc'});
-  if(code==='TM'){const tq=hpNorm(qyTq(dm,'TM'));if(tq)for(const ym of qyYms(a,b)){const L=tuQuy(ym);if(L===undefined)return undefined;
-    for(const x of L){const d=x.ngay||'';if(!(d>=a&&d<=b))continue;const amt=+x.amt||0;
-      if(hpNorm(x.to)===tq&&hpNorm(x.from)!==tq)out.push({d,so:'KC',nd:`Nhận kết chuyển tiền mặt từ ${x.from}${x.note?' ('+x.note+')':''}`,thu:amt,chi:0,k:'kc'});
-      else if(hpNorm(x.from)===tq&&hpNorm(x.to)!==tq)out.push({d,so:'KC',nd:`Kết chuyển tiền mặt cho ${x.to}${x.note?' ('+x.note+')':''}`,thu:0,chi:amt,k:'kc'})}}}
+function qyMoves(dm,code,a,b){const V=qyVouch();if(!V)return undefined;const out=[];
+  for(const v of V){if(v.an||(v.quy||'TM')!==code)continue;
+    if(v.loai==='thu'){if(v.ngay>=a&&v.ngay<=b)out.push({d:v.ngay,so:v.so||'',nd:v.lyDo||v.nd||'',thu:+v.tien||0,chi:0})}
+    else if(v.tt==='da'){const d=v.ngayTT||v.ngay;if(d>=a&&d<=b)out.push({d,so:v.so||'',nd:v.lyDo||v.nd||'',thu:0,chi:+v.tien||0})}}
   return out.sort((p,q)=>p.d.localeCompare(q.d)||(q.thu-p.thu))}
 const qyPrevDay=d=>{const t=new Date(d+'T00:00:00');t.setDate(t.getDate()-1);return t.toLocaleDateString('sv')};
 function qyBook(dm,code,a,b){const q=dm.quy.find(x=>x.code===code)||{},dk=dm.ngayDk||QY_DK0,dau0=+q.dauKy||0;const from=a<dk?dk:a;
@@ -19001,7 +19001,7 @@ function qyVBc(){const st=qyS(),dm=qyDm();if(!dm)return'<div class="empty">Đang
     <label>Xem theo<select data-qyflt="bkMode"><option value="thang"${st.bkMode!=='ngay'?' selected':''}>Tháng</option><option value="ngay"${st.bkMode==='ngay'?' selected':''}>Từ ngày … đến ngày</option></select></label>
     ${st.bkMode==='ngay'?`<label>Từ ngày<input type="date" id="qyBkA" data-qyflt="bkA" value="${esc(a)}"></label><label>Đến ngày<input type="date" id="qyBkB" data-qyflt="bkB" value="${esc(b)}"></label>`:`<label>Tháng<select data-qyflt="bkYm">${ms.map(m=>`<option value="${m}"${m===(st.bkYm||hpToday().slice(0,7))?' selected':''}>Tháng ${+m.slice(5)}/${m.slice(0,4)}</option>`).join('')}</select></label>`}
     <button class="btn" data-qy="bcXls">Xuất Excel</button></div>
-    <p class="small muted" style="margin:0">Số dư đầu kỳ ngày ${fmtD(dm.ngayDk||QY_DK0)} của từng quỹ cô nhập ở <a href="#" data-go="quy" data-arg="danhmuc">Danh mục</a>. Thu, chi lấy từ ${code==='TM'?'Kết chuyển quỹ tiền mặt (chuyển cho, hoặc từ thủ quỹ '+esc(qyTq(dm,'TM')||'TM')+') và ':''}phiếu chi Đã TT ở tab Chi tiền.</p></section>`;
+    <p class="small muted" style="margin:0">Số dư đầu kỳ ngày ${fmtD(dm.ngayDk||QY_DK0)} của từng quỹ cô nhập ở <a href="#" data-go="quy" data-arg="danhmuc">Danh mục</a>. Thu lấy từ tab <a href="#" data-go="quy" data-arg="thutien">Thu tiền</a>, chi lấy từ phiếu chi Đã TT ở tab <a href="#" data-go="quy" data-arg="chitien">Chi tiền</a> (gồm cả Kết chuyển quỹ tiền mặt).</p></section>`;
   if(b<a)return bar+'<div class="empty">Từ ngày phải trước Đến ngày.</div>';
   const B=qyBook(dm,code,a,b);if(!B)return bar+'<div class="empty">Đang tải…</div>';
   const tbl=`<section class="sheet stack"><h3 style="margin:0;text-align:center">SỔ QUỸ ${esc((q.name||code).toUpperCase())}<div class="small muted" style="font-weight:400">Từ ngày ${fmtD(B.from)} đến ngày ${fmtD(b)}${q.stk?' · TK '+esc(q.stk):''}${q.tq?' · Thủ quỹ '+esc(q.tq):''}</div></h3>
@@ -19018,6 +19018,99 @@ async function qyBcXls(){const st=qyS(),dm=qyDm();if(!dm)return;const code=st.bk
     ['',fmtD(B.from),'','Tồn đầu','','',B.dau],...B.R.map((x,i)=>[i+1,fmtD(x.d),x.so,x.nd,x.thu||'',x.chi||'',x.ton]),['','','','Cộng phát sinh',B.thu,B.chi,''],['',fmtD(b),'','Tồn cuối','','',B.cuoi]];
   const sty=[17,2,15,4,[7,7,8,[11],10,10,12],...B.R.map(()=>[7,7,8,8,10,10,10]),[7,7,8,[11],12,12,10],[7,7,8,[11],10,10,12]];
   await rkXlsx([{name:'So quy '+code,rows,sty,merges:[[0,0,0,6],[1,0,1,6],[2,0,2,6]],widths:[6,11,13,52,15,15,16],freeze:4,printRows:[3,3]}],`So_quy_${code}_${B.from}_${b}.xlsx`)}
+
+/* ---- Thu tiền, phiếu chi nhập tay (cô yêu cầu 06/12/2026) ----
+   Phiếu thu, phiếu chi theo mẫu MISA: loại phiếu, mã, tên đối tượng, người nộp (nhận), địa chỉ, nhân viên, lý do, kèm theo chứng từ gốc,
+   ngày hạch toán, ngày phiếu, số phiếu (PTyymm-nnn, PCyymm-nnn), quỹ; bảng Hạch toán: Diễn giải, TK Nợ, TK Có, Số tiền, Đối tượng.
+   Lưu chung bộ sưu tập quyChi (loai:'thu'|'chi', thiếu = chi), src: 'tay' nhập tay, 'mua' gom từ đơn mua hàng (dons), 'kc' từ Kết chuyển quỹ tiền mặt.
+   Kết chuyển quỹ: người khác chuyển cho thủ quỹ TM thành phiếu thu quỹ TM, thủ quỹ TM chuyển cho người khác thành phiếu chi quỹ TM (Đã TT);
+   phiếu kết chuyển tự hiện, cô sửa lý do, người nộp… thì ghi quyChi/kc_{id}; ẩn thì an:1, khôi phục được. */
+const QY_LOAI={thu:['Thu khác','Thu kết chuyển quỹ','Thu học phí','Thu tiền bán hàng','Rút tiền gửi về nhập quỹ'],chi:['Chi khác','Chi mua hàng','Chi lương, thưởng','Chi kết chuyển quỹ','Nộp tiền vào ngân hàng']};
+const qyTkQ=code=>code==='TM'||!code?'1111':'1121';
+const qyKcId=x=>x.id||('h'+qyK([x.from,x.to,x.ngay,x.amt].join('|')).slice(0,40));
+// mọi phiếu thu, chi: bản ghi quyChi + phiếu tự lấy từ Kết chuyển quỹ tiền mặt (từ ngày đầu kỳ); undefined khi đang tải
+function qyVouch(){const dm=qyDm(),C=qyChiAll();if(!dm||C===undefined)return undefined;const by=Object.fromEntries((C||[]).map(c=>[c.id,c]));
+  const out=(C||[]).filter(c=>!c.id.startsWith('kc_')).map(c=>({...c,loai:c.loai||'chi',src:c.src||(c.dons?.length?'mua':'tay')}));
+  const tq=hpNorm(qyTq(dm,'TM'));
+  if(tq)for(const ym of qyYms(dm.ngayDk||QY_DK0,hpToday())){const L=tuQuy(ym);if(L===undefined)return undefined;
+    for(const x of L){const d=x.ngay||'';if(d<(dm.ngayDk||QY_DK0))continue;const amt=+x.amt||0,vin=hpNorm(x.to)===tq&&hpNorm(x.from)!==tq,vout=hpNorm(x.from)===tq&&hpNorm(x.to)!==tq;if(!vin&&!vout)continue;
+      const id='kc_'+qyKcId(x),o=by[id]||{},loai=vin?'thu':'chi';
+      const v={id,loai,src:'kc',ngay:d,ngayHt:d,so:o.so||'',quy:'TM',loaiPh:vin?'Thu kết chuyển quỹ':'Chi kết chuyển quỹ',tenDt:vin?x.from:x.to,nguoi:vin?x.from:x.to,
+        lyDo:vin?`Nhận kết chuyển tiền mặt từ ${x.from}${x.note?' ('+x.note+')':''}`:`Kết chuyển tiền mặt cho ${x.to}${x.note?' ('+x.note+')':''}`,tien:amt,
+        lines:[{dg:vin?`Nhận tiền mặt từ ${x.from}`:`Chuyển tiền mặt cho ${x.to}`,no:vin?'1111':'',co:vin?'':'1111',tien:amt,dt:vin?x.from:x.to}],tt:'da',ngayTT:d,byName:x.byName||'',an:+o.an||0};
+      for(const f of ['so','loaiPh','maDt','tenDt','nguoi','diaChi','nv','lyDo','kemTheo','ngayHt','pl'])if(o[f])v[f]=o[f];out.push(v)}}
+  return out}
+function qyVNo(kind,ngay){const p=(kind==='thu'?'PT':'PC')+ngay.slice(2,4)+ngay.slice(5,7)+'-';let n=0;for(const c of qyChiAll()||[])if(String(c.so||'').startsWith(p))n=Math.max(n,+String(c.so).slice(p.length)||0);return p+String(n+1).padStart(3,'0')}
+const qyVBlank=kind=>{const t=hpToday(),st=qyS(),ym=kind==='thu'?st.tym:st.cym,d=ym&&ym!==t.slice(0,7)?ym+'-01':t,quy=(kind==='thu'?st.tq:'')||'TM';
+  return{loai:kind,src:'tay',loaiPh:QY_LOAI[kind][0],maDt:'',tenDt:'',nguoi:'',diaChi:'',nv:qyMe(),lyDo:kind==='thu'?'Thu tiền của ':'Chi tiền cho ',kemTheo:'',ngayHt:d,ngay:d,so:'',quy,pl:'',tt:'chua',
+    lines:[{dg:kind==='thu'?'Thu tiền của ':'Chi tiền cho ',no:kind==='thu'?qyTkQ(quy):'',co:kind==='thu'?'':qyTkQ(quy),tien:0,dt:''}]}};
+const qyVSum=x=>(x.lines||[]).reduce((s,l)=>s+(+l.tien||0),0);
+function qyVVForm(dm){const st=qyS(),e=st.vf;if(!e)return'';const x=e.x,k=x.loai,thu=k==='thu',auto=x.src!=='tay';const lk=auto?' readonly tabindex="-1"':'';
+  const inp=(f,l,cls='',ex='',ro='')=>`<label class="${cls}">${l}<input id="qyV_${f}" data-qyv="${f}" value="${esc(x[f]??'')}" ${ex}${ro}></label>`;
+  const L=x.lines||[],tot=auto?+x.tien||0:qyVSum(x);
+  const li=(j,f,cls='',w='',ex='')=>`<td style="${w}"><input id="qyVL_${j}_${f}" class="${cls}" data-qyvl="${j}|${f}" value="${esc(f==='tien'?(L[j].tienTx??hpMoney(L[j].tien||'')):L[j][f]??'')}" ${ex}></td>`;
+  const rows=auto?L.map((l,j)=>`<tr><td class="c">${j+1}</td><td>${esc(l.dg)}</td><td class="c">${esc(l.no)}</td><td class="c">${esc(l.co)}</td><td class="n">${hpMoney(l.tien)}</td><td>${esc(l.dt||'')}</td></tr>`).join('')
+    :L.map((l,j)=>`<tr><td class="c">${j+1}</td>${li(j,'dg','','min-width:260px')}${li(j,'no','','width:90px')}${li(j,'co','','width:90px')}${li(j,'tien','n','width:140px','inputmode="numeric"')}${li(j,'dt','','min-width:160px')}<td class="c"><button class="btn sm warn" data-qy="vlDel" data-i="${j}" title="Xóa dòng">🗑</button></td></tr>`).join('');
+  const canTT=!thu&&!auto&&qyTqOk(dm,x.quy);
+  return`<section class="sheet stack" style="border:2px solid ${thu?'#1b7a3d':'#c62828'}"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">${e.id?'✏️':'➕'} Phiếu ${thu?'thu':'chi'} ${esc(x.so||'')}${x.src==='kc'?' · từ Kết chuyển quỹ':x.src==='mua'?' · từ đơn mua hàng':''}</h3>
+    <label style="display:flex;gap:6px;align-items:center;font-weight:600">Loại<select id="qyV_loaiPh" data-qyv="loaiPh">${[...new Set([...QY_LOAI[k],x.loaiPh].filter(Boolean))].map(t=>`<option${t===x.loaiPh?' selected':''}>${esc(t)}</option>`).join('')}</select></label>
+    <div style="text-align:right">Tổng tiền<br><b style="font-size:1.6em;color:${thu?'#1b7a3d':'#c62828'}">${hpMoney(tot)}</b></div></div>
+  ${auto?`<p class="small muted" style="margin:0">Số tiền ${x.src==='kc'?'lấy từ Kết chuyển quỹ tiền mặt, sửa ở tab Kết chuyển quỹ':'lấy từ các đơn mua hàng'}. Cô sửa được các ô thông tin còn lại.</p>`:''}
+  <div class="qy-f">${inp('maDt','Mã đối tượng')}${inp('tenDt','Tên đối tượng','w2','list="qyDtL" autocomplete="off"')}${inp('ngayHt','Ngày hạch toán','','type="date"')}
+    ${inp('nguoi',thu?'Người nộp':'Người nhận','','list="qyDtL" autocomplete="off"')}${inp('diaChi','Địa chỉ','w2')}${inp('ngay',thu?'Ngày phiếu thu':'Ngày phiếu chi','','type="date"',x.src==='kc'?lk:'')}
+    ${inp('nv','Nhân viên','','list="qyStaffL3" autocomplete="off"')}${inp('lyDo',thu?'Lý do nộp':'Lý do chi','w2')}<label>Số phiếu ${thu?'thu':'chi'}<input value="${esc(x.so||'Tự cấp khi cất')}" readonly tabindex="-1"></label>
+    <label>Kèm theo<span style="display:flex;gap:6px;align-items:center"><input id="qyV_kemTheo" data-qyv="kemTheo" value="${esc(x.kemTheo||'')}" placeholder="Số lượng" inputmode="numeric" style="max-width:120px"> chứng từ gốc</span></label>
+    <label>Quỹ ${thu?'thu':'chi'}<select id="qyV_quy" data-qyv="quy"${auto?' disabled':''}>${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===x.quy?' selected':''}>${esc(q.code+' · '+q.name)}</option>`).join('')}</select></label>
+    ${thu?'':`<label>Phân loại chi<select id="qyV_pl" data-qyv="pl"><option value="">— Chọn —</option>${dm.pl.map(p=>`<option value="${esc(p.id)}"${p.id===x.pl?' selected':''}>${esc(p.name)}</option>`).join('')}</select></label>`}
+    ${!thu&&!auto&&!e.id?`<label>Trạng thái<select id="qyV_tt" data-qyv="tt"><option value="chua"${x.tt!=='da'?' selected':''}>Chưa TT</option>${canTT?`<option value="da"${x.tt==='da'?' selected':''}>Đã TT (chi luôn)</option>`:''}</select></label>`:''}</div>
+  <datalist id="qyDtL">${[...new Set([...(S.staff||[]).map(s=>s.name),...(kpSups()||[]).map(s=>s.name)].filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist><datalist id="qyStaffL3">${(S.staff||[]).map(s=>s.name).filter(Boolean).map(n=>`<option value="${esc(n)}">`).join('')}</datalist>
+  <h4 style="margin:4px 0 0">Hạch toán</h4><div class="tablewrap"><table class="qy-t" data-nofix><thead><tr><th>#</th><th>Diễn giải</th><th>TK Nợ</th><th>TK Có</th><th class="n">Số tiền</th><th>Đối tượng</th>${auto?'':'<th></th>'}</tr></thead><tbody>${rows}<tr style="background:var(--rose-soft)"><td></td><td colspan="3"><b>Tổng</b></td><td class="n"><b>${hpMoney(tot)}</b></td><td colspan="${auto?1:2}"></td></tr></tbody></table></div>
+  ${auto?'':`<div class="row" style="gap:8px"><button class="btn sm" data-qy="vlAdd">+ Thêm dòng</button><button class="btn sm warn" data-qy="vlClr">Xóa hết dòng</button></div>`}
+  ${e.err?`<p class="qy-err">${esc(e.err)}</p>`:''}
+  <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn" data-qy="vCancel">Hủy</button>${e.id?'':`<button class="btn" data-qy="vSaveNext" ${st.busy?'disabled':''}>💾 Cất và thêm</button>`}<button class="btn pri" data-qy="vSave" ${st.busy?'disabled':''}>💾 Cất</button></div></section>`}
+const QY_VTXT=['loaiPh','maDt','tenDt','nguoi','diaChi','nv','lyDo','kemTheo','ngayHt','pl'];
+async function qyVSave(next){const st=qyS(),e=st.vf;if(!e)return;const x=e.x,T=v=>String(v??'').trim(),W=tuWho(),at=new Date().toISOString(),dm=qyDm();
+  try{if(x.src!=='tay'){st.busy=true;render();const d={...W,at};for(const f of QY_VTXT)d[f]=T(x[f]);
+      if(x.src==='kc'){d.src='kc';d.loai=x.loai;d.an=0;if(!x.so)d.so=qyVNo(x.loai,x.ngay)}else if(T(x.ngay))d.ngay=x.ngay;
+      await S.db.doc('quyChi/'+x.id).set(d,{merge:true})}
+    else{const lines=(x.lines||[]).map(l=>({dg:T(l.dg),no:T(l.no),co:T(l.co),tien:Math.round(+l.tien||0),dt:T(l.dt)})).filter(l=>l.dg||l.tien);const tien=lines.reduce((s,l)=>s+l.tien,0);
+      const er=!x.ngay?'Cô chọn ngày phiếu.':!(tien>0)?'Số tiền phải lớn hơn 0 (ghi ở bảng Hạch toán).':!T(x.nguoi)&&!T(x.tenDt)?`Cô ghi ${x.loai==='thu'?'Người nộp':'Người nhận'} hoặc Tên đối tượng.`:'';if(er){e.err=er;render();return}
+      if(x.loai==='chi'&&x.tt==='da'&&dm&&!qyTqOk(dm,x.quy)){e.err='Chỉ thủ quỹ '+qyTq(dm,x.quy)+' được ghi Đã TT.';render();return}
+      st.busy=true;render();
+      const d={loai:x.loai,src:'tay',ngay:x.ngay,quy:x.quy||'TM',tien,lines,nd:T(x.lyDo),ncc:[T(x.tenDt||x.nguoi)].filter(Boolean),...W,at};for(const f of QY_VTXT)d[f]=T(x[f]);
+      if(x.loai==='chi'&&!e.id){d.tt=x.tt==='da'?'da':'chua';if(d.tt==='da'){d.ngayTT=x.ngay;d.byTT=W.byName}}
+      if(e.id)await S.db.doc('quyChi/'+e.id).set(d,{merge:true});else{d.so=qyVNo(x.loai,x.ngay);await S.db.collection('quyChi').add({...d,created:at})}x.so=x.so||d.so}
+    st.msg=`Đã cất phiếu ${x.loai==='thu'?'thu':'chi'} ${x.so||''}.`;st.err='';st.vf=next?{x:{...qyVBlank(x.loai),ngay:x.ngay,ngayHt:x.ngayHt,quy:x.quy}}:null}
+  catch(er){console.warn(er);e.err=qyErr(er)}st.busy=false;render()}
+async function qyVDel(v,restore){const st=qyS(),nm=`phiếu ${v.loai==='thu'?'thu':'chi'} ${v.so||''} (${hpMoney(v.tien)} đ)`;
+  try{if(v.src==='kc'){if(!restore&&!await askYes(`Ẩn ${nm} khỏi sổ quỹ? Kết chuyển quỹ vẫn giữ nguyên; muốn lấy lại thì chọn Nguồn “Đã ẩn” rồi bấm Khôi phục.`,'Ẩn'))return;
+      await S.db.doc('quyChi/'+v.id).set({src:'kc',loai:v.loai,an:restore?0:1,...tuWho(),at:new Date().toISOString()},{merge:true});st.msg=restore?'Đã khôi phục phiếu.':'Đã ẩn '+nm+'.'}
+    else{if(!await askYes(`Xóa ${nm}?`,'Xóa'))return;await S.db.doc('quyChi/'+v.id).delete();st.msg='Đã xóa '+nm+'.'}
+    st.err=''}catch(er){console.warn(er);st.err=qyErr(er)}render()}
+function qyVThu(){const st=qyS(),dm=qyDm(),V=qyVouch();if(!dm||!V)return'<div class="empty">Đang tải…</div>';
+  const A=V.filter(v=>v.loai==='thu'),q=hpNorm(st.tqq||'');
+  const L=A.filter(v=>(st.tsrc==='an'?v.an:!v.an)&&(!st.tym||ymOf(v.ngay)===st.tym)&&(!st.tq||v.quy===st.tq)&&(!st.tsrc||st.tsrc==='an'||v.src===st.tsrc)&&(!q||hpNorm([v.so,v.tenDt,v.nguoi,v.lyDo].join(' ')).includes(q))).sort((a,b)=>String(b.ngay).localeCompare(String(a.ngay))||String(b.so).localeCompare(String(a.so)));
+  const ms=[...new Set([hpToday().slice(0,7),...A.map(v=>ymOf(v.ngay))].filter(Boolean))].sort().reverse(),sum=X=>X.reduce((s,v)=>s+(+v.tien||0),0);
+  const opt=(a,v)=>a.map(([k,l])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(l)}</option>`).join(''),ed=!!st.vf;
+  const bar=`<section class="sheet stack"><div class="qy-bar"><label>Tháng<select data-qyflt="tym">${opt([['','Tất cả các tháng'],...ms.map(m=>[m,'Tháng '+(+m.slice(5))+'/'+m.slice(0,4)])],st.tym)}</select></label>
+    <label>Quỹ thu<select data-qyflt="tq">${opt([['','Tất cả'],...dm.quy.map(x=>[x.code,x.code+' · '+x.name])],st.tq)}</select></label>
+    <label>Nguồn<select data-qyflt="tsrc">${opt([['','Tất cả'],['kc','Từ Kết chuyển quỹ'],['tay','Nhập tay'],['an','Đã ẩn (từ Kết chuyển quỹ)']],st.tsrc)}</select></label>
+    <label>Tìm<input id="qyTQ" data-qyflt="tqq" value="${esc(st.tqq||'')}" placeholder="Số phiếu, người nộp, lý do…"></label>
+    <button class="btn pri" data-qy="vAdd" data-k="thu" ${ed?'disabled':''}>+ Thêm phiếu thu</button>${L.length?'<button class="btn" data-qy="vXls" data-k="thu">Xuất Excel</button>':''}</div></section>`;
+  const M=A.filter(v=>!v.an&&(!st.tym||ymOf(v.ngay)===st.tym));
+  const kpi=`<div class="qy-kpi"><div><span>Tổng thu ${st.tym?'tháng '+ymLabel(st.tym):''}</span><b style="color:#1b7a3d">${hpMoney(sum(M))}</b></div><div><span>Số phiếu thu</span><b>${M.length}</b></div><div><span>Từ Kết chuyển quỹ</span><b>${hpMoney(sum(M.filter(v=>v.src==='kc')))}</b></div><div><span>Nhập tay</span><b>${hpMoney(sum(M.filter(v=>v.src==='tay')))}</b></div></div>`;
+  const tbl=`<section class="sheet stack"><h3 style="margin:0">Danh sách phiếu thu (${L.length})</h3>${!L.length?'<div class="empty">Chưa có phiếu thu nào theo bộ lọc này.</div>':`<div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>Ngày</th><th>Số phiếu</th><th>Loại</th><th>Người nộp</th><th>Lý do nộp</th><th>Quỹ thu</th><th class="n">Số tiền</th><th>Nguồn</th><th>Người ghi</th><th></th></tr></thead><tbody>
+    ${L.map((v,i)=>`<tr><td class="c">${i+1}</td><td class="c">${fmtD(v.ngay)}</td><td><b>${esc(v.so||'')}</b></td><td>${esc(v.loaiPh||'')}</td><td class="w2">${esc(v.nguoi||v.tenDt||'')}</td><td class="w">${esc(v.lyDo||'')}</td><td class="c">${esc(v.quy)}</td><td class="n"><b style="color:#1b7a3d">${hpMoney(v.tien)}</b></td><td class="c"><span class="qy-tg ${v.src==='kc'?'kp':'tay'}">${v.src==='kc'?'Kết chuyển quỹ':'Nhập tay'}</span></td><td class="small">${esc(v.byName||'')}</td>
+      <td><div class="act">${st.tsrc==='an'?`<button class="btn sm ok" data-qy="vRestore" data-id="${esc(v.id)}">Khôi phục</button>`:`<button class="btn sm" data-qy="vEdit" data-id="${esc(v.id)}" ${ed?'disabled':''}>Sửa</button><button class="btn sm warn" data-qy="vDel" data-id="${esc(v.id)}" ${ed?'disabled':''}>${v.src==='kc'?'Ẩn':'Xóa'}</button>`}</div></td></tr>`).join('')}
+    <tr style="background:var(--rose-soft)"><td colspan="7"><b>Tổng cộng</b></td><td class="n"><b>${hpMoney(sum(L))}</b></td><td colspan="3"></td></tr></tbody></table></div>`}</section>`;
+  return bar+qyVVForm(dm)+kpi+tbl}
+async function qyVXls(kind){const st=qyS(),dm=qyDm(),V=qyVouch();if(!dm||!V)return;const thu=kind==='thu',ym=thu?st.tym:st.cym;
+  const L=V.filter(v=>v.loai===kind&&!v.an&&(!ym||ymOf(v.ngay)===ym)&&(thu?(!st.tq||v.quy===st.tq):(!st.ctt||(v.tt==='da'?'da':'chua')===st.ctt))).sort((a,b)=>String(a.ngay).localeCompare(String(b.ngay))||String(a.so).localeCompare(String(b.so)));
+  const sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',H=['STT','Ngày','Số phiếu','Loại',thu?'Người nộp':'Người nhận',thu?'Lý do nộp':'Lý do chi',thu?'Quỹ thu':'Quỹ chi','Số tiền',...(thu?[]:['Trạng thái','Ngày TT']),'Nguồn','Người ghi'];
+  const rows=[[sch],[thu?'DANH SÁCH PHIẾU THU':'DANH SÁCH PHIẾU CHI'],[ym?'Tháng '+ymLabel(ym):'Tất cả các tháng'],H,...L.map((v,i)=>[i+1,fmtD(v.ngay),v.so||'',v.loaiPh||'',v.nguoi||v.tenDt||(v.ncc||[]).join(', '),v.lyDo||v.nd||'',v.quy,+v.tien||0,...(thu?[]:[v.tt==='da'?'Đã TT':'Chưa TT',v.tt==='da'?fmtD(v.ngayTT):'']),v.src==='kc'?'Kết chuyển quỹ':v.src==='mua'?'Đơn mua hàng':'Nhập tay',v.byName||'']),
+    ['Tổng cộng','','','','','','',L.reduce((s,v)=>s+(+v.tien||0),0),...(thu?[]:['','']),'','']];
+  const n=H.length,body=[7,7,8,8,8,8,7,10,...(thu?[]:[7,7]),7,8],tot=body.map((_,c)=>c===7?12:11);
+  await rkXlsx([{name:thu?'Phieu thu':'Phieu chi',rows,sty:[17,2,15,4,...L.map(()=>body),tot],merges:[[0,0,0,n-1],[1,0,1,n-1],[2,0,2,n-1],[rows.length-1,0,rows.length-1,6]],widths:[6,11,13,18,26,44,8,14,...(thu?[]:[10,11]),14,18],freeze:4,landscape:true,printRows:[3,3]}],`${thu?'Phieu_thu':'Phieu_chi'}_${ym?'T'+ym.slice(5)+'-'+ym.slice(0,4):'tat_ca'}.xlsx`)}
 
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]');if(!b||S.view!=='quy')return;const st=qyS(),a=b.dataset.qy,id=b.dataset.id;
   if(a==='dmAdd'){const E=qyDmDraft(),g=b.dataset.g;E[g].push(g==='quy'?{code:'',name:''}:g==='pl'?{id:'',name:''}:g==='nccTk'?{name:'',bank:'',stk:'',chu:''}:{name:''});render();return}
@@ -19038,6 +19131,15 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]'
   if(a==='lnDel'&&st.ed){st.ed.x.lines.splice(+b.dataset.i,1);render();return}
   if(a==='xls'){qyXls();return}
   if(a==='bcXls'){qyBcXls();return}
+  if(a==='vAdd'){st.vf={x:qyVBlank(b.dataset.k)};st.msg='';st.cv='';render();return}
+  if(a==='vEdit'||a==='vDel'||a==='vRestore'){const v=(qyVouch()||[]).find(o=>o.id===id);if(!v)return;
+    if(a==='vEdit'){st.vf={id,x:JSON.parse(JSON.stringify(v))};st.msg='';render();scrollTo({top:0,behavior:'smooth'})}else qyVDel(v,a==='vRestore');return}
+  if(a==='vCancel'){st.vf=null;render();return}
+  if(a==='vSave'||a==='vSaveNext'){qyVSave(a==='vSaveNext');return}
+  if(a==='vlAdd'&&st.vf){const x=st.vf.x,t=x.loai==='thu';(x.lines=x.lines||[]).push({dg:x.lyDo||'',no:t?qyTkQ(x.quy):'',co:t?'':qyTkQ(x.quy),tien:0,dt:x.tenDt||''});render();return}
+  if(a==='vlDel'&&st.vf){st.vf.x.lines.splice(+b.dataset.i,1);render();return}
+  if(a==='vlClr'&&st.vf){st.vf.x.lines=[];render();return}
+  if(a==='vXls'){qyVXls(b.dataset.k);return}
   if(a==='selAll'){for(const x of qyFilter(qyOrders()||[]))if(qyCanSel(x))st.sel[x.id]=1;render();return}
   if(a==='selNone'){st.sel={};render();return}
   if(a==='mkChi'){qyMkChi();return}
@@ -19057,13 +19159,23 @@ document.addEventListener('input',e=>{const t=e.target;if(S.view!=='quy'||!t.dat
     qyLnCalc(l);if(['qty','price','vat'].includes(f))renderTyped();return}
   if(t.dataset.qydk){const was=!!st.dm;qyDmDraft().ngayDk=t.value;if(!was)renderTyped();return}
   if(t.dataset.qycf&&st.cf){st.cf[t.dataset.qycf]=t.value;return}
-  if(t.dataset.qyflt==='q'){st.q=t.value;renderTyped()}});
+  if(t.dataset.qyv&&st.vf&&t.tagName!=='SELECT'){const x=st.vf.x,f=t.dataset.qyv,old=x[f]??'';x[f]=t.value;
+    // MISA: gõ Người nộp (nhận) thì Lý do tự thành "Thu tiền của …"; Lý do đổi thì dòng hạch toán đầu đổi theo (nếu cô chưa sửa riêng)
+    const set=(k,v)=>{x[k]=v;const el=document.getElementById('qyV_'+k);if(el)el.value=v};const pre=x.loai==='thu'?'Thu tiền của ':'Chi tiền cho ';
+    if(f==='nguoi'&&x.src==='tay'&&(!x.lyDo||x.lyDo.trim()===pre.trim()||x.lyDo===pre+old))set('lyDo',pre+t.value);
+    if((f==='lyDo'||f==='nguoi')&&x.src==='tay'){const l=x.lines?.[0],el=document.getElementById('qyVL_0_dg');if(l&&(!l.dg||l.dg.trim()===pre.trim()||l.dg===x._lyDo0)){l.dg=x.lyDo;if(el)el.value=x.lyDo}}
+    x._lyDo0=x.lyDo;return}
+  if(t.dataset.qyvl&&st.vf){const [i,f]=t.dataset.qyvl.split('|'),l=st.vf.x.lines[+i];if(!l)return;if(f==='tien'){l.tienTx=t.value;l.tien=qyN(t.value);renderTyped()}else l[f]=t.value;return}
+  if(t.dataset.qyflt==='q'){st.q=t.value;renderTyped()}
+  if(t.dataset.qyflt==='tqq'){st.tqq=t.value;renderTyped()}});
 document.addEventListener('change',e=>{const t=e.target;if(S.view!=='quy'||!t.dataset)return;const st=qyS();
-  if(t.dataset.qyflt&&t.dataset.qyflt!=='q'){if(t.dataset.qyflt==='bkMode'&&t.value==='ngay'&&!st.bkA){const r=qyRange(st);st.bkA=r[0];st.bkB=r[1]}st[t.dataset.qyflt]=t.value;st.open='';render();return}
+  if(t.dataset.qyflt&&t.dataset.qyflt!=='q'&&t.dataset.qyflt!=='tqq'){if(t.dataset.qyflt==='bkMode'&&t.value==='ngay'&&!st.bkA){const r=qyRange(st);st.bkA=r[0];st.bkB=r[1]}st[t.dataset.qyflt]=t.value;st.open='';render();return}
   if(t.dataset.qysel){if(t.checked)st.sel[t.dataset.qysel]=1;else delete st.sel[t.dataset.qysel];render();return}
   if(t.dataset.qycf&&st.cf){st.cf[t.dataset.qycf]=t.value;if(t.tagName==='SELECT')render();return}
   if(t.dataset.qyf==='ncc'&&st.ed&&st.ed.x.src!=='kp'){const x=st.ed.x;x.ncc=t.value;qyNccFill(x);for(const f of ['maNcc','mst','diaChi','lienHe']){const el=document.getElementById('qyF_'+f);if(el&&!el.value&&x[f])el.value=x[f]}return}
-  if(t.dataset.qyf&&st.ed&&t.tagName==='SELECT')st.ed.x[t.dataset.qyf]=t.value;});
+  if(t.dataset.qyf&&st.ed&&t.tagName==='SELECT')st.ed.x[t.dataset.qyf]=t.value;
+  if(t.dataset.qyv&&st.vf&&t.tagName==='SELECT'){const x=st.vf.x,f=t.dataset.qyv,old=x[f];x[f]=t.value;
+    if(f==='quy'&&x.src==='tay'){const o=qyTkQ(old),n=qyTkQ(t.value),k=x.loai==='thu'?'no':'co';for(const l of x.lines||[])if(!l[k]||l[k]===o)l[k]=n}render()}});
 
 boot();
 /* ================= BẢNG CHUNG CHO MỌI MÀN HÌNH (rkTbl) =================
