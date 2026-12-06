@@ -19013,7 +19013,8 @@ const QY_CSS=`<style>
 .qy-err{background:var(--rose-soft);padding:8px 10px;border-radius:8px;margin:0;font-weight:600}.qy-msg{background:var(--sun-soft);padding:8px 10px;border-radius:8px;margin:0}
 </style>`;
 function vQuy(){const st=qyS(),tab=QY_TABS.some(t=>t[0]===S.arg)&&canMenu('quy:'+S.arg)?S.arg:(QY_TABS.find(([k])=>canMenu('quy:'+k))||QY_TABS[0])[0];
-  if(st.tab!==tab){if(st.tab){st.msg='';st.err=''}if(st.vf&&st.vf.ro)st.vf=null;st.tab=tab}
+  // khung chi tiết (phiếu chi, đơn hàng) không tự mở khi vào tab; chỉ mở khi bấm đúp (cô yêu cầu 07/12/2026)
+  if(st.tab!==tab){if(st.tab){st.msg='';st.err=''}if(st.vf&&st.vf.ro)st.vf=null;st.cv='';st.cf=null;st.open='';st.tab=tab}
   const tabs=`<div class="qy-tabs">${QY_TABS.filter(([k])=>canMenu('quy:'+k)).map(([k,l])=>`<button class="btn sm qy-c-${k} ${k===tab?'on':''}" data-go="quy" data-arg="${k}">${l}</button>`).join('')}</div>`;
   const deny=HPD.deny?.quy_dm||HPD.deny?.quy_don?`<div class="qy-err">Firebase chưa cho đọc, ghi dữ liệu Quản lý Quỹ: cô dán bản firestore.rules mới (có quyDm, quyDon, quyChi) vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.</div>`:'';
   const body=tab==='danhmuc'?qyVDm():tab==='chitien'?qyVChi():tab==='baocao'?qyVBc():tab==='thutien'?qyVThu():qyVMua();setTimeout(qyAutoNo,0);
@@ -19311,14 +19312,14 @@ async function qyMkChi(){const st=qyS(),dm=qyDm(),A=qyOrders();if(!dm||!A)return
   try{const ref=S.db.collection('quyChi').doc(),b=S.db.batch();
     b.set(ref,{so,ngay,nd,quy:qs.length===1?qs[0]:'TM',tien,dons:SL.map(x=>x.id),ncc,tt:'chua',...W,at});
     const used=qyNoUsed();used.add(so);for(const x of SL){const so=x.so||qyNoNext('MH',x.ngay,used);b.set(S.db.doc('quyDon/'+x.id),qyAuto(x)?{src:x.src,kp:x.kp,so,pc:ref.id,tt:'chua'}:{pc:ref.id,tt:'chua'},{merge:true})}
-    await b.commit();st.sel={};st.msg=`Đã tạo phiếu chi ${so} (${hpMoney(tien)} đ), chuyển sang tab Chi tiền.`;st.err='';st.cv=ref.id}
+    await b.commit();st.sel={};st.msg=`Đã tạo phiếu chi ${so} (${hpMoney(tien)} đ), chuyển sang tab Chi tiền.`;st.err='';st.tsel=ref.id}
   catch(e){console.warn(e);st.err=qyErr(e)}st.busy=false;render()}
 // đổi trạng thái phiếu chi và các đơn trong phiếu cùng lúc; del: xóa phiếu, trả đơn về Chưa TT
 async function qyChiSet(c,o,del){const st=qyS(),A=qyOrders()||[],W=tuWho(),at=new Date().toISOString();st.busy=true;render();
   try{const b=S.db.batch(),ref=S.db.doc('quyChi/'+c.id);if(del)b.delete(ref);else b.set(ref,{...o,at},{merge:true});
     for(const id of c.dons||[]){const x=A.find(y=>y.id===id);const d=del?{pc:'',tt:'chua',ngayTT:''}:{tt:o.tt,ngayTT:o.tt==='da'?o.ngayTT:''};
       b.set(S.db.doc('quyDon/'+id),id.startsWith('kp_')?{src:'kp',kp:id.slice(3),...d}:id.startsWith('kn_')?{src:'kho',kp:id.slice(3),...d}:d,{merge:true})}
-    await b.commit();st.err='';st.cf=null;st.msg=del?`Đã xóa phiếu chi ${c.so}, các đơn hàng trở về Chưa TT.`:o.tt==='da'?`Đã xác nhận phiếu chi ${c.so} Đã TT, các đơn hàng trong phiếu cũng thành Đã TT.`:`Đã đưa phiếu chi ${c.so} về Chưa TT.`}
+    await b.commit();st.err='';st.cf=null;st.cv='';st.msg=del?`Đã xóa phiếu chi ${c.so}, các đơn hàng trở về Chưa TT.`:o.tt==='da'?`Đã xác nhận phiếu chi ${c.so} Đã TT, các đơn hàng trong phiếu cũng thành Đã TT.`:`Đã đưa phiếu chi ${c.so} về Chưa TT.`}
   catch(e){console.warn(e);st.err=qyErr(e)}st.busy=false;render()}
 // danh sách phiếu chi theo bộ lọc (dùng chung cho bảng và Xuất Excel)
 function qyChiList(V){const st=qyS(),q=hpNorm(st.cqq||'');
