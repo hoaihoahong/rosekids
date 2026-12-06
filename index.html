@@ -19150,10 +19150,22 @@ function qyVForm(dm){const st=qyS(),e=st.ed;if(!e)return'';const x=e.x,kp=qyAuto
   ${kp?'':`<div class="row" style="gap:8px"><button class="btn sm" data-qy="lnAdd">+ Thêm dòng</button>${L.length?'<button class="btn sm warn" data-qy="lnClr">Xóa hết dòng</button>':''}</div>`}
   ${e.err?`<p class="qy-err">${esc(e.err)}</p>`:''}
   <div class="row" style="gap:8px;justify-content:flex-end"><button class="btn" data-qy="cancel">Hủy</button>${e.id?'':`<button class="btn" data-qy="saveNext" ${st.busy?'disabled':''}>💾 Cất và thêm</button>`}<button class="btn pri" data-qy="save" ${st.busy?'disabled':''}>💾 Cất</button></div></section>`}
+// Tìm nhà cung cấp của hóa đơn (cô gửi hóa đơn Co.opMart 07/12/2026): người bán là "LIÊN HIỆP HTX THƯƠNG MẠI TP.HCM", cửa hàng "508 - Co.opMart Nguyen Binh";
+// nhiều siêu thị Co.op chung một mã số thuế → so tên cửa hàng với tên, tên viết tắt NCC (không dấu, bỏ dấu chấm, cách); MST chỉ dùng khi đúng 1 NCC hoặc để chọn trong các NCC cùng MST
+function qyHdSup(H){const S=kpSups()||[],tk=v=>String(v||'').replace(/\D/g,''),a=v=>hpNorm(v||'').replace(/[^a-z0-9]/g,'');
+  const stop=new Set(['sieu','thi','st','cua','hang','ch','chi','nhanh','cong','ty','cty','tnhh','mtv','co','phan','cp','tm','dv','thuong','mai','dich','vu','tong','hop','hkd','ho','kinh','doanh','lien','hiep','htx','hop','tac','xa','tp','thanh','pho']);
+  const txt=a((H.store||'')+' '+(H.seller||'')),st=a(H.store||'');
+  const sc=x=>{let best=0;for(const n of [x.name,x.vt]){const c=a(n);if(!c)continue;if(c.length>=5&&st&&(st.includes(c)||c.includes(st.replace(/^\d+/,''))&&st.replace(/^\d+/,'').length>=5)){best=Math.max(best,2);continue}
+      const w=hpNorm(n).split(/[^a-z0-9]+/).filter(t=>t.length>=2&&!stop.has(t));if(!w.length)continue;const hit=w.filter(t=>txt.includes(t)).length;if(hit>=2||hit===w.length&&w.join('').length>=5)best=Math.max(best,hit/w.length)}return best};
+  const T=tk(H.sellerTax)?S.filter(x=>tk(x.tax)===tk(H.sellerTax)):[];
+  const pick=L=>L.map(x=>({x,v:sc(x)})).filter(o=>o.v>0).sort((p,q)=>q.v-p.v)[0];
+  const b=pick(S);if(b&&b.v>=2)return b.x;
+  if(T.length===1)return T[0];if(T.length>1){const c=pick(T);if(c)return c.x}
+  if(b&&b.v>=0.6)return b.x;return kpPnHdSup(H)||qySupOf(H.store||'')||qySupOf(H.seller||'')}
 // Tải hóa đơn PDF vào đơn mua hàng nhập tay: thay nhà cung cấp, số, ngày hóa đơn, hàng tiền theo hóa đơn; kèm file hóa đơn vào đơn
 async function qyHdLoad(file){const st=qyS(),e=st.ed,dm=qyDm();if(!e||!dm||qyAuto(e.x)||!file)return;st.busy=true;e.err='';e.hdMsg='Đang đọc hóa đơn '+file.name+'…';render();
   try{const H=await kpHdPdf(file);if(!H.lines.length)throw new Error('không thấy dòng hàng nào (STT, Tên hàng, ĐVT, Số lượng…) trong file');
-    const sup=kpPnHdSup(H)||qySupOf(H.seller||H.store||''),x=e.x,ncc=sup?.name||String(H.seller||H.store||'').trim();
+    const sup=qyHdSup(H),x=e.x,ncc=sup?.name||String(H.seller||H.store||'').trim();
     const dup=H.no&&(qyOrders()||[]).find(o=>o.id!==e.id&&!o.an&&String(o.soHd||'').replace(/^0+/,'')===String(H.no).replace(/^0+/,'')&&(!o.ncc||!ncc||qyK(o.ncc)===qyK(ncc)));
     if(dup&&!await askYes(`Hóa đơn số ${H.no} của ${dup.ncc||ncc} đã có ở đơn hàng ${dup.so||''} ngày ${fmtD(dup.ngay)}. Vẫn tải vào đơn này?`,'Vẫn tải')){e.hdMsg='';return}
     x.ncc=ncc;if(!qyNccFill(x,sup,dm))x.maNcc='';if(H.sellerTax&&!sup?.tax)x.mst=H.sellerTax;if(H.no)x.soHd=H.no;if(H.date)x.ngay=H.date;
