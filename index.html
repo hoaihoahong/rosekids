@@ -17260,10 +17260,20 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
   // "Đơn vị bán hàng (Seller): NGUYỄN THỊ SUỐT (CỬA HÀNG … THƯƠNG" / "MẠI- TỔNG HỢP - THÁI BÌNH)": lấy tên người bán theo nhãn, nối dòng tràn bên dưới
   let sel=sel0;{const A=all2.split('\n'),i=A.findIndex(x=>/^(Đơn vị bán hàng|Đơn vị bán|Tên người bán|Người bán hàng|Tên đơn vị bán)\s*:/i.test(x));
     if(i>=0){let v=A[i].replace(/^[^:]*:\s*/,'').trim();if(!v&&A[i+1]&&!/:/.test(A[i+1]))v=A[i+1].trim();else if(v&&A[i+1]&&!/:/.test(A[i+1])&&(v.split('(').length>v.split(')').length||/[-,]$/.test(v)))v+=' '+A[i+1].trim();if(v)sel=v}}
+  const sx=kpHdSellerInfo(all2);
   const mst=(all2.match(/(?:Mã số thuế|MST)\s*:\s*([\d][\d\s-]*)/i)||[])[1]||''; // dòng Mã số thuế đầu tiên là của người bán ("0 3 1 3 5 3 3 0 8 4")
   return{sellerTax:mst.replace(/[^\d-]/g,'').replace(/^-+|-+$/g,''),date:d?`${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`:'',no:g2(/(?:^|\n)Số\s*:\s*0*(\d+)/)||g2(/(?:^|\s)Số\s*:\s*0*(\d+)/),kh:g2(/Ký hiệu\s*:\s*(\S+)/i),
-    seller:sel!==sel0?sel:(/HÓA ĐƠN|Ký hiệu/i.test(rows[0]?.join(' ')||'')&&sel)||rows[0]?.join(' ')||'',store:g(/Xuất tại\s*:\s*([^\n]+)/i),maTc:g2(/Mã tra cứu\s*:\s*(\S+)/i),
+    seller:sel!==sel0?sel:(/HÓA ĐƠN|Ký hiệu/i.test(rows[0]?.join(' ')||'')&&sel)||rows[0]?.join(' ')||'',store:g(/Xuất tại\s*:\s*([^\n]+)/i),...sx,maTc:g2(/Mã tra cứu\s*:\s*(\S+)/i),
     total:tot?hdNum(tot[3]):tot1?hdNum(tot1[1]):lines.reduce((a,l)=>a+l.after,0),lines}}
+/* thông tin người bán trên hóa đơn (cô yêu cầu 07/12/2026, để tự thêm NCC mới): chỉ đọc phần đầu, trước thông tin người mua.
+   Địa chỉ, điện thoại, email, số tài khoản và ngân hàng (mẫu: "Số tài khoản: 0181… - Ngân hàng TMCP Ngoại thương VN (VCB)", "STK: 0602… tại Ngân Hàng Sacombank",
+   "Số TK: 6604… - Tại NH:" + dòng dưới "Ngân hàng NN và PTNT", Long Phú Tây ghi số TK ở dòng trên nhãn "0197 040 7000 5958 - Ngân Hàng HD Bank") */
+function kpHdSellerInfo(all2){const A=all2.split('\n');let e=A.findIndex(x=>/(Họ tên người mua|Họ và tên người mua|Tên người mua|Người mua|Tên đơn vị\s*:|Đơn vị\s*:|Khách hàng\s*:)/i.test(x));if(e<0)e=Math.min(A.length,15);
+  const H=A.slice(0,e),T=H.join('\n'),v=re=>((T.match(re)||[])[1]||'').trim();
+  const addr=v(/Địa chỉ\s*:\s*([^\n]+)/i),tel=v(/(?:Điện thoại|Tel)\s*:\s*([\d()+][\d ()+.-]{6,}\d)/i).replace(/\s+/g,' '),email=v(/Email\s*:\s*([\w.+-]+@[\w.-]+\.\w+)/i);
+  let stk='',bank='';const m=T.match(/(?:Số tài khoản|STK|Số TK)[^:\d\n]*:\s*(\d[\d .]{5,}\d)\s*(?:[-–]\s*)?([^\n]*)(?:\n([^\n:]*))?/i)||T.match(/(\d[\d ]{7,}\d)\s*[-–]\s*(Ngân hàng[^\n]*)()/i);
+  if(m){stk=m[1].replace(/[\s.]/g,'');bank=String(m[2]||'').replace(/[-–]?\s*Tại\s+NH\s*:?\s*$/i,'').replace(/^(tại\s*)+/i,'').trim();if(!/ngân hàng|bank/i.test(bank))bank=(bank+' '+(m[3]||'')).trim()}
+  return{sellerAddr:addr,sellerTel:tel,sellerEmail:email,sellerStk:stk,sellerBank:bank}}
 // khóa nhớ thực phẩm theo dòng hóa đơn: mã hàng; hóa đơn không có mã (MISA) thì theo tên hàng
 const kpHdKey=L=>L.code||('n:'+hpNorm(L.name).replace(/[^a-z0-9]/g,''));
 // đoán thực phẩm RoseKids theo tên hàng (chưa có trong bảng đối chiếu): tên thực phẩm lấy từ SC là "tên trường tự đặt" = tên hàng trên hóa đơn, nên trùng tên thì lấy luôn; không thì so từng từ, ưu tiên thực phẩm đã có trong thực đơn ngày đó
@@ -19241,17 +19251,33 @@ function qyHdApply(x,H,sup,dm){const ncc=sup?.name||String(H.seller||H.store||''
     x.ck=x.lines.reduce((s,l)=>s+l.ck,0);delete x.ckTx;delete x.tienTx;
     // Diễn giải (cô yêu cầu 07/12/2026): Mua hàng {tên viết tắt NCC} hoá đơn số … ngày …; Quỹ chi theo Hình thức TT của NCC ở danh mục (qyNccFill)
     x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc,H.no?'hoá đơn số '+H.no:'',H.date?'ngày '+fmtD(H.date):''].filter(Boolean).join(' ');return x}
+/* NCC chưa có trong danh mục Nhà cung cấp (cô yêu cầu 07/12/2026): tự thêm mới từ thông tin người bán trên hóa đơn: tên, MST, địa chỉ, điện thoại, email,
+   số TK, ngân hàng, Tên TK (tên người bán viết hoa không dấu); Trạng thái Đang GD, Hình thức TT CK HDB; Mã NCC tiếp theo; kèm file hóa đơn làm Mẫu hóa đơn.
+   cache: các NCC vừa thêm trong cùng lượt tải (danh sách NCC chưa kịp cập nhật) */
+const QY_KPBANK={ICB:'VietinBank',VBA:'Agribank',STB:'SACOMBANK'};
+function kpSupNewCode(L){let best=null;for(const x of L){const c=String(x.code||'').trim(),m=c.match(/^(.*?)(\d+)$/);if(m&&(!best||+m[2]>best.n))best={p:m[1],n:+m[2],w:m[2].length}}
+  if(!best)return'1';let n=best.n+1,c;do{c=best.p+String(n++).padStart(best.w,'0')}while(L.some(x=>String(x.code||'').trim().toLowerCase()===c.toLowerCase()));return c}
+function qyHdVt(name){let v=String(name||'').replace(/^(CHI NHÁNH\s+)?(CÔNG TY|CTY)\s+(TNHH|CỔ PHẦN|CP)?\s*(MỘT THÀNH VIÊN|MTV|HAI THÀNH VIÊN)?\s*/i,'').replace(/^(HỘ KINH DOANH|HKD|DOANH NGHIỆP TƯ NHÂN|DNTN)\s+/i,'').replace(/^CỬA HÀNG\s+/i,'').trim();return v.length>=3?v:String(name||'').trim()}
+async function qyHdNewSup(H,file,cache){const name=String(H.seller||H.store||'').replace(/\s+/g,' ').trim();if(!name||name.length<4)return null;
+  const tk=v=>String(v||'').replace(/\D/g,''),hit=(cache||[]).find(x=>tk(H.sellerTax)&&tk(x.tax)===tk(H.sellerTax)||kpSupK(x.name)===kpSupK(name));if(hit)return hit;
+  const L=[...(kpSups()||[]),...(cache||[])],bk=qyBankOf({bank:H.sellerBank}),sid=kpId('s'),now=new Date().toISOString();
+  const v={code:kpSupNewCode(L),name,vt:qyHdVt(name),tax:H.sellerTax||'',csdl:'',addr:H.sellerAddr||'',email:H.sellerEmail||'',tel:H.sellerTel||'',owner:'',ownerTel:'',ship:'',shipTel:'',
+    stt:'',httt:'CK HDB',bank:bk?(QY_KPBANK[bk]||bk):String(H.sellerBank||'').slice(0,60),stk:H.sellerStk||'',tk:H.sellerStk?hpNorm(name).toUpperCase():'',auto:'hd',at:now};
+  if(file&&file.size<=KP_SUP_ATTMAX){try{const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(file)});
+    const a={name:file.name,type:file.type||'application/pdf',size:file.size,b64};await S.db.doc(`kpLib/supAtt_${sid}_hd`).set({...a,at:now,by:S.meId||''});KP_SATT[sid+'_hd']=a;v.hd={name:a.name,type:a.type,size:a.size,at:now}}catch(er){console.warn(er)}}
+  await kpListPut('sups',a=>a.some(x=>kpSupK(x.name)===kpSupK(name))?a:[...a,{id:sid,...v}]);const o={id:sid,...v,_new:1};(cache||[]).push(o);return o}
 // đơn trùng: cùng số hóa đơn, cùng nhà cung cấp
 const qyHdDup=(no,ncc,id)=>no&&(qyOrders()||[]).find(o=>o.id!==id&&!o.an&&String(o.soHd||'').replace(/^0+/,'')===String(no).replace(/^0+/,'')&&(!o.ncc||!ncc||qyK(o.ncc)===qyK(ncc)));
 /* Tải nhiều hóa đơn cùng lúc (cô yêu cầu 07/12/2026): chọn nhiều file PDF của các nhà cung cấp khác nhau ở thanh nút Mua hàng;
    mỗi file đọc bằng kpHdPdf, nhận NCC (qyHdSup), tự cất thành một đơn mua hàng riêng (kèm file hóa đơn). Phân loại chi lấy theo đơn gần nhất của NCC đó
    (chưa có thì theo bộ lọc Phân loại chi đang chọn). Hóa đơn đã có (trùng số + NCC) thì bỏ qua. Xong hiện bảng kết quả từng file. */
 async function qyHdMulti(files){const st=qyS(),dm=qyDm();if(!dm||st.busy||st.ed||!files.length)return;
-  st.busy=true;st.err='';st.msg='';const R=st.hdRes=[];const used=qyNoUsed(),W=tuWho();
+  st.busy=true;st.err='';st.msg='';const R=st.hdRes=[],NS=[];const used=qyNoUsed(),W=tuWho();
   const plOf=ncc=>{const o=(qyOrders()||[]).filter(o=>!o.an&&o.pl&&qyK(o.ncc)===qyK(ncc)).sort((a,b)=>String(b.ngay||'').localeCompare(String(a.ngay||'')))[0];return o?.pl||(st.pl&&st.pl!=='_'?st.pl:'')};
   for(let i=0;i<files.length;i++){const f=files[i];st.hdProg=`Đang đọc hóa đơn ${i+1}/${files.length}: ${f.name}…`;render();
     try{const H=await kpHdPdf(f);if(!H.lines.length)throw new Error('không thấy dòng hàng nào trong file (mẫu hóa đơn này app chưa đọc được)');
-      const sup=qyHdSup(H),x=qyHdApply(qyBlank(),H,sup,dm);
+      const tk=v=>String(v||'').replace(/\D/g,'');let sup=qyHdSup(H)||NS.find(o=>tk(H.sellerTax)&&tk(o.tax)===tk(H.sellerTax)||kpSupK(o.name)===kpSupK(H.seller||''));const x0=qyHdApply(qyBlank(),H,sup,dm);
+      if(!sup&&!qyHdDup(H.no,x0.ncc,''))sup=await qyHdNewSup(H,f,NS);const x=sup?qyHdApply(qyBlank(),H,sup,dm):x0;
       const dup=qyHdDup(H.no,x.ncc,'')||R.find(r=>r.ok&&r.no&&String(r.no).replace(/^0+/,'')===String(H.no).replace(/^0+/,'')&&qyK(r.ncc)===qyK(x.ncc));
       if(dup){R.push({f:f.name,ncc:x.ncc,no:H.no,ngay:H.date,skip:1,msg:`Đã có ở đơn ${dup.so||''}, bỏ qua`});continue}
       if(!String(x.ncc||'').trim())throw new Error('không đọc được tên nhà cung cấp');
@@ -19260,10 +19286,10 @@ async function qyHdMulti(files){const st=qyS(),dm=qyDm();if(!dm||st.busy||st.ed|
       const ref=S.db.collection('quyDon').doc(),at=new Date().toISOString();
       const d={src:'tay',ngay:x.ngay,so:qyNoNext('MH',x.ngay,used),tien,ck,lines:x.lines,tt:'chua',pc:'',...W,at,created:at};for(const k of QY_TXT)d[k]=String(x[k]??'').trim();if(!d.quy)d.quy='TM';
       d.att=await qyAttSave(e,ref.id);await ref.set(d);
-      const sum=tien,note=[!sup?'Chưa có NCC này trong danh mục Nhà cung cấp':'',!d.pl?'Chưa có Phân loại chi':'',H.total&&Math.abs(sum-H.total)>2?`Cộng các dòng khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ`:''].filter(Boolean).join('; ');
+      const sum=tien,note=[!sup?'Chưa có NCC này trong danh mục Nhà cung cấp':sup._new?`Đã thêm NCC mới ${sup.code}${sup.stk?' (TK '+sup.stk+(sup.bank?' '+sup.bank:'')+')':' (hóa đơn không ghi số TK)'}`:'',!d.pl?'Chưa có Phân loại chi':'',H.total&&Math.abs(sum-H.total)>2?`Cộng các dòng khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ`:''].filter(Boolean).join('; ');
       R.push({f:f.name,id:ref.id,so:d.so,ncc:d.ncc,no:H.no,ngay:d.ngay,n:x.lines.length,tien,ok:1,msg:note})}
     catch(er){console.warn(er);R.push({f:f.name,err:1,msg:'Chưa đọc được: '+(er?.message||er)})}}
-  st.busy=false;st.hdProg='';const ok=R.filter(r=>r.ok).length;st.msg=`Đã tải ${ok}/${files.length} hóa đơn thành đơn mua hàng.${R.some(r=>r.err)?' Có file chưa đọc được, cô xem bảng kết quả.':''}`;if(ok===1)st.msel=R.find(r=>r.ok).id;render()}
+  st.busy=false;st.hdProg='';const ok=R.filter(r=>r.ok).length;st.msg=`Đã tải ${ok}/${files.length} hóa đơn thành đơn mua hàng.${NS.length?` Đã thêm ${NS.length} nhà cung cấp mới vào danh mục Nhà cung cấp (Đang GD, CK HDB), cô kiểm tra lại thông tin.`:''}${R.some(r=>r.err)?' Có file chưa đọc được, cô xem bảng kết quả.':''}`;if(ok===1)st.msel=R.find(r=>r.ok).id;render()}
 function qyVHdRes(){const st=qyS(),R=st.hdRes;if(st.hdProg)return`<section class="sheet"><p class="qy-msg" style="margin:0">${esc(st.hdProg)}</p></section>`;if(!R?.length)return'';
   return`<section class="sheet stack"><div class="row" style="justify-content:space-between;align-items:center;gap:8px"><h4 style="margin:0">📥 Kết quả tải hóa đơn (${R.filter(r=>r.ok).length}/${R.length} file thành đơn hàng)</h4><button class="btn sm" data-qy="hdResX">Đóng</button></div>
     <div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>File</th><th>Kết quả</th><th>Số đơn hàng</th><th>Nhà cung cấp</th><th>Số HĐ</th><th>Ngày</th><th class="n">Số dòng</th><th class="n">Số tiền</th><th>Ghi chú</th></tr></thead><tbody>
@@ -19271,13 +19297,14 @@ function qyVHdRes(){const st=qyS(),R=st.hdRes;if(st.hdProg)return`<section class
 // Tải hóa đơn PDF vào đơn mua hàng nhập tay: thay nhà cung cấp, số, ngày hóa đơn, hàng tiền theo hóa đơn; kèm file hóa đơn vào đơn
 async function qyHdLoad(file){const st=qyS(),e=st.ed,dm=qyDm();if(!e||!dm||qyAuto(e.x)||!file)return;st.busy=true;e.err='';e.hdMsg='Đang đọc hóa đơn '+file.name+'…';render();
   try{const H=await kpHdPdf(file);if(!H.lines.length)throw new Error('không thấy dòng hàng nào (STT, Tên hàng, ĐVT, Số lượng…) trong file');
-    const sup=qyHdSup(H),x=e.x,ncc=sup?.name||String(H.seller||H.store||'').trim();
+    let sup=qyHdSup(H);const x=e.x,ncc=sup?.name||String(H.seller||H.store||'').trim();
     const dup=qyHdDup(H.no,ncc,e.id);
     if(dup&&!await askYes(`Hóa đơn số ${H.no} của ${dup.ncc||ncc} đã có ở đơn hàng ${dup.so||''} ngày ${fmtD(dup.ngay)}. Vẫn tải vào đơn này?`,'Vẫn tải')){e.hdMsg='';return}
+    if(!sup)sup=await qyHdNewSup(H,file,[]);
     qyHdApply(x,H,sup,dm);
     await qyAttRead([file],e);
     const sum=x.lines.reduce((s,l)=>s+l.amt-l.ck+l.tienVat,0);
-    e.hdMsg=`Đã đọc hóa đơn số ${H.no||'?'}${H.date?' ngày '+fmtD(H.date):''} của ${ncc||'?'}: ${x.lines.length} dòng hàng, ${hpMoney(sum)} đ${sup?'':'. Chưa thấy nhà cung cấp này trong danh mục Nhà cung cấp, cô kiểm tra tên'}${H.total&&Math.abs(sum-H.total)>2?`. Cộng các dòng khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ, cô xem lại`:''}. Cô kiểm tra rồi bấm Cất.`}
+    e.hdMsg=`Đã đọc hóa đơn số ${H.no||'?'}${H.date?' ngày '+fmtD(H.date):''} của ${ncc||'?'}: ${x.lines.length} dòng hàng, ${hpMoney(sum)} đ${!sup?'. Chưa thấy nhà cung cấp này trong danh mục Nhà cung cấp, cô kiểm tra tên':sup._new?`. Đã thêm nhà cung cấp mới ${sup.code} vào danh mục Nhà cung cấp (Đang GD, CK HDB${sup.stk?', TK '+sup.stk+(sup.bank?' '+sup.bank:''):''}), cô kiểm tra lại thông tin`:''}${H.total&&Math.abs(sum-H.total)>2?`. Cộng các dòng khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ, cô xem lại`:''}. Cô kiểm tra rồi bấm Cất.`}
   catch(er){console.warn(er);e.hdMsg='';e.err='Chưa đọc được hóa đơn '+file.name+': '+(er?.message||er)}
   // render() giữ lại chữ đang có trong các ô cùng id (để không mất chữ đang gõ) → các ô Mã NCC, Tên NCC, Số HĐ, Diễn giải còn trống cũ dù đã đọc được.
   // Vẽ lại hẳn form (bỏ giữ chữ cũ), giữ nguyên chỗ đang cuộn (lỗi cô báo 07/12/2026)
@@ -19335,7 +19362,7 @@ const qyChiDons=(c,A)=>(c.dons||[]).map(id=>A.find(x=>x.id===id)).filter(Boolean
    Chuỗi VietQR (chuẩn EMVCo của NAPAS) có sẵn ngân hàng, số TK, số tiền, nội dung: quét bằng app ngân hàng (VCB…) là tự điền đủ.
    Vẽ QR ngay trên máy (không cần mạng): chế độ byte, mức sửa lỗi M, phiên bản 1–15. */
 const QY_BIN={VCB:'970436',HDB:'970437',BIDV:'970418',ICB:'970415',VBA:'970405',TCB:'970407',ACB:'970416',MB:'970422',VPB:'970432',STB:'970403',TPB:'970423',SHB:'970443',VIB:'970441',OCB:'970448',SEAB:'970440',MSB:'970426',EIB:'970431',LPB:'970449',NAB:'970428',BAB:'970409',ABB:'970425',KLB:'970452',PVCB:'970412',SCB:'970429',NCB:'970419',VAB:'970427',VIETBANK:'970433',BVB:'970438',PGB:'970430',SGICB:'970400',GPB:'970408'};
-const QY_BANKW=[['VCB','vietcombank|ngoai thuong|vcb'],['HDB','hdbank|hd bank|phat trien tp|hdb'],['BIDV','bidv|dau tu va phat trien'],['ICB','vietinbank|cong thuong|ctg|icb'],['VBA','agribank|nong nghiep|vba'],['TCB','techcombank|ky thuong|tcb'],['ACB','acb|a chau'],['MB','mbbank|mb bank|quan doi|^mb$'],['VPB','vpbank|viet nam thinh vuong|vpb'],['STB','sacombank|sai gon thuong tin|stb'],['TPB','tpbank|tien phong|tpb'],['SHB','shb|sai gon ha noi'],['VIB','vib|quoc te'],['OCB','ocb|phuong dong'],['SEAB','seabank|dong nam a'],['MSB','msb|hang hai'],['EIB','eximbank|xuat nhap khau|eib'],['LPB','lpbank|lienvietpostbank|loc phat'],['NAB','nam a|namabank'],['BAB','bac a|bacabank'],['ABB','abbank|an binh'],['KLB','kienlong|kien long'],['PVCB','pvcombank'],['SCB','scb|sai gon'],['NCB','ncb|quoc dan'],['VAB','vietabank|viet a'],['VIETBANK','vietbank|viet nam thuong tin'],['BVB','baovietbank|bao viet'],['PGB','pgbank|xang dau'],['GPB','gpbank|dau khi toan cau']];
+const QY_BANKW=[['VCB','vietcombank|ngoai thuong|vcb'],['HDB','hdbank|hd bank|phat trien tp|hdb'],['BIDV','bidv|dau tu va phat trien'],['ICB','vietinbank|cong thuong|ctg|icb'],['VBA','agribank|nong nghiep|nn va ptnt|vba'],['TCB','techcombank|ky thuong|tcb'],['ACB','acb|a chau'],['MB','mbbank|mb bank|quan doi|^mb$'],['VPB','vpbank|viet nam thinh vuong|vpb'],['STB','sacombank|sai gon thuong tin|stb'],['TPB','tpbank|tien phong|tpb'],['SHB','shb|sai gon ha noi'],['VIB','vib|quoc te'],['OCB','ocb|phuong dong'],['SEAB','seabank|dong nam a'],['MSB','msb|hang hai'],['EIB','eximbank|xuat nhap khau|eib'],['LPB','lpbank|lienvietpostbank|loc phat'],['NAB','nam a|namabank'],['BAB','bac a|bacabank'],['ABB','abbank|an binh'],['KLB','kienlong|kien long'],['PVCB','pvcombank'],['SCB','scb|sai gon'],['NCB','ncb|quoc dan'],['VAB','vietabank|viet a'],['VIETBANK','vietbank|viet nam thuong tin'],['BVB','baovietbank|bao viet'],['PGB','pgbank|xang dau'],['GPB','gpbank|dau khi toan cau']];
 // mã ngân hàng từ ô Ngân hàng, không có thì đoán theo Chủ TK (vd "… - VIETCOMBANK")
 function qyBankOf(t){for(const s of [t?.bank,t?.chu]){const v=hpNorm(String(s||'')).replace(/[^a-z0-9 ]/g,' ').replace(/\s+/g,' ').trim();if(!v)continue;
     const c=v.replace(/ /g,'').toUpperCase();if(QY_BIN[c])return c;if(/^\d{6}$/.test(c))return Object.keys(QY_BIN).find(k=>QY_BIN[k]===c)||'';
