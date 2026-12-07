@@ -9174,7 +9174,7 @@ function menuDefs(){if(MENUS_C)return MENUS_C;
     // Các tab của Điểm danh phân quyền riêng (sub: không thành dòng riêng ở menu trái, chỉ hiện tab)
     M('Điểm danh','diemdanh','Điểm danh',null,{def:R_ALL}),M('Điểm danh','diemdanh','Sĩ số hôm nay','siso',{def:R_ALL,sub:true}),
     M('Điểm danh','diemdanh','Chấm công tháng','chamcong',{def:[],defPos:HR_POS,sub:true}),M('Điểm danh','diemdanh','Bé đi học ít (học phí)','itngay',{def:R_FEE,sub:true}),M('Điểm danh','diemdanh','Điểm danh tính học phí','dhp',{def:R_FEE,sub:true}),M('Điểm danh','diemdanh','Nhập điểm danh cũ (PDF)','pdf',{def:R_FEE,sub:true}),
-    fee('sothu','Sổ thu SC các tháng'),fee('kiemtra','Kiểm tra phiếu thu'),fee('chedo','Đăng ký năng khiếu'),fee('nodu','Nợ, dư chuyển tháng sau'),fee('bemoi','Bé mới trong tháng'),
+    fee('sothu','Sổ thu SC các tháng'),fee('kiemtra','Kiểm tra phiếu thu'),fee('chedo','Đăng ký năng khiếu'),fee('nodu','Nợ, dư chuyển tháng sau'),
     fee('congno','Công nợ treo',()=>(HPD.v.debts||[]).filter(x=>x.status!=='dathu').length||null),fee('soxanh','Danh sách sổ xanh'),fee('hoadon','Hóa đơn bán hàng MISA'),fee('hoadon2','Xuất hóa đơn MISA'),fee('phieuthu','Phiếu thu MISA'),fee('thamso','Tham số học phí'),
     // Thu học phí (làm theo phân hệ Quản lý thu của SC, chỉ phần thu): mỗi màn một menu để phân quyền riêng, mặc định Kế toán và Ban giám hiệu
     ...TU_TABS.map(([a,l])=>M('Thu học phí','thu',l,a,{def:R_FEE,need:R_FEE})),
@@ -9213,6 +9213,8 @@ function menuDefs(){if(MENUS_C)return MENUS_C;
     M('Dự giờ','dugio','KH dự giờ','kh',{cnt:yr('obsPlans')}),M('Dự giờ','dugio','Phiếu dự giờ','phieu'),
     ...RSNL.map(x=>M('Rà soát năng lực','rsnl',x.name,x.k)),M('Rà soát năng lực','rsnl','Phiếu GV tự đánh giá','phieu'),
     M('Danh mục','classes','Danh sách lớp',null,{cnt:()=>S.classes.length}),M('Danh mục','students','Học sinh',null,{def:R_ALL,cnt:()=>peek('children',()=>S.children.filter(k=>(k.status||'Đang học')==='Đang học').length)}),
+    // Bé mới trong tháng: cô chuyển sang nhóm Danh mục 07/12/2026, khóa menu hocphi:bemoi và phân quyền (Kế toán, Ban giám hiệu) giữ nguyên
+    M('Danh mục','hocphi','Bé mới trong tháng','bemoi',{def:R_FEE,need:R_FEE}),
     // Giáo viên, nhân viên: mặc định Ban giám hiệu và chức vụ Marketing; luật Firestore đọc cùng menus.staff
     M('Danh mục','staff','Giáo viên, nhân viên',null,{def:R_BGH,addPos:['marketing'],cnt:()=>S.staff.length}),
     bgh('depts','Phòng ban',()=>peek('depts',()=>S.depts.length)),bgh('members','Thành viên chờ duyệt',()=>S.users.filter(isPendingUser).length||null),
@@ -11002,9 +11004,11 @@ function vHocPhi(){
   // Sổ thu SC là menu riêng: nguồn dữ liệu chung cho Kiểm tra phiếu thu, Nợ dư, Danh sách bé mới, Hóa đơn MISA
   if(tab==='sothu')return`<div class="stack"><div><h2>Sổ thu SC</h2><p class="muted small" style="margin:.3em 0 0">Nhận sổ thu từ SC (nút RoseKids ← SC), xem theo tháng, tải file về. Sổ thu các tháng là dữ liệu chung cho Kiểm tra phiếu thu, Nợ dư, Bé mới trong tháng và Hóa đơn bán hàng MISA.</p></div>${HPD.err?`<div class="sheet" style="background:var(--rose-soft)">${esc(HPD.err)}</div>`:''}${hpVSoThu()}</div>`;
   // Lịch tháng là menu riêng trong nhóm Kế hoạch: không hiện dãy nút của Xuất hóa đơn
+  // Bé mới trong tháng là menu riêng trong nhóm Danh mục: không hiện dãy nút của Xuất hóa đơn
+  if(tab==='bemoi')return`<div class="stack"><div><h2>Bé mới trong tháng</h2><p class="muted small" style="margin:.3em 0 0">Bé có Ngày nhập học trong tháng được chọn, đánh Mã khách hàng và xuất danh sách cho MISA.</p></div>${HPD.err?`<div class="sheet" style="background:var(--rose-soft)">${esc(HPD.err)}</div>`:''}${hpVBeMoi()}</div>`;
   if(tab==='thang')return`<div class="stack"><div><h2>Lịch tháng</h2><p class="muted small" style="margin:.3em 0 0">Ngày học, ngày nghỉ, lịch năng khiếu và lịch tuần của từng lớp trong tháng. Lịch tháng cũng dùng để kiểm tra phiếu thu học phí.</p></div>${HPD.err?`<div class="sheet" style="background:var(--rose-soft)">${esc(HPD.err)}</div>`:''}${hpVThang()}</div>`;
   const head=`<div><h2>Xuất hóa đơn</h2><p class="muted small" style="margin:.3em 0 0">Kiểm tra phiếu thu do hệ thống SC lập trước khi in gửi phụ huynh. Đối chiếu theo mã định danh của bé, chế độ giảm, điểm danh tháng trước và lịch tháng.</p></div>
-  <div class="row" style="gap:6px">${HP_TABS.filter(([k])=>k!=='thang'&&canMenu('hocphi:'+k)).map(([k,l])=>`<button class="btn sm ${k===tab?'pri':''}" data-go="hocphi" data-arg="${k}">${l}</button>`).join('')}</div>
+  <div class="row" style="gap:6px">${HP_TABS.filter(([k])=>k!=='thang'&&k!=='bemoi'&&canMenu('hocphi:'+k)).map(([k,l])=>`<button class="btn sm ${k===tab?'pri':''}" data-go="hocphi" data-arg="${k}">${l}</button>`).join('')}</div>
   ${HPD.err?`<div class="sheet" style="background:var(--rose-soft)">${esc(HPD.err)}</div>`:''}`;
   const body={kiemtra:hpVKiemTra,chedo:hpVCheDo,thang:hpVThang,sothu:hpVSoThu,nodu:hpVNoDu,bemoi:hpVBeMoi,congno:hpVCongNo,soxanh:hpVSoXanh,hoadon:()=>hpVHoaDon(),hoadon2:()=>hpVHoaDon(true),phieuthu:hpVPhieuThu,thamso:hpVThamSo}[tab]();
   return`<div class="stack">${head}${body}</div>`}
