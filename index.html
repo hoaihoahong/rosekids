@@ -9175,7 +9175,7 @@ function menuDefs(){if(MENUS_C)return MENUS_C;
     M('Điểm danh','diemdanh','Điểm danh',null,{def:R_ALL}),M('Điểm danh','diemdanh','Sĩ số hôm nay','siso',{def:R_ALL,sub:true}),
     M('Điểm danh','diemdanh','Chấm công tháng','chamcong',{def:[],defPos:HR_POS,sub:true}),M('Điểm danh','diemdanh','Bé đi học ít (học phí)','itngay',{def:R_FEE,sub:true}),M('Điểm danh','diemdanh','Điểm danh tính học phí','dhp',{def:R_FEE,sub:true}),M('Điểm danh','diemdanh','Nhập điểm danh cũ (PDF)','pdf',{def:R_FEE,sub:true}),
     fee('sothu','Sổ thu SC các tháng'),fee('kiemtra','Kiểm tra phiếu thu'),fee('nodu','Nợ, dư chuyển tháng sau'),
-    fee('congno','Công nợ treo',()=>(HPD.v.debts||[]).filter(x=>x.status!=='dathu').length||null),fee('soxanh','Danh sách sổ xanh'),fee('hoadon','Hóa đơn bán hàng MISA'),fee('hoadon2','Xuất hóa đơn MISA'),fee('phieuthu','Phiếu thu MISA'),fee('thamso','Tham số học phí'),
+    fee('congno','Công nợ treo',()=>(HPD.v.debts||[]).filter(x=>x.status!=='dathu').length||null),fee('soxanh','Danh sách sổ xanh'),fee('hoadon','Hóa đơn bán hàng MISA'),fee('hoadon2','Xuất hóa đơn MISA'),fee('phieuthu','Xuất phiếu thu MISA'),fee('thamso','Tham số học phí'),
     // Thu học phí (làm theo phân hệ Quản lý thu của SC, chỉ phần thu): mỗi màn một menu để phân quyền riêng, mặc định Kế toán và Ban giám hiệu
     ...TU_TABS.map(([a,l])=>M('Thu học phí','thu',l,a,{def:R_FEE,need:R_FEE})),
     // Quản lý Quỹ (cô yêu cầu 05/12/2026): mỗi tab một menu để phân quyền riêng, mặc định Kế toán và Ban giám hiệu, cấp thêm theo chức vụ hoặc email (vd thủ quỹ); luật Firestore quyDm, quyDon, quyChi đọc cùng menus quy:*
@@ -10998,7 +10998,7 @@ document.addEventListener('dragend',()=>{sxDrag=null;document.querySelectorAll('
 document.addEventListener('drop',e=>{const th=e.target.closest?.('th[data-sxcol]');if(!th||sxDrag==null)return;e.preventDefault();const from=sxDrag,to=+th.dataset.sxcol;sxDrag=null;th.classList.remove('sx-over');sxMove(from,to)});
 
 /* ---------- màn Học phí ---------- */
-const HP_TABS=[['kiemtra','Kiểm tra phiếu SC'],['chedo','Đăng ký năng khiếu'],['thang','Lịch tháng'],['nodu','Nợ, dư chuyển tháng sau'],['bemoi','Bé mới trong tháng'],['congno','Công nợ treo'],['soxanh','Danh sách sổ xanh'],['hoadon','Hóa đơn bán hàng MISA'],['hoadon2','Xuất hóa đơn MISA'],['phieuthu','Phiếu thu MISA'],['thamso','Tham số']];
+const HP_TABS=[['kiemtra','Kiểm tra phiếu SC'],['chedo','Đăng ký năng khiếu'],['thang','Lịch tháng'],['nodu','Nợ, dư chuyển tháng sau'],['bemoi','Bé mới trong tháng'],['congno','Công nợ treo'],['soxanh','Danh sách sổ xanh'],['hoadon','Hóa đơn bán hàng MISA'],['hoadon2','Xuất hóa đơn MISA'],['phieuthu','Xuất phiếu thu MISA'],['thamso','Tham số']];
 const hpS=()=>S.hp=S.hp||{ym:curYM(),files:[],res:null,lv:'',cls:'',q:'',edit:null,imp:null,dl:null};
 function vHocPhi(){
   if(!hpFee()&&!(S.arg==='thang'&&canMenu('hocphi:thang')))return`<div class="empty">Chỉ Kế toán và Ban giám hiệu mở được mục Xuất hóa đơn.</div>`;
@@ -11645,27 +11645,31 @@ async function hdXls(ym,rk){if(!await needLib('xlsx'))return;const R=hdList(ym,{
    nhưng chỉ các bé đã có Ngày thu trong sổ thu. Mỗi bé 2 phiếu (HP rồi TA), Ngày hạch toán = Ngày chứng từ = Ngày thu, xếp theo ngày thu.
    Số phiếu PT03607… nối tiếp các tháng: số bắt đầu lưu ở feeMonths/{ym}.misaPt.start, số cuối khi xuất lưu ở misaPt.last để tháng sau đánh tiếp. */
 const PT_HEAD=['Ngày hạch toán (*)','Ngày chứng từ (*)','Số chứng từ (*)','Mã đối tượng ','Tên đối tượng','Địa chỉ','Lý do nộp','Diễn giải lý do nộp','Diễn giải (hạch toán)','TK Nợ (*)','TK Có (*)','Số tiền','Mã đối tượng (hạch toán)','Số TK ngân hàng','Tên ngân hàng'];
-function ptList(ym){const R=hdList(ym,{paid:true}),M=hpMonth(ym)||{},m=+ym.slice(5,7),y=ym.slice(0,4);
+// Từ T12/2026 (HD2_FROM) trường bỏ SC: lấy phiếu báo đóng tiền và các lần thu ở menu Thu học phí (như Xuất hóa đơn MISA), Ngày thu = lần thu gần nhất.
+const ptRk=ym=>ym>=HD2_FROM;
+function ptList(ym){const R=hdList(ym,{paid:true,rk:ptRk(ym)}),M=hpMonth(ym)||{},m=+ym.slice(5,7),y=ym.slice(0,4);
   const prev=hpMonth(ymAdd(ym,-1))?.misaPt?.last,start=M.misaPt?.start||(prev?hpMisaNext(prev,1):'');
   const kids=R.kids.map((k,i)=>({...k,i})).sort((a,b)=>String(a.ngayThu).localeCompare(String(b.ngayThu))||a.i-b.i),lines=[];let n=0;
   kids.forEach(k=>{const add=(kind,amt,txt)=>{const so=start?hpMisaNext(start,n):'';n++;lines.push({k,kind,amt,so,txt:`${txt} - ${k.ten}`})};
     if(k.hp>0)add('hp',k.hp,`Thu học phí tháng ${m}/${y}`);if(k.ta>0)add('ta',k.ta,`Thu chi hộ tiền ăn tháng ${m} năm ${y}`)});
   return{...R,kids,lines,start,last:lines.length?lines[lines.length-1].so:'',prevLast:prev||''}}
 function hpVPhieuThu(){const st=hpS();void S.children;
-  if(hpMonths()===undefined||!lazyReady('children'))return`<div class="empty">Đang tải…</div>`;
-  const ms=(hpMonths()||[]).filter(m=>m.soThu&&Object.keys(m.soThu).length).map(m=>m.id).sort();
-  if(!ms.length)return`<section class="sheet"><p style="margin:0">Chưa có sổ thu tháng nào. Cô nhận sổ thu SC ở mục <a href="#" data-go="hocphi" data-arg="sothu">Sổ thu SC các tháng</a>, em lấy sổ thu đó để lập phiếu thu.</p></section>`;
-  const ym=ms.includes(st.ptYm)?st.ptYm:ms[ms.length-1],R=ptList(ym),M=hpMonth(ym)||{};
+  if(hpMonths()===undefined||!lazyReady('children')||tuBillsAll()===undefined)return`<div class="empty">Đang tải…</div>`;
+  // Trước T12/2026: tháng có sổ thu SC. Từ T12/2026: tháng có phiếu ở menu Thu học phí, luôn có sẵn tháng hiện tại (sang tháng mới tự hiện tháng mới)
+  const cur=curYM()>=HD2_FROM?curYM():HD2_FROM;
+  const ms=[...new Set([...(hpMonths()||[]).filter(m=>m.id<HD2_FROM&&m.soThu&&Object.keys(m.soThu).length).map(m=>m.id),...(tuBillsAll()||[]).map(b=>b.ym).filter(x=>x&&x>=HD2_FROM&&x<=cur),cur])].sort();
+  const ym=ms.includes(st.ptYm)?st.ptYm:ms.includes(curYM())?curYM():ms[ms.length-1],rk=ptRk(ym),R=ptList(ym),M=hpMonth(ym)||{},nBill=rk?(tuBillsOf(ym)||[]).length:0;
   const warn=t=>`<p class="small" style="margin:0;color:var(--rose)">⚠ ${t}</p>`,note=t=>`<p style="margin:0;font-weight:700;color:var(--ink)">${t}</p>`;
   const noHs=R.kids.filter(k=>!k.hs),noDc=R.kids.filter(k=>!k.dc),sHp=R.kids.reduce((a,k)=>a+k.hp,0),sTa=R.kids.reduce((a,k)=>a+k.ta,0);
   const lops=[...new Set(R.kids.map(k=>k.lop))],q=hpNorm(st.ptQ||'').replace(/\s+/g,'');
   const F=R.lines.filter(l=>(!st.ptLop||l.k.lop===st.ptLop)&&(!q||hpNorm(l.k.hs+' '+l.k.name).replace(/\s+/g,'').includes(q)));
-  return`<section class="sheet stack"><div class="row" style="justify-content:space-between"><h3>Phiếu thu MISA tháng ${ymLabel(ym)}</h3>
+  return`<section class="sheet stack"><div class="row" style="justify-content:space-between"><h3>Xuất phiếu thu MISA tháng ${ymLabel(ym)}</h3>
     <div class="row"><select id="ptYm">${ms.map(x=>`<option value="${x}"${x===ym?' selected':''}>Tháng ${ymLabel(x)}</option>`).join('')}</select><button class="btn pri" data-hp="ptXls" data-ym="${ym}"${R.lines.length&&R.start?'':' disabled'}>Xuất Excel phiếu thu nhập MISA</button></div></div>
-    <p class="small muted" style="margin:0">Lấy các bé đã có <b>Ngày thu</b> trong sổ thu SC tháng ${ymLabel(ym)}, số tiền học phí, tiền ăn giống Hóa đơn bán hàng MISA. Mỗi bé 2 phiếu (học phí, tiền ăn), ngày hạch toán và ngày chứng từ là ngày thu. TK Nợ ${esc(hdCfg().ptTkNo)}, TK Có ${esc(hdCfg().ptTkCo)}: cô chỉnh ở <a href="#" data-go="hocphi" data-arg="thamso">Tham số học phí</a>, mục 5.</p>
+    <p class="small muted" style="margin:0">${rk?`Lấy các bé đã thu tiền tháng ${ymLabel(ym)} ở menu <a href="#" data-go="thu" data-arg="thutien">Thu học phí</a> (không dùng dữ liệu SC), ngày thu là lần thu gần nhất, số tiền học phí, tiền ăn giống Xuất hóa đơn MISA. Tháng ${ymLabel(ym)} có ${nBill} phiếu báo đóng tiền.`:`Lấy các bé đã có <b>Ngày thu</b> trong sổ thu SC tháng ${ymLabel(ym)}, số tiền học phí, tiền ăn giống Hóa đơn bán hàng MISA.`} Mỗi bé 2 phiếu (học phí, tiền ăn), ngày hạch toán và ngày chứng từ là ngày thu. TK Nợ ${esc(hdCfg().ptTkNo)}, TK Có ${esc(hdCfg().ptTkCo)}: cô chỉnh ở <a href="#" data-go="hocphi" data-arg="thamso">Tham số học phí</a>, mục 5.</p>
     <div class="row small"><label class="row">Số phiếu thu bắt đầu <input id="ptStart" data-ym="${ym}" value="${esc(R.start)}" placeholder="PT03607" style="width:100px;text-transform:uppercase"></label>${R.prevLast&&!M.misaPt?.start?`<span class="muted">Nối tiếp số cuối tháng ${ymLabel(ymAdd(ym,-1))}: ${esc(R.prevLast)}</span>`:''}${M.misaPt?.last?`<span class="muted">Lần xuất trước: đến số ${esc(M.misaPt.last)}</span>`:''}<span style="font-size:1.4em;font-weight:700;color:#d32f2f">${R.kids.length} bé · ${R.lines.length} phiếu · HP ${hpMoney(sHp)} · TA ${hpMoney(sTa)} · Tổng ${hpMoney(sHp+sTa)}</span></div>
+    ${rk&&!nBill?warn(`Tháng ${ymLabel(ym)} chưa có phiếu nào. Cô lập phiếu ở <a href="#" data-go="thu" data-arg="lapphieu">Lập phiếu báo đóng tiền</a> và thu tiền ở <a href="#" data-go="thu" data-arg="thutien">Thu tiền</a> trước.`):''}
     ${R.start?'':warn('Cô gõ số phiếu thu bắt đầu (vd PT03607) thì em mới xuất được.')}
-    ${note(`Đã thu: ${R.kids.length} bé · Chưa thu: ${R.unpaid.length} bé (chưa có ngày thu trong sổ thu SC, chưa lập phiếu thu).`)}
+    ${note(`Đã thu: ${R.kids.length} bé · Chưa thu: ${R.unpaid.length} bé (${rk?'chưa thu tiền ở màn Thu tiền':'chưa có ngày thu trong sổ thu SC'}, chưa lập phiếu thu).`)}
     ${R.t7.length?note(`Không lập phiếu thu cho ${R.t7.length} bé học T7, tiểu học: ${esc(R.t7.join(', '))}.`):''}
     ${R.thu.length?note(`Không lập phiếu thu cho ${R.thu.length} bé đang Học thử: ${esc(R.thu.join(', '))}.`):''}
     ${R.ngay.length?note(`Không lập phiếu thu cho ${R.ngay.length} bé học theo ngày: ${esc(R.ngay.join(', '))}.`):''}
