@@ -19301,8 +19301,11 @@ async function qyHdLoad(file){const st=qyS(),e=st.ed,dm=qyDm();if(!e||!dm||qyAut
     const dup=qyHdDup(H.no,ncc,e.id);
     if(dup&&!await askYes(`Hóa đơn số ${H.no} của ${dup.ncc||ncc} đã có ở đơn hàng ${dup.so||''} ngày ${fmtD(dup.ngay)}. Vẫn tải vào đơn này?`,'Vẫn tải')){e.hdMsg='';return}
     if(!sup)sup=await qyHdNewSup(H,file,[]);
+    // chọn file hóa đơn khác khi chưa Cất (lỗi cô báo 07/12/2026): bỏ thông tin và file đính kèm của hóa đơn đọc trước.
+    // Đơn mới: bỏ mọi file chưa cất; đơn đang sửa: chỉ bỏ file hóa đơn đã tải mà chưa cất (giữ file đã cất)
+    e._new=e.id?(e._new||[]).filter(a=>!a._hd):[];for(const f of ['maNcc','ncc','mst','diaChi','soHd','nd'])x[f]='';x.lines=[];x.ck=0;
     qyHdApply(x,H,sup,dm);
-    await qyAttRead([file],e);
+    const n0=(e._new||[]).length;await qyAttRead([file],e);for(const a of (e._new||[]).slice(n0))a._hd=1;
     const sum=x.lines.reduce((s,l)=>s+l.amt-l.ck+l.tienVat,0);
     e.hdMsg=`Đã đọc hóa đơn số ${H.no||'?'}${H.date?' ngày '+fmtD(H.date):''} của ${ncc||'?'}: ${x.lines.length} dòng hàng, ${hpMoney(sum)} đ${!sup?'. Chưa thấy nhà cung cấp này trong danh mục Nhà cung cấp, cô kiểm tra tên':sup._new?`. Đã thêm nhà cung cấp mới ${sup.code} vào danh mục Nhà cung cấp (Đang GD, CK HDB${sup.stk?', TK '+sup.stk+(sup.bank?' '+sup.bank:''):''}), cô kiểm tra lại thông tin`:''}${H.total&&Math.abs(sum-H.total)>2?`. Cộng các dòng khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ, cô xem lại`:''}. Cô kiểm tra rồi bấm Cất.`}
   catch(er){console.warn(er);e.hdMsg='';e.err='Chưa đọc được hóa đơn '+file.name+': '+(er?.message||er)}
@@ -19638,7 +19641,7 @@ async function qyAttOpen(a){try{let d=a.b64?a:null;if(!d){const g=await S.db.doc
   else{const l=document.createElement('a');l.href=u;l.download=d.name||'tep';document.body.appendChild(l);l.click();l.remove()}setTimeout(()=>URL.revokeObjectURL(u),60000)}catch(er){toast('Chưa mở được tệp: '+qyErr(er))}}
 // ghi các tệp mới, xóa tệp đã bỏ; trả về danh sách att mới của phiếu
 async function qyAttSave(e,vid){const W=tuWho(),at=new Date().toISOString(),keep=(e.x.att||[]).filter(a=>!(e._del||[]).includes(a.id)),add=[];
-  for(const n of e._new||[]){const id='att_'+Date.now().toString(36)+rsId();await S.db.doc('quyDm/'+id).set({...n,v:vid||'',at,by:W.by});add.push({id,name:n.name,type:n.type,size:n.size})}
+  for(const n0 of e._new||[]){const {_hd,...n}=n0,id='att_'+Date.now().toString(36)+rsId();await S.db.doc('quyDm/'+id).set({...n,v:vid||'',at,by:W.by});add.push({id,name:n.name,type:n.type,size:n.size})}
   for(const id of e._del||[])await S.db.doc('quyDm/'+id).delete().catch(()=>{});return[...keep,...add]}
 const qyAttSz=n=>n>=1024*1024?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 function qyVAtt(e,gon){const A=(e.x.att||[]).filter(a=>!(e._del||[]).includes(a.id)),N=e._new||[];
