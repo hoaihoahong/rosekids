@@ -19044,6 +19044,8 @@ function qyOrders(){const dm=qyDm(),D=qyDonAll(),K=qyKpAll(),N=qyKhoAll();if(dm=
   return[...auto,...kho,...tay].sort((a,b)=>String(b.ngay).localeCompare(String(a.ngay))||String(b.soHd).localeCompare(String(a.soHd)))}
 // kỳ xem của Mua hàng (cô yêu cầu 06/12/2026): Tháng, rồi Từ ngày … Đến ngày (trong tháng đã chọn, hoặc bất kỳ khi chọn Tất cả các tháng), Nhà cung cấp
 const qyInKy=x=>{const st=qyS(),d=String(x.ngay||'');return(!st.ym||ymOf(d)===st.ym)&&(!st.fa||d>=st.fa)&&(!st.fb||d<=st.fb)&&(!st.ncc||qyK(x.ncc)===st.ncc)};
+// nhãn kỳ ngắn cho ô Tổng tiền mua: Tháng 12/2026 (01/12 – 08/12)
+const qyKyGon=()=>{const st=qyS(),d=v=>v?fmtD(v).slice(0,5):'…',r=st.fa||st.fb?d(st.fa)+' – '+d(st.fb):'';return st.ym?'Tháng '+ymLabel(st.ym)+(r?' ('+r+')':''):r?(st.fa?fmtD(st.fa):'…')+' – '+(st.fb?fmtD(st.fb):'…'):'Tất cả các tháng'};
 const qyKyLabel=()=>{const st=qyS(),r=st.fa||st.fb?`từ ngày ${st.fa?fmtD(st.fa):'…'} đến ngày ${st.fb?fmtD(st.fb):'…'}`:'';return(st.ym?'Tháng '+ymLabel(st.ym)+(r?', '+r:''):r?r[0].toUpperCase()+r.slice(1):'Tất cả các tháng')};
 function qyFilter(A){const st=qyS(),q=hpNorm(st.q);
   return A.filter(x=>(st.src==='an'?x.an:!x.an)&&qyInKy(x)&&(!st.src||st.src==='an'||x.src===st.src)&&(!st.pl||(st.pl==='_'?!x.pl:x.pl===st.pl))&&(!st.quy||x.quy===st.quy)&&(!st.tt||qyTt(x)===st.tt)
@@ -19059,6 +19061,9 @@ const QY_CSS=`<style>
 .qy-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}@media (max-width:800px){.qy-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .qy-kpi>div{border:1px solid var(--line);border-left:6px solid var(--sky);border-radius:12px;padding:8px 12px;background:var(--sheet)}.qy-kpi span{display:block;font-weight:600}.qy-kpi b{display:block;font-size:1.5rem}
 .qy-kpi .tot{border-left-color:#c62828}.qy-kpi .tot b{color:#c62828}
+.qy-kpi.qy-kpi2{display:flex;gap:10px}.qy-kpi2>div{flex:1 0 auto}.qy-kpi2>div.tot{flex:1 1 auto;min-width:0}
+.qy-kpi2 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.92em}.qy-kpi2 b{white-space:nowrap;line-height:1.25}
+@media (max-width:800px){.qy-kpi.qy-kpi2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.qy-kpi2>div.tot{grid-column:1/-1}.qy-kpi2 span{white-space:normal}}
 .qy-pls{display:flex;flex-wrap:wrap;gap:6px}.qy-pls button{border:1px solid var(--line);background:var(--sheet);border-radius:999px;padding:4px 12px;cursor:pointer}.qy-pls button.on{background:var(--sky);border-color:var(--sky);color:#fff}.qy-pls i{font-style:normal;font-weight:700;margin-left:6px}
 .qy-t th,.qy-t td{white-space:nowrap}.qy-t td.w{white-space:normal;min-width:200px}.qy-t td.w2{white-space:normal;min-width:150px}
 .qy-t td.n,.qy-t th.n{text-align:right;white-space:nowrap}.qy-t td.c{text-align:center}.qy-t .act{display:flex;gap:4px;white-space:nowrap}
@@ -19145,7 +19150,8 @@ function qyVMua(){const st=qyS(),dm=qyDm(),A=qyOrders();if(!dm||!A)return'<div c
     <label>Tìm<input id="qyQ" data-qyflt="q" value="${esc(st.q)}" placeholder="Số HĐ, nhà cung cấp, tên hàng…"></label>
     ${(st.fa||'')!==qyKyDef(st.ym)[0]||(st.fb||'')!==qyKyDef(st.ym)[1]||st.ncc?'<button class="btn sm" data-qy="kyClr">Bỏ lọc ngày, nhà cung cấp</button>':''}</div></section>`;
   const M=A.filter(x=>!x.an&&qyInKy(x)),sum=L=>L.reduce((s,x)=>s+(+x.tien||0),0);
-  const kpi=`<div class="qy-kpi"><div class="tot"><span>Tổng tiền mua · ${esc(qyKyLabel())}</span><b>${hpMoney(sum(M))}</b></div><div><span>Số đơn hàng</span><b>${M.length}</b></div><div><span>Từ Thực đơn ngày, Nhập kho</span><b>${hpMoney(sum(M.filter(qyAuto)))}</b></div><div><span>Nhập tay</span><b>${hpMoney(sum(M.filter(x=>x.src==='tay')))}</b></div></div>`;
+  // 4 ô tổng gọn trong 2 dòng (cô yêu cầu 08/12/2026): dòng nhãn, dòng số; ô Tổng tiền mua rộng theo nhãn, các ô khác vừa đủ
+  const kpi=`<div class="qy-kpi qy-kpi2"><div class="tot"><span title="Tổng tiền mua · ${esc(qyKyLabel())}">Tổng tiền mua · ${esc(qyKyGon())}</span><b>${hpMoney(sum(M))}</b></div><div><span>Số đơn hàng</span><b>${M.length}</b></div><div><span>Từ Thực đơn ngày, Nhập kho</span><b>${hpMoney(sum(M.filter(qyAuto)))}</b></div><div><span>Nhập tay</span><b>${hpMoney(sum(M.filter(x=>x.src==='tay')))}</b></div></div>`;
   const byPl={};M.forEach(x=>{const k=x.pl||'_';byPl[k]=(byPl[k]||0)+(+x.tien||0)});
   const pls=`<div class="qy-pls">${Object.entries(byPl).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<button data-qy="plChip" data-pl="${esc(k)}" class="${st.pl===k?'on':''}">${esc(k==='_'?'(Chưa phân loại)':qyPlName(dm,k)||k)}<i>${hpMoney(v)}</i></button>`).join('')}</div>`;
   // thanh nút chung (cô yêu cầu 06/12/2026): Thêm, Sửa, Xóa cùng chỗ với Hủy, Cất, Xuất Excel; bấm vào dòng để chọn đơn, bấm đúp để xem (cô bỏ nút Xem 07/12/2026)
@@ -19199,7 +19205,7 @@ function qyVForm(dm){const st=qyS(),e=st.ed;if(!e)return'';const x=e.x,kp=qyAuto
   const tien=L.length||kp?`<label>Số tiền<input class="n" value="${hpMoney(tong)}" readonly tabindex="-1" title="Tổng tiền thanh toán theo hàng tiền bên dưới" style="font-weight:700;color:#c62828"></label>`
     :`<label>Số tiền<input id="qyF_tien" class="n" inputmode="numeric" data-qyf="tien" value="${esc(x.tienTx??hpMoney(x.tien||''))}"></label>`;
   const qd=qyQuyNcc(dm,x.ncc);
-  return`<section class="sheet stack" style="border:2px solid var(--sky)"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">${e.id?'✏️':'➕'} Đơn mua hàng ${esc(x.so||'')}${kp?' · từ '+(kh?'phiếu Nhập kho '+esc(x.soPn||''):'hóa đơn Thực đơn ngày'):''}</h3>
+  return`<section class="sheet stack" style="border:2px solid var(--sky)"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">${e.id?'✏️':'➕'} Đơn mua hàng ${esc(x.so||'')}${String(x.soHd||'').trim()?' · Số hóa đơn '+esc(x.soHd):''}${kp?' · từ '+(kh?'phiếu Nhập kho '+esc(x.soPn||''):'hóa đơn Thực đơn ngày'):''}</h3>
     ${kp?'':`<label class="btn" style="cursor:pointer" title="Chọn file PDF hóa đơn điện tử (CO.OP, MISA meInvoice, EasyInvoice…): app tự đọc nhà cung cấp, số, ngày hóa đơn và hàng tiền, kèm luôn file vào đơn">📄 Tải hóa đơn<input type="file" accept="application/pdf,.pdf" data-qyhd="1" hidden></label>`}
     <div style="text-align:right">Tổng tiền thanh toán<br><b style="font-size:1.6em;color:#c62828">${hpMoney(tong)}</b></div></div>
   ${kp?`<p class="small muted" style="margin:0">Nhà cung cấp, số hóa đơn, hàng tiền lấy thẳng từ ${kh?'phiếu Nhập kho '+esc(x.soPn||'')+' (đơn giá gồm thuế)':'hóa đơn đã nhập ở Thực đơn ngày'} ngày ${fmtD(x.ngayTd)}. Cô sửa được Diễn giải, Quỹ chi, Phân loại chi, Tình trạng, Nhân viên mua hàng.</p>`:''}
@@ -19236,8 +19242,8 @@ function qyHdApply(x,H,sup,dm){const ncc=sup?.name||String(H.seller||H.store||''
     x.ncc=ncc;if(!qyNccFill(x,sup,dm))x.maNcc='';if(H.sellerTax&&!sup?.tax)x.mst=H.sellerTax;if(H.no)x.soHd=H.no;if(H.date)x.ngay=H.date;
     x.lines=H.lines.map(l=>{const amt=Math.round(+l.amt||0),ck=Math.round(+l.ck||0),after=Math.round(+l.after||0)||amt-ck;return{ma:l.code||'',name:String(l.name||'').trim(),unit:l.unit||'',qty:+l.qty||0,qtyNhan:+l.qty||0,price:+l.price||0,amt,ck,vat:+l.tax||0,tienVat:after-amt+ck,hd:1}});
     x.ck=x.lines.reduce((s,l)=>s+l.ck,0);delete x.ckTx;delete x.tienTx;
-    // Diễn giải (cô yêu cầu 07/12/2026): Mua hàng {tên viết tắt NCC} hoá đơn số … ngày …; Quỹ chi theo Hình thức TT của NCC ở danh mục (qyNccFill)
-    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc,H.no?'hoá đơn số '+H.no:'',H.date?'ngày '+fmtD(H.date):''].filter(Boolean).join(' ');return x}
+    // Diễn giải (cô yêu cầu 08/12/2026): chỉ ghi Mua hàng {tên viết tắt NCC}; Quỹ chi theo Hình thức TT của NCC ở danh mục (qyNccFill)
+    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc].filter(Boolean).join(' ');return x}
 /* NCC chưa có trong danh mục Nhà cung cấp (cô yêu cầu 07/12/2026): tự thêm mới từ thông tin người bán trên hóa đơn: tên, MST, địa chỉ, điện thoại, email,
    số TK, ngân hàng, Tên TK (tên người bán viết hoa không dấu); Trạng thái Đang GD, Hình thức TT CK HDB; Mã NCC tiếp theo; kèm file hóa đơn làm Mẫu hóa đơn.
    cache: các NCC vừa thêm trong cùng lượt tải (danh sách NCC chưa kịp cập nhật) */
@@ -19826,8 +19832,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]'
   if(a==='dmSave'){qyDmDraft();qyDmSave();return}
   if(a==='dmCancel'){st.dm=null;st.err='';render();return}
   if(a==='hdResX'){st.hdRes=null;render();return}
-  if(a==='add'){st.ed={x:qyBlank()};st.open='';st.msg='';render();scrollTo({top:0,behavior:'smooth'});return}
-  if(a==='edit'){const x=(qyOrders()||[]).find(o=>o.id===id);if(!x)return;st.ed={id,x:JSON.parse(JSON.stringify(x))};st.open='';st.msg='';render();scrollTo({top:0,behavior:'smooth'});return}
+  if(a==='add'){const c=qyBlank();st.ed={x:c,j0:JSON.stringify(c)};st.open='';st.msg='';render();scrollTo({top:0,behavior:'smooth'});return}
+  if(a==='edit'){const x=(qyOrders()||[]).find(o=>o.id===id);if(!x)return;const c=JSON.parse(JSON.stringify(x));st.ed={id,x:c,j0:JSON.stringify(c)};st.open='';st.msg='';render();scrollTo({top:0,behavior:'smooth'});return}
   if(a==='cancel'){st.ed=null;render();return}
   if(a==='save'||a==='saveNext'){qySave(a==='saveNext');return}
   if(a==='del'||a==='restore'){qyDel(id,a==='restore');return}
@@ -19906,7 +19912,14 @@ document.addEventListener('change',e=>{const t=e.target;if(S.view!=='quy'||!t.da
     if(f==='quy'&&x.src==='tay'){const o=qyTkQ(old),n=qyTkQ(t.value),k=x.loai==='thu'?'no':'co';for(const l of x.lines||[])if(!l[k]||l[k]===o)l[k]=n}{const y=scrollY;lastKey='';render();scrollTo(scrollX,y)}}});
 
 // Mua hàng: bấm vào dòng để chọn đơn (thanh nút chung làm việc với đơn đó), bấm đúp để Xem; Sửa phải bấm nút Sửa (cô yêu cầu 07/12/2026)
-document.addEventListener('click',e=>{if(S.view!=='quy')return;const r=e.target.closest('tr[data-qymrow]');if(!r||e.target.closest('button,a,input,select,label'))return;const st=qyS(),id=r.dataset.qymrow;if(st.msel===id)return;st.msel=id;if(st.open)st.open=id;render()});
+// đang mở khung chi tiết (Sửa) mà bấm dòng khác thì khung chuyển sang đơn vừa chọn (cô yêu cầu 08/12/2026); đơn đang sửa chưa cất thì hỏi trước
+const qyEdDirty=d=>!!d&&(JSON.stringify(d.x)!==d.j0||(d._new||[]).length>0||(d._del||[]).length>0);
+document.addEventListener('click',async e=>{if(S.view!=='quy')return;const r=e.target.closest('tr[data-qymrow]');if(!r||e.target.closest('button,a,input,select,label'))return;const st=qyS(),id=r.dataset.qymrow;
+  if(st.ed&&st.ed.id!==id){const d=st.ed;if(st.busy)return;if(qyEdDirty(d)&&!await askYes(`Đơn ${d.x.so||'đang nhập'} chưa cất. Bỏ các thay đổi để mở đơn khác?`,'Bỏ thay đổi'))return;
+    const x=(qyOrders()||[]).find(o=>o.id===id);st.msel=id;st.msg='';
+    if(x&&!x.pc&&st.src!=='an'){const c=JSON.parse(JSON.stringify(x));st.ed={id,x:c,j0:JSON.stringify(c)};st.open=''}else{st.ed=null;st.open=id}
+    render();return}
+  if(st.msel===id)return;st.msel=id;if(st.open)st.open=id;render()});
 document.addEventListener('dblclick',e=>{if(S.view!=='quy')return;const r=e.target.closest('tr[data-qymrow]');if(!r||e.target.closest('input,button'))return;const st=qyS(),id=r.dataset.qymrow;st.msel=id;st.open=st.open===id?'':id;render();if(st.open)scrollTo({top:0,behavior:'smooth'})});
 // chọn phiếu bằng cách bấm vào dòng; bấm đúp để Xem (phiếu chi: mở khung xem; phiếu thu: mở phiếu chỉ xem); Sửa phải bấm nút Sửa
 document.addEventListener('click',e=>{if(S.view!=='quy')return;const r=e.target.closest('tr[data-qyrow]');if(!r||e.target.closest('button,a,input,select,label'))return;const st=qyS(),id=r.dataset.qyrow;if(st.tsel===id)return;st.tsel=id;
