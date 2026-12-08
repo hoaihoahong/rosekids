@@ -19199,7 +19199,7 @@ function qyVForm(dm){const st=qyS(),e=st.ed;if(!e)return'';const x=e.x,kp=qyAuto
   const tien=L.length||kp?`<label>Số tiền<input class="n" value="${hpMoney(tong)}" readonly tabindex="-1" title="Tổng tiền thanh toán theo hàng tiền bên dưới" style="font-weight:700;color:#c62828"></label>`
     :`<label>Số tiền<input id="qyF_tien" class="n" inputmode="numeric" data-qyf="tien" value="${esc(x.tienTx??hpMoney(x.tien||''))}"></label>`;
   const qd=qyQuyNcc(dm,x.ncc);
-  return`<section class="sheet stack" style="border:2px solid var(--sky)"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">${e.id?'✏️':'➕'} Đơn mua hàng ${esc(x.so||'')}${kp?' · từ '+(kh?'phiếu Nhập kho '+esc(x.soPn||''):'hóa đơn Thực đơn ngày'):''}</h3>
+  return`<section class="sheet stack" style="border:2px solid var(--sky)"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">${e.id?'✏️':'➕'} Đơn mua hàng ${esc(x.so||'')}${String(x.soHd||'').trim()?' · Số hóa đơn '+esc(x.soHd):''}${kp?' · từ '+(kh?'phiếu Nhập kho '+esc(x.soPn||''):'hóa đơn Thực đơn ngày'):''}</h3>
     ${kp?'':`<label class="btn" style="cursor:pointer" title="Chọn file PDF hóa đơn điện tử (CO.OP, MISA meInvoice, EasyInvoice…): app tự đọc nhà cung cấp, số, ngày hóa đơn và hàng tiền, kèm luôn file vào đơn">📄 Tải hóa đơn<input type="file" accept="application/pdf,.pdf" data-qyhd="1" hidden></label>`}
     <div style="text-align:right">Tổng tiền thanh toán<br><b style="font-size:1.6em;color:#c62828">${hpMoney(tong)}</b></div></div>
   ${kp?`<p class="small muted" style="margin:0">Nhà cung cấp, số hóa đơn, hàng tiền lấy thẳng từ ${kh?'phiếu Nhập kho '+esc(x.soPn||'')+' (đơn giá gồm thuế)':'hóa đơn đã nhập ở Thực đơn ngày'} ngày ${fmtD(x.ngayTd)}. Cô sửa được Diễn giải, Quỹ chi, Phân loại chi, Tình trạng, Nhân viên mua hàng.</p>`:''}
@@ -19826,8 +19826,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]'
   if(a==='dmSave'){qyDmDraft();qyDmSave();return}
   if(a==='dmCancel'){st.dm=null;st.err='';render();return}
   if(a==='hdResX'){st.hdRes=null;render();return}
-  if(a==='add'){st.ed={x:qyBlank()};st.open='';st.msg='';render();scrollTo({top:0,behavior:'smooth'});return}
-  if(a==='edit'){const x=(qyOrders()||[]).find(o=>o.id===id);if(!x)return;st.ed={id,x:JSON.parse(JSON.stringify(x))};st.open='';st.msg='';render();scrollTo({top:0,behavior:'smooth'});return}
+  if(a==='add'){const c=qyBlank();st.ed={x:c,j0:JSON.stringify(c)};st.open='';st.msg='';render();scrollTo({top:0,behavior:'smooth'});return}
+  if(a==='edit'){const x=(qyOrders()||[]).find(o=>o.id===id);if(!x)return;const c=JSON.parse(JSON.stringify(x));st.ed={id,x:c,j0:JSON.stringify(c)};st.open='';st.msg='';render();scrollTo({top:0,behavior:'smooth'});return}
   if(a==='cancel'){st.ed=null;render();return}
   if(a==='save'||a==='saveNext'){qySave(a==='saveNext');return}
   if(a==='del'||a==='restore'){qyDel(id,a==='restore');return}
@@ -19906,7 +19906,14 @@ document.addEventListener('change',e=>{const t=e.target;if(S.view!=='quy'||!t.da
     if(f==='quy'&&x.src==='tay'){const o=qyTkQ(old),n=qyTkQ(t.value),k=x.loai==='thu'?'no':'co';for(const l of x.lines||[])if(!l[k]||l[k]===o)l[k]=n}{const y=scrollY;lastKey='';render();scrollTo(scrollX,y)}}});
 
 // Mua hàng: bấm vào dòng để chọn đơn (thanh nút chung làm việc với đơn đó), bấm đúp để Xem; Sửa phải bấm nút Sửa (cô yêu cầu 07/12/2026)
-document.addEventListener('click',e=>{if(S.view!=='quy')return;const r=e.target.closest('tr[data-qymrow]');if(!r||e.target.closest('button,a,input,select,label'))return;const st=qyS(),id=r.dataset.qymrow;if(st.msel===id)return;st.msel=id;if(st.open)st.open=id;render()});
+// đang mở khung chi tiết (Sửa) mà bấm dòng khác thì khung chuyển sang đơn vừa chọn (cô yêu cầu 08/12/2026); đơn đang sửa chưa cất thì hỏi trước
+const qyEdDirty=d=>!!d&&(JSON.stringify(d.x)!==d.j0||(d._new||[]).length>0||(d._del||[]).length>0);
+document.addEventListener('click',async e=>{if(S.view!=='quy')return;const r=e.target.closest('tr[data-qymrow]');if(!r||e.target.closest('button,a,input,select,label'))return;const st=qyS(),id=r.dataset.qymrow;
+  if(st.ed&&st.ed.id!==id){const d=st.ed;if(st.busy)return;if(qyEdDirty(d)&&!await askYes(`Đơn ${d.x.so||'đang nhập'} chưa cất. Bỏ các thay đổi để mở đơn khác?`,'Bỏ thay đổi'))return;
+    const x=(qyOrders()||[]).find(o=>o.id===id);st.msel=id;st.msg='';
+    if(x&&!x.pc&&st.src!=='an'){const c=JSON.parse(JSON.stringify(x));st.ed={id,x:c,j0:JSON.stringify(c)};st.open=''}else{st.ed=null;st.open=id}
+    render();return}
+  if(st.msel===id)return;st.msel=id;if(st.open)st.open=id;render()});
 document.addEventListener('dblclick',e=>{if(S.view!=='quy')return;const r=e.target.closest('tr[data-qymrow]');if(!r||e.target.closest('input,button'))return;const st=qyS(),id=r.dataset.qymrow;st.msel=id;st.open=st.open===id?'':id;render();if(st.open)scrollTo({top:0,behavior:'smooth'})});
 // chọn phiếu bằng cách bấm vào dòng; bấm đúp để Xem (phiếu chi: mở khung xem; phiếu thu: mở phiếu chỉ xem); Sửa phải bấm nút Sửa
 document.addEventListener('click',e=>{if(S.view!=='quy')return;const r=e.target.closest('tr[data-qyrow]');if(!r||e.target.closest('button,a,input,select,label'))return;const st=qyS(),id=r.dataset.qyrow;if(st.tsel===id)return;st.tsel=id;
