@@ -19573,38 +19573,44 @@ function qyTcRows(dm,a,b){const V=qyVouch();if(!V)return undefined;const Q=dm.qu
     else if(v.tt==='da'){const d=v.ngayTT||v.ngay;if(d>=a&&d<=b)out.push({d,so:v.so||'',nd,dt,quy,thu:0,chi:+v.tien||0})}}
   out.sort((p,q)=>p.d.localeCompare(q.d)||(q.thu-p.thu)||String(p.so).localeCompare(String(q.so)));
   const C=[...Q,...new Set(out.filter(x=>x.chi&&!Q.includes(x.quy)).map(x=>x.quy))];
-  return{R:out,C,thu:out.reduce((s,x)=>s+x.thu,0),chi:out.reduce((s,x)=>s+x.chi,0),byQ:Object.fromEntries(C.map(c=>[c,out.filter(x=>x.quy===c).reduce((s,x)=>s+x.chi,0)]))}}
+  const tm=x=>(x.quy||'TM')==='TM';
+  return{R:out,C,thuTM:out.filter(tm).reduce((s,x)=>s+x.thu,0),thuCK:out.filter(x=>!tm(x)).reduce((s,x)=>s+x.thu,0),thu:out.reduce((s,x)=>s+x.thu,0),chi:out.reduce((s,x)=>s+x.chi,0),byQ:Object.fromEntries(C.map(c=>[c,out.filter(x=>x.quy===c).reduce((s,x)=>s+x.chi,0)]))}}
 const qyTcRange=st=>[st.tcA||hpToday().slice(0,8)+'01',st.tcB||hpToday()];
-// Báo cáo Thu Chi dạng Report xem ngay trên màn hình (cô yêu cầu 08/12/2026): cột Chi gom 1 tiêu đề, dưới tách Chi TM, Chi VCB, Chi HDB, Tổng; dòng cuối Tổng thu − Tổng chi; có nút In
-function qyTcHtml(T,a,b){const C=T.C,nC=C.length+1,cl=T.thu-T.chi,sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng';
+// Báo cáo Thu Chi dạng Report xem ngay trên màn hình (cô yêu cầu 08/12/2026): Thu tách TM, CK; Chi gom 1 tiêu đề, dưới tách Chi TM, Chi VCB, Chi HDB, Tổng; dòng cuối Tổng thu − Tổng chi.
+// Bảng co theo khổ (table-layout fixed, Diễn giải tự xuống dòng) để vừa màn hình và in A4 ngang không tràn trang; nút In báo cáo mở trang báo cáo có nút In riêng, không bật hộp in ngay
+function qyTcHtml(T,a,b){const C=T.C,nC=C.length+1,cl=T.thu-T.chi,sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',m=(v,c)=>v?`<span style="color:${c}">${hpMoney(v)}</span>`:'';
+  const W=[3.5,7.5,9,0,8,8,8,...C.map(()=>8),8];W[3]=Math.max(14,100-W.reduce((s,x)=>s+x,0));const ck=x=>(x.quy||'TM')!=='TM';
   return`<div class="qy-rp"><div class="qy-rp-h"><div><b>${esc(sch.toUpperCase())}</b></div><h2>BÁO CÁO THU – CHI</h2><div class="qy-rp-s">Từ ngày ${fmtD(a)} đến ngày ${fmtD(b)}</div></div>
-  <div class="tablewrap"><table class="qy-t qy-rpt"><thead><tr><th rowspan="2">STT</th><th rowspan="2">Ngày</th><th rowspan="2">Số chứng từ</th><th rowspan="2">Diễn giải</th><th rowspan="2">Người nộp / nhận</th><th rowspan="2" class="n">Thu</th><th colspan="${nC}">Chi</th></tr>
-  <tr>${C.map(c=>`<th class="n">Chi ${esc(c)}</th>`).join('')}<th class="n">Tổng</th></tr></thead><tbody>
-  ${T.R.length?T.R.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${fmtD(x.d)}</td><td>${esc(x.so)}</td><td class="w">${esc(x.nd)}</td><td>${esc(x.dt)}</td><td class="n" style="color:#1b7a3d">${x.thu?hpMoney(x.thu)+(x.quy?` <small class="muted">${esc(x.quy)}</small>`:''):''}</td>${C.map(c=>`<td class="n" style="color:#c62828">${x.chi&&x.quy===c?hpMoney(x.chi):''}</td>`).join('')}<td class="n">${x.chi?hpMoney(x.chi):''}</td></tr>`).join('')
-    :`<tr><td colspan="${6+nC}" class="c muted">Không có phiếu thu, phiếu chi nào trong khoảng ngày này.</td></tr>`}
-  <tr class="qy-rp-sum"><td colspan="5" style="text-align:right"><b>Cộng</b></td><td class="n"><b>${hpMoney(T.thu)}</b></td>${C.map(c=>`<td class="n"><b>${hpMoney(T.byQ[c])}</b></td>`).join('')}<td class="n"><b>${hpMoney(T.chi)}</b></td></tr>
-  <tr class="qy-rp-cl"><td colspan="5" style="text-align:right"><b>Tổng thu − Tổng chi</b></td><td colspan="${1+nC}" class="n"><b style="font-size:1.15em;color:${cl<0?'#c62828':'#1b7a3d'}">${hpMoney(cl)}</b></td></tr></tbody></table></div>
+  <table class="qy-rpt" data-nofix><colgroup>${W.map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr><th rowspan="2">STT</th><th rowspan="2">Ngày</th><th rowspan="2">Số chứng từ</th><th rowspan="2">Diễn giải</th><th rowspan="2">Người nộp / nhận</th><th colspan="2">Thu</th><th colspan="${nC}">Chi</th></tr>
+  <tr><th>TM</th><th>CK</th>${C.map(c=>`<th>Chi ${esc(c)}</th>`).join('')}<th>Tổng</th></tr></thead><tbody>
+  ${T.R.length?T.R.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${fmtD(x.d)}</td><td>${esc(x.so)}</td><td>${esc(x.nd)}</td><td>${esc(x.dt)}</td><td class="n">${m(!ck(x)&&x.thu,'#1b7a3d')}</td><td class="n">${m(ck(x)&&x.thu,'#1b7a3d')}</td>${C.map(c=>`<td class="n">${m(x.quy===c&&x.chi,'#c62828')}</td>`).join('')}<td class="n">${x.chi?hpMoney(x.chi):''}</td></tr>`).join('')
+    :`<tr><td colspan="${7+nC}" class="c" style="color:#888">Không có phiếu thu, phiếu chi nào trong khoảng ngày này.</td></tr>`}
+  <tr class="qy-rp-sum"><td colspan="5" style="text-align:right"><b>Cộng</b></td><td class="n"><b>${hpMoney(T.thuTM)}</b></td><td class="n"><b>${hpMoney(T.thuCK)}</b></td>${C.map(c=>`<td class="n"><b>${hpMoney(T.byQ[c])}</b></td>`).join('')}<td class="n"><b>${hpMoney(T.chi)}</b></td></tr>
+  <tr class="qy-rp-sum"><td colspan="5" style="text-align:right"><b>Tổng thu</b></td><td colspan="2" class="n"><b>${hpMoney(T.thu)}</b></td><td colspan="${nC}"></td></tr>
+  <tr class="qy-rp-cl"><td colspan="5" style="text-align:right"><b>Tổng thu − Tổng chi</b></td><td colspan="${2+nC}" class="n"><b style="font-size:1.15em;color:${cl<0?'#c62828':'#1b7a3d'}">${hpMoney(cl)}</b></td></tr></tbody></table>
   <div class="qy-rp-k"><div></div><div><i>Ngày ${new Date().getDate()} tháng ${new Date().getMonth()+1} năm ${new Date().getFullYear()}</i><br><b>NGƯỜI LẬP BÁO CÁO</b><br><br><br><br>${esc(S.me?.name||'')}</div></div></div>`}
-const QY_RP_CSS=`.qy-rp{background:#fff;border:1px solid var(--line);border-radius:10px;padding:18px 22px;font-family:'Times New Roman',serif;font-size:15px}.qy-rp-h{text-align:center;margin-bottom:10px}.qy-rp-h>div:first-child{text-align:left;font-size:14px}.qy-rp-h h2{margin:10px 0 2px;font-size:22px}.qy-rp-s{font-style:italic}
-.qy-rpt th{text-align:center!important;vertical-align:middle}.qy-rp-sum td{background:#fde8f0}.qy-rp-cl td{background:#fff6d6;font-size:16px}.qy-rp-k{display:grid;grid-template-columns:1fr 1fr;margin-top:16px;text-align:center}`;
+const QY_RP_CSS=`.qy-rp{background:#fff;border:1px solid var(--line,#ddd);border-radius:10px;padding:18px 22px;font-family:Arial,sans-serif;font-size:13px;color:#222}.qy-rp-h{text-align:center;margin-bottom:10px}.qy-rp-h>div:first-child{text-align:left}.qy-rp-h h2{margin:10px 0 2px;font-size:20px}.qy-rp-s{font-style:italic}
+.qy-rpt{width:100%;table-layout:fixed;border-collapse:collapse}.qy-rpt{font-size:12px}.qy-rpt th,.qy-rpt td{border:1px solid #666;padding:3px 4px;vertical-align:top;word-wrap:break-word;overflow-wrap:anywhere;white-space:normal}.qy-rpt th{background:#eef4fb;text-align:center;vertical-align:middle}.qy-rpt .n{text-align:right;white-space:nowrap;overflow-wrap:normal;font-size:11.5px;letter-spacing:-.2px}.qy-rpt td:nth-child(2),.qy-rpt td:nth-child(3){white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.qy-rpt .c{text-align:center}
+.qy-rp-sum td{background:#fde8f0}.qy-rp-cl td{background:#fff6d6;font-size:14px!important}.qy-rp-k{display:grid;grid-template-columns:1fr 1fr;margin-top:16px;text-align:center}
+@media print{.qy-rp{border:0;padding:0}.qy-rpt{font-size:11px}.qy-rpt tr{page-break-inside:avoid}.qy-rpt thead{display:table-header-group}}`;
 function qyVTc(){const st=qyS(),dm=qyDm();if(!dm)return'<div class="empty">Đang tải…</div>';const [a,b]=qyTcRange(st);
   const bar=`<section class="sheet stack"><div class="qy-bar"><label>Từ ngày<input type="date" id="qyTcA" data-qyflt="tcA" value="${esc(a)}"></label><label>Đến ngày<input type="date" id="qyTcB" data-qyflt="tcB" value="${esc(b)}"></label>
-    <button class="btn pri" data-qy="tcPrint">🖨 In báo cáo</button><button class="btn" data-qy="tcXls">Xuất Excel</button></div>
-    <p class="small muted" style="margin:0">Thu lấy từ tab <a href="#" data-go="quy" data-arg="thutien">Thu tiền</a>; chi lấy từ phiếu chi Đã TT ở tab <a href="#" data-go="quy" data-arg="chitien">Chi tiền</a>, theo ngày thanh toán. Phiếu chi Chưa TT và phiếu đã ẩn không tính.</p></section>`;
+    <button class="btn pri" data-qy="tcPrint" title="Mở báo cáo ở trang riêng; trên trang đó có nút In khi cần in">🖨 In báo cáo</button><button class="btn" data-qy="tcXls">Xuất Excel</button></div>
+    <p class="small muted" style="margin:0">Thu lấy từ tab <a href="#" data-go="quy" data-arg="thutien">Thu tiền</a> (TM: quỹ tiền mặt, CK: quỹ ngân hàng); chi lấy từ phiếu chi Đã TT ở tab <a href="#" data-go="quy" data-arg="chitien">Chi tiền</a>, theo ngày thanh toán. Phiếu chi Chưa TT và phiếu đã ẩn không tính.</p></section>`;
   if(b<a)return bar+'<div class="empty">Từ ngày phải trước Đến ngày.</div>';
   const T=qyTcRows(dm,a,b);if(!T)return bar+'<div class="empty">Đang tải…</div>';
-  return`<style>${QY_RP_CSS}</style>`+bar+`<section class="sheet" style="padding:0;border:0;background:none">${qyTcHtml(T,a,b)}</section>`}
+  return`<style>${QY_RP_CSS}</style>`+bar+qyTcHtml(T,a,b)}
 function qyTcPrint(){const st=qyS(),dm=qyDm();if(!dm)return;const [a,b]=qyTcRange(st);const T=qyTcRows(dm,a,b);if(!T){toast('Đang tải dữ liệu, cô thử lại sau giây lát.');return}
-  const w=window.open('','_blank');if(!w){toast('Trình duyệt chặn cửa sổ in, cô cho phép cửa sổ bật lên rồi bấm lại');return}
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Bao cao thu chi ${fmtD(a)} - ${fmtD(b)}</title><style>${QY_RP_CSS}@page{size:A4 landscape;margin:10mm}body{margin:0}.qy-rp{border:0;padding:0}table{border-collapse:collapse;width:100%}th,td{border:1px solid #555;padding:4px 6px;font-size:13px}th{background:#eef4fb}.n{text-align:right;white-space:nowrap}.c{text-align:center}.muted{color:#777}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}</style></head><body>${qyTcHtml(T,a,b)}</body></html>`);w.document.close();setTimeout(()=>w.print(),300)}
+  const w=window.open('','_blank');if(!w){toast('Trình duyệt chặn cửa sổ mới, cô cho phép cửa sổ bật lên rồi bấm lại');return}
+  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Bao cao thu chi ${fmtD(a)} - ${fmtD(b)}</title><style>${QY_RP_CSS}@page{size:A4 landscape;margin:8mm}body{margin:10px}.qy-rp{border:0;padding:0}.qy-pbar{position:sticky;top:0;background:#fff;padding:6px 0 10px;text-align:right}.qy-pbar button{font-size:15px;padding:6px 18px;border-radius:8px;border:0;background:#1565c0;color:#fff;cursor:pointer}*{-webkit-print-color-adjust:exact;print-color-adjust:exact}@media print{.qy-pbar{display:none}body{margin:0}}</style></head><body><div class="qy-pbar"><button onclick="window.print()">🖨 In</button></div>${qyTcHtml(T,a,b)}</body></html>`);w.document.close()}
 async function qyTcXls(){const st=qyS(),dm=qyDm();if(!dm)return;const [a,b]=qyTcRange(st);if(b<a){toast('Từ ngày phải trước Đến ngày.');return}const T=qyTcRows(dm,a,b);if(!T){toast('Đang tải dữ liệu, cô thử lại sau giây lát.');return}
-  const C=T.C,n=6+C.length,sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',sp=C.map(()=>'');
-  const rows=[[sch],['BÁO CÁO THU – CHI'],[`Từ ngày ${fmtD(a)} đến ngày ${fmtD(b)}`],['STT','Ngày','Số chứng từ','Diễn giải','Người nộp / nhận','Thu','Chi',...sp],['','','','','','',...C.map(c=>'Chi '+c),'Tổng'],
-    ...T.R.map((x,i)=>[i+1,fmtD(x.d),x.so,x.nd,x.dt,x.thu||'',...C.map(c=>x.chi&&x.quy===c?x.chi:''),x.chi||'']),['','','','','Cộng',T.thu,...C.map(c=>T.byQ[c]),T.chi],['','','','','Tổng thu − Tổng chi',T.thu-T.chi,...sp,'']];
-  const L=rows.length;
-  const sty=[17,2,15,4,4,...T.R.map(()=>[7,7,8,8,8,10,...C.map(()=>10),10]),[7,7,8,8,11,12,...C.map(()=>12),12],[7,7,8,8,11,12,...C.map(()=>12),12]];
-  const merges=[[0,0,0,n],[1,0,1,n],[2,0,2,n],...[0,1,2,3,4,5].map(c=>[3,c,4,c]),[3,6,3,n],[L-1,0,L-1,4],[L-1,5,L-1,n]];
-  await rkXlsx([{name:'Thu chi',rows,sty,merges,widths:[6,11,13,46,22,15,...C.map(()=>14),15],freeze:5,printRows:[3,4],landscape:true}],`Bao_cao_thu_chi_${a}_${b}.xlsx`)}
+  const C=T.C,n=7+C.length,sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',sp=C.map(()=>''),ck=x=>(x.quy||'TM')!=='TM';
+  const rows=[[sch],['BÁO CÁO THU – CHI'],[`Từ ngày ${fmtD(a)} đến ngày ${fmtD(b)}`],['STT','Ngày','Số chứng từ','Diễn giải','Người nộp / nhận','Thu','','Chi',...sp],['','','','','','TM','CK',...C.map(c=>'Chi '+c),'Tổng'],
+    ...T.R.map((x,i)=>[i+1,fmtD(x.d),x.so,x.nd,x.dt,!ck(x)&&x.thu||'',ck(x)&&x.thu||'',...C.map(c=>x.chi&&x.quy===c?x.chi:''),x.chi||'']),['','','','','Cộng',T.thuTM,T.thuCK,...C.map(c=>T.byQ[c]),T.chi],['','','','','Tổng thu',T.thu,'',...sp,''],['','','','','Tổng thu − Tổng chi',T.thu-T.chi,'',...sp,'']];
+  const L=rows.length,tr=()=>[7,7,8,8,11,12,12,...C.map(()=>12),12];
+  const sty=[17,2,15,4,4,...T.R.map(()=>[7,7,8,8,8,10,10,...C.map(()=>10),10]),tr(),tr(),tr()];
+  const merges=[[0,0,0,n],[1,0,1,n],[2,0,2,n],...[0,1,2,3,4].map(c=>[3,c,4,c]),[3,5,3,6],[3,7,3,n],[L-2,5,L-2,6],[L-2,7,L-2,n],[L-1,0,L-1,4],[L-1,5,L-1,n]];
+  await rkXlsx([{name:'Thu chi',rows,sty,merges,widths:[5,11,13,40,18,13,13,...C.map(()=>13),14],freeze:5,printRows:[3,4],landscape:true}],`Bao_cao_thu_chi_${a}_${b}.xlsx`)}
 function qyRange(st){if(st.bkMode==='ngay')return[st.bkA||hpToday(),st.bkB||hpToday()];const ym=st.bkYm||hpToday().slice(0,7);return[ym+'-01',qyEom(ym)]}
 function qyVBc(){const st=qyS(),dm=qyDm();if(!dm)return'<div class="empty">Đang tải…</div>';const code=st.bkQ||dm.quy[0]?.code||'TM',[a,b]=qyRange(st);
   const q=dm.quy.find(x=>x.code===code)||{};const ms=qyYms(dm.ngayDk||QY_DK0,hpToday()).reverse();
