@@ -19572,6 +19572,7 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
     ${sel&&sel.src!=='kc'?(sel.tt==='da'?`<button class="btn" data-qy="cUndo" data-id="${esc(sel.id)}"${dis(canTT&&!st.busy&&!ed,'Chỉ thủ quỹ '+tqN+' hủy xác nhận được')}>Hủy xác nhận</button>`:`<button class="btn ok" data-qy="cPay" data-id="${esc(sel.id)}"${dis(canTT&&!st.busy&&!ed,'Chỉ thủ quỹ '+tqN+' xác nhận được')}>✔ Xác nhận TT</button>`):''}`}
     <span class="qy-sep"></span><button class="btn pri" data-qy="vSave"${dis(ed&&!st.busy,'Chưa mở phiếu nào')}>💾 Cất</button><button class="btn" data-qy="vCancel"${dis(ed,'Chưa mở phiếu nào')}>Thoát</button>
     <span class="qy-sep"></span>${L.length?'<button class="btn" data-qy="vXls" data-k="chi">Xuất Excel</button>':''}
+    <button class="btn" data-qy="cQr" data-id="${esc(sel?.id||'')}"${dis(sel,noSel)} title="Chép ảnh mã QR chuyển khoản (số TK, số tiền, nội dung TT) của người nhận phiếu đang chọn để dán vào Zalo">📋 Copy QR thanh toán</button>
     <span class="small muted">${sel?'':noSel}</span></div></section>`;
   const tbl=`<section class="sheet stack"><h3 style="margin:0">Danh sách phiếu chi (${L.length})</h3>${!L.length?'<div class="empty">Chưa có phiếu chi nào theo bộ lọc này.</div>':`<div class="tablewrap"><table class="qy-t qy-pk"><thead><tr><th>STT</th><th title="Ngày trên hóa đơn; phiếu nhập tay không có hóa đơn thì là ngày nhập phiếu">Ngày</th><th>Số hóa đơn</th><th>Lý do chi</th><th class="n">Số tiền</th><th>Quỹ chi</th><th>Loại</th><th>Phân loại chi</th><th>Nguồn</th><th>Người nhận</th><th>Người tạo</th><th>Số phiếu</th><th>Thủ quỹ</th><th>Trạng thái</th></tr></thead><tbody>
     ${L.map((c,i)=>`<tr data-qyrow="${esc(c.id)}" class="${c.id===st.tsel?'qy-pick':''}${(c.huyLs||[]).length&&c.tt!=='da'?' qy-huy':''}" title="${(c.huyLs||[]).length&&c.tt!=='da'?'Phiếu đã bị Hủy xác nhận. ':''}Bấm để chọn, bấm đúp để xem; muốn sửa bấm nút Sửa"><td class="c">${i+1}</td><td class="c">${(h=>h.ds.map(fmtD).join('<br>'))(qyChiHd(c,A))}</td><td>${qyChiHd(c,A).ns.map(esc).join('<br>')}</td><td class="w">${esc(c.lyDo||c.nd||'')}</td><td class="n"><b style="color:#c62828">${hpMoney(c.tien)}</b></td>
@@ -19581,8 +19582,13 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
     <tr style="background:var(--rose-soft)"><td colspan="4"><b>Tổng cộng</b></td><td class="n"><b>${hpMoney(sum(L))}</b></td><td colspan="9"></td></tr></tbody></table></div>`}</section>`;
   // đang Xem, Sửa phiếu thì ẩn 4 ô tổng cho gọn (cô yêu cầu 07/12/2026); đóng phiếu thì hiện lại
   return tb+bar+qyVVForm(dm)+qyVChiOne(dm,A,C)+(st.vf||st.cv?'':kpi)+tbl}
+// người nhận của phiếu chi → các đơn (để tính số tiền, nội dung chuyển khoản); dùng chung cho Xác nhận TT và nút Copy QR thanh toán
+function qyChiByN(c,D){const byN={};D.forEach(x=>{(byN[x.ncc]=byN[x.ncc]||[]).push(x)});if(!D.length&&(c.src==='tay'||!c.src)&&(c.tenDt||c.nguoi))byN[c.tenDt||c.nguoi]=[{tien:c.tien,soHd:''}];return byN}
+// mỗi người nhận (hóa đơn điện tách riêng từng hóa đơn): tên, tài khoản, ngân hàng, số tiền, nội dung TT
+const qyChiCkItems=(dm,c,byN)=>Object.entries(byN).flatMap(([n,X])=>X.length&&X.every(qyDienCk)?X.map(x=>[n,[x],qyDienCk(x)]):[[n,X,'']]).map(([n,X,dn])=>{const t=qyTkOf(dm,n),amt=X.reduce((s,x)=>s+(+x.tien||0),0),nd=dn||qyCkNd(n,X.map(x=>x.ngay).filter(Boolean).length?X.map(x=>x.ngay):[c.ngay],X.map(x=>x.soHd));
+  const bk=t&&t.stk?qyBankOf(t):'';return{n,X,t,amt,nd,bk,txt:t&&t.stk?[n,t.bank||bk?'Ngân hàng: '+(t.bank||bk):'','Số TK: '+t.stk+(t.chu?' · '+t.chu:''),'Số tiền: '+hpMoney(amt)+' đ','Nội dung: '+nd].filter(Boolean).join('\n'):''}});
 function qyVChiOne(dm,A,C){const st=qyS(),c=C.find(x=>x.id===st.cv);if(!c)return'';const D=qyChiDons(c,A),cf=st.cf&&st.cf.id===c.id?st.cf:null;
-  const quy=cf?cf.quy:c.quy,ck=qyIsCk(dm,quy);const byN={};D.forEach(x=>{(byN[x.ncc]=byN[x.ncc]||[]).push(x)});if(!D.length&&c.src==='tay'&&(c.tenDt||c.nguoi))byN[c.tenDt||c.nguoi]=[{tien:c.tien,soHd:''}];
+  const quy=cf?cf.quy:c.quy,ck=qyIsCk(dm,quy);const byN=qyChiByN(c,D);
   // Mã QR, thông tin chuyển khoản chỉ hiện khi bấm Xác nhận TT (cô yêu cầu 07/12/2026)
   const qr=cf&&ck&&c.tt!=='da'?`<h4 style="margin:6px 0 0">Thông tin chuyển khoản cho nhà cung cấp</h4><div class="qy-qr">${Object.entries(byN).flatMap(([n,X])=>X.length&&X.every(qyDienCk)?X.map(x=>[n,[x],qyDienCk(x)]):[[n,X,'']]).map(([n,X,dn])=>{const t=qyTkOf(dm,n),amt=X.reduce((s,x)=>s+(+x.tien||0),0),nd=dn||qyCkNd(n,X.map(x=>x.ngay).filter(Boolean).length?X.map(x=>x.ngay):[c.ngay],X.map(x=>x.soHd));
       const bk=t&&t.stk?qyBankOf(t):'';let qs='';if(bk)try{qs=qrSvg(qyVietQr(QY_BIN[bk],t.stk,amt,nd),210)}catch(er){console.warn(er)}
@@ -20165,16 +20171,28 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]'
     qyChiSet(c,{tt:'chua',ngayTT:'',byTT:'',huyLs:[...(v.huyLs||[]),h]});return}
   if(a==='cDel'&&c){const v=(qyVouch()||[]).find(o=>o.id===id);if(v&&!qyOwn(v)){toast(qyNoOwn(v));return}if(!await askYes(`Xóa phiếu chi ${c.so}? Các đơn hàng trong phiếu trở về Chưa TT, chọn lại được.`,'Xóa'))return;qyChiSet(c,null,true);return}
   if(a==='copy'){try{await navigator.clipboard.writeText(b.dataset.v);toast('Đã chép: '+b.dataset.v)}catch(er){toast(b.dataset.v)}return}
-  if(a==='qrCopy'){qyQrCopy(b);return}});
+  if(a==='qrCopy'){qyQrCopy(b);return}
+  if(a==='cQr'){qyChiQr(b.dataset.id);return}});
+// Nút Copy QR thanh toán ở danh sách Chi tiền (cô yêu cầu 08/12/2026): phiếu đang chọn, người nhận có số TK + ngân hàng thì tạo nội dung TT, chép ảnh mã QR để dán Zalo
+function qyChiQr(id){const dm=qyDm(),A=qyOrders()||[],c=(qyVouch()||[]).find(x=>x.id===id);if(!dm||!c){toast('Cô chọn một phiếu chi trước');return}
+  const it=qyChiCkItems(dm,c,qyChiByN(c,qyChiDons(c,A))),P=[],miss=[];
+  for(const o of it){let qs='';if(o.bk&&o.t?.stk)try{qs=qrSvg(qyVietQr(QY_BIN[o.bk],o.t.stk,o.amt,o.nd),210)}catch(er){console.warn(er)}
+    if(qs){const d=document.createElement('div');d.innerHTML=qs;const sv=d.querySelector('svg');if(sv){P.push([new XMLSerializer().serializeToString(sv),o.txt.split('\n')]);continue}}
+    miss.push(o.n+(o.t?.stk?' (chưa rõ ngân hàng)':' (chưa có số TK)'))}
+  if(!P.length){toast(it.length?'Người nhận chưa có mã QR tài khoản ngân hàng: '+miss.join(', ')+'. Cô thêm số TK, ngân hàng ở Khẩu phần dinh dưỡng → Nhà cung cấp.':'Phiếu này chưa có người nhận');return}
+  if(c.tt==='da')toast('Lưu ý: phiếu '+(c.so||'')+' đã thanh toán rồi');
+  qyQrImg(P).then(()=>{if(miss.length)setTimeout(()=>toast('Chưa có mã QR cho: '+miss.join(', ')),2500)})}
 // Chép mã QR chuyển khoản thành ảnh (cô yêu cầu 08/12/2026) để dán vào Zalo: ảnh gồm mã QR và các dòng Nhà cung cấp, Ngân hàng, Số TK, Số tiền, Nội dung.
 // Máy không cho chép ảnh thì tải ảnh PNG về để cô gửi
-async function qyQrCopy(b){const sv=b.closest('.qy-qrc')?.querySelector('svg');if(!sv)return;const L=String(b.dataset.t||'').split('\n'),W=560,Q=420,lh=30,fs=21;
-  try{const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(sv));await img.decode();
+async function qyQrCopy(b){const sv=b.closest('.qy-qrc')?.querySelector('svg');if(!sv)return;return qyQrImg([[new XMLSerializer().serializeToString(sv),String(b.dataset.t||'').split('\n')]])}
+// P: danh sách [chuỗi SVG mã QR, các dòng chữ]; nhiều người nhận thì xếp chồng trong 1 ảnh
+async function qyQrImg(P){const W=560,Q=420,lh=30,fs=21;let L=P[0]?.[1]||[];
+  try{const I=await Promise.all(P.map(async([sv])=>{const img=new Image();img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(sv);await img.decode();return img}));
     const cv=document.createElement('canvas'),cx=cv.getContext('2d');cx.font=`${fs}px Arial`;
     const wrap=t=>{const o=[];let cur='';for(const w of t.split(' ')){const n=cur?cur+' '+w:w;if(cx.measureText(n).width>W-40&&cur){o.push(cur);cur=w}else cur=n}o.push(cur);return o};
-    const R=L.flatMap((t,i)=>wrap(t).map(x=>[x,i===0]));cv.width=W;cv.height=Q+40+R.length*lh+20;
-    cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.imageSmoothingEnabled=false;cx.drawImage(img,(W-Q)/2,20,Q,Q);
-    cx.fillStyle='#000';R.forEach(([t,bold],i)=>{cx.font=`${bold?'bold ':''}${fs}px Arial`;cx.fillText(t,20,Q+50+i*lh)});
+    const RR=P.map(([,T])=>T.flatMap((t,i)=>wrap(t).map(x=>[x,i===0]))),H=RR.map(R=>Q+40+R.length*lh+20);cv.width=W;cv.height=H.reduce((a,b)=>a+b,0);
+    cx.fillStyle='#fff';cx.fillRect(0,0,cv.width,cv.height);cx.imageSmoothingEnabled=false;let y0=0;
+    RR.forEach((R,k)=>{if(k){cx.fillStyle='#ccc';cx.fillRect(20,y0,W-40,2)}cx.drawImage(I[k],(W-Q)/2,y0+20,Q,Q);cx.fillStyle='#000';R.forEach(([t,bold],i)=>{cx.font=`${bold?'bold ':''}${fs}px Arial`;cx.fillText(t,20,y0+Q+50+i*lh)});y0+=H[k]});
     const blob=await new Promise(r=>cv.toBlob(r,'image/png'));
     try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);toast('Đã chép ảnh mã QR, cô mở Zalo bấm Ctrl+V để dán')}
     catch(er){const u=URL.createObjectURL(blob),a=document.createElement('a');a.href=u;a.download='Ma_QR_'+(L[0]||'chuyen_khoan').replace(/[^A-Za-z0-9]+/g,'_')+'.png';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),30000);toast('Máy chưa cho chép ảnh, app đã tải ảnh mã QR về để cô gửi Zalo')}}
