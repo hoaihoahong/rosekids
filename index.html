@@ -13388,6 +13388,10 @@ const ksSheet=(k,ym)=>hpGet('ks_ts_'+k+'_'+ym,db=>db.doc('ksTimesheets/'+k+'_'+y
 const ksPay=(k,ym)=>hpGet('ks_pay_'+k+'_'+ym,db=>db.doc('ksPayrolls/'+k+'_'+ym));
 const ksLogs=()=>hpGet('ks_logs',db=>db.collection('ksLogs').orderBy('at','desc').limit(300));
 const ksMe=()=>(S.fbUser?.email||'').toLowerCase();
+// Lương TT / Lương thuế (cô dặn 09/12/2026): đánh dấu ở tab Nhân viên; xuất file Lương thực tế chỉ lấy người có dấu Lương TT, file Lương thuế chỉ lấy người có dấu Lương thuế.
+// Nhân viên cũ chưa đánh dấu: mặc định có Lương TT, chưa có Lương thuế
+const ksMk=(x,f)=>f==='thue'?!!x?.lThue:x?.lTT!==false,KS_MK={tt:'Lương thực tế',thue:'Lương thuế'};
+const ksMkIds=(k,ids,f)=>{if(!f)return ids;const by=Object.fromEntries((ksStaffAll()||[]).map(x=>[x.id,x]));return ids.filter(id=>ksMk(by[id],f))};
 const ksPeople=(k,all)=>(ksStaffAll()||[]).filter(x=>x.ks===k&&(all||x.status!=='nghi')).sort((a,b)=>String(a.code||'').localeCompare(String(b.code||''))||String(a.name||'').localeCompare(String(b.name||'')));
 const ksSun=(ym,d)=>wdOf(ymDate(ym,d))===0;
 const ksCnCount=ym=>{let n=0;for(let d=1;d<=ymDays(ym);d++)if(ksSun(ym,d))n++;return n};
@@ -13524,6 +13528,7 @@ function ksStaffForm(e,R){const st=ksS(),ym=st.ym,gio=e.type==='gio';
     ${row('Tạm ứng','<span class="muted">Nhập ở cột Tạm ứng lương của Chấm công tháng (sửa được ở Bảng lương tháng → Chi tiết)</span>')}
     ${row('Trừ tiền BHXH',`<span class="row" style="gap:6px">${sel('bh',[['false','Không'],['true','Có']])}${e.bh?` mức đóng ${num('bhl',hrM(R.bhl))}`:''}</span>`,e.bh?`Trừ ${hrD(R.bh)}% mức đóng (trống = ${hrM(R.bhl)}).`:'')}
     ${row('Hình thức trả',sel('pay',[['TM','Tiền mặt'],['CK','Chuyển khoản']]))}
+    ${row('Đưa vào file lương',`<span class="row" style="gap:16px">${[['lTT','tt'],['lThue','thue']].map(([fl,f])=>`<label class="row" style="gap:6px"><input type="checkbox" data-ksck="${fl}" ${ksMk(e,f)?'checked':''} style="width:18px;height:18px"> ${KS_MK[f]}</label>`).join('')}</span>`,'Xuất file Lương thực tế chỉ lấy người có dấu Lương thực tế; xuất file Lương thuế chỉ lấy người có dấu Lương thuế.')}
     ${e.pay==='CK'?row('Số tài khoản',txt('stk'))+row('Ngân hàng, tên tài khoản',txt('tk')):''}
     </tbody></table></div>`;
   return`<section class="sheet stack"><div class="row" style="justify-content:space-between"><h3 style="margin:0">${e.id?'Sửa nhân viên':'Thêm nhân viên'} · ${esc(KS_NAME(e.ks))}</h3>
@@ -13537,8 +13542,8 @@ function ksVStaff(R){const st=ksS(),k=st.ks,L=ksPeople(k,true),e=st.ed;
   const tl=x=>x.type==='gio'?`Theo giờ · ${hrM(x.rate)}/giờ × ${x.gioCa||12}h${(x.tiers||[]).length?` + ${x.tiers.length} mức giờ`:''}`:x.chuan==='trucn'?`Theo ngày làm việc · HĐ ${hrM(x.hd)} ÷ (ngày của tháng − CN)`:`Theo tháng · HĐ ${hrM(x.hd)} ÷ ngày của tháng`;
   return`${form}<section class="sheet stack"><div class="row" style="justify-content:space-between"><b>Nhân viên khách sạn ${esc(KS_NAME(k))} (${L.filter(x=>x.status!=='nghi').length} đang làm)</b><button class="btn sm pri" data-ks="staffNew" ${e?'disabled':''}>Thêm nhân viên</button></div>
     ${e?'':ksMsg(st)}<div class="small muted">Chuột phải vào một dòng → <b>Sao chép thành nhân viên mới</b> để tạo nhân viên có cùng cách tính lương.</div>
-    ${L.length?`<div class="tablewrap"><table style="font-size:10.5pt;min-width:900px"><thead><tr><th>STT</th><th>Mã NV</th><th>Họ tên</th><th>Tên chấm công</th><th>Chức vụ</th><th>Cách tính lương</th><th>Phụ cấp, BH</th><th>Trả</th><th></th></tr></thead><tbody>
-    ${L.map((x,i)=>`<tr data-ksrow="${esc(x.id)}" title="Chuột phải để sao chép thành nhân viên mới" style="cursor:context-menu;${x.status==='nghi'?'opacity:.55;':''}${st.sel===x.id?'background:#fff1d6;':''}"><td>${i+1}</td><td>${esc(x.code)}</td><td style="white-space:nowrap"><b>${esc(x.name)}</b>${x.status==='nghi'?' <span class="pill st-sua">Đã nghỉ</span>':''}</td><td>${esc(x.ccName||'')}</td><td>${esc(x.pos||'')}</td><td class="small">${tl(x)}</td><td class="small">${[x.an==='none'?'':x.an==='all'?'Ăn trưa mọi ngày':'Ăn trưa CN',x.cc===false?'':'Chuyên cần',x.phep===false?'':x.phep==='tien'?'Phép quy đổi tiền':'Phép bù ngày nghỉ',x.bh?'BHXH':'',...(x.fixed||[]).map(f=>f.l)].filter(Boolean).join(', ')}</td><td>${esc(x.pay||'TM')}</td><td><button class="btn sm" data-ks="staffEdit" data-id="${esc(x.id)}" ${e?'disabled':''}>Sửa</button></td></tr>`).join('')}</tbody></table></div>`
+    ${L.length?`<div class="tablewrap"><table style="font-size:10.5pt;min-width:900px"><thead><tr><th>STT</th><th>Mã NV</th><th>Họ tên</th><th>Tên chấm công</th><th>Chức vụ</th><th>Cách tính lương</th><th>Phụ cấp, BH</th><th>Trả</th><th title="Có trong file Lương thực tế">Lương TT</th><th title="Có trong file Lương thuế">Lương thuế</th><th></th></tr></thead><tbody>
+    ${L.map((x,i)=>`<tr data-ksrow="${esc(x.id)}" title="Chuột phải để sao chép thành nhân viên mới" style="cursor:context-menu;${x.status==='nghi'?'opacity:.55;':''}${st.sel===x.id?'background:#fff1d6;':''}"><td>${i+1}</td><td>${esc(x.code)}</td><td style="white-space:nowrap"><b>${esc(x.name)}</b>${x.status==='nghi'?' <span class="pill st-sua">Đã nghỉ</span>':''}</td><td>${esc(x.ccName||'')}</td><td>${esc(x.pos||'')}</td><td class="small">${tl(x)}</td><td class="small">${[x.an==='none'?'':x.an==='all'?'Ăn trưa mọi ngày':'Ăn trưa CN',x.cc===false?'':'Chuyên cần',x.phep===false?'':x.phep==='tien'?'Phép quy đổi tiền':'Phép bù ngày nghỉ',x.bh?'BHXH':'',...(x.fixed||[]).map(f=>f.l)].filter(Boolean).join(', ')}</td><td>${esc(x.pay||'TM')}</td>${['tt','thue'].map(f=>`<td style="text-align:center"><input type="checkbox" data-ksmk="${esc(x.id)}|${f}" ${ksMk(x,f)?'checked':''} title="${KS_MK[f]}" style="width:18px;height:18px"></td>`).join('')}<td><button class="btn sm" data-ks="staffEdit" data-id="${esc(x.id)}" ${e?'disabled':''}>Sửa</button></td></tr>`).join('')}</tbody></table></div>`
     :`<div class="empty">Chưa có nhân viên nào của khách sạn ${esc(KS_NAME(k))}. Bấm “Thêm nhân viên”, hoặc vào tab Chấm công tháng → “Nhập file chấm công” để tạo nhanh từ tên trên bảng chấm công.</div>`}</section>`}
 
 /* Quy chế lương */
@@ -13598,7 +13603,7 @@ function ksVPay(R){const st=ksS(),k=st.ks,ym=st.ym,doc=ksPay(k,ym),ts=ksSheet(k,
   const ord=ksPeople(k,true).map(x=>x.id);ids.sort((a,b)=>{const i=ord.indexOf(a),j=ord.indexOf(b);return(i<0?999:i)-(j<0?999:j)});
   const TT=ids.map(id=>[id,ksTot(pr.rows[id],pr.R)]),sum=f=>TT.reduce((a,[,t])=>a+t[f],0);
   const bar=`<section class="sheet stack"><div class="row" style="justify-content:space-between">${hpYmPick('ksYm',ym)}
-    <span class="row">${pr.rows?`<label class="small row" style="gap:4px">Ngày ký phiếu <input type="date" id="ksNgay" value="${esc(pr.R.ngay||'')}" ${lock?'disabled':''}></label>`:''}${lock?'':`<button class="btn sm" data-ks="prCalc">${pr.rows?'Tính lại từ chấm công':'Tính lương'}</button>`}${pr.rows?`<button class="btn sm c-xls" data-ks="prXls">Xuất Excel bảng tổng hợp</button><button class="btn sm" data-ks="prZalo" style="background:#0068ff;border-color:#0068ff;color:#fff" ${ksZsel(st,ids).length?'':'disabled'} title="Chọn người ở cột STT, rồi bấm để copy phiếu lương dạng ảnh, dán vào Zalo">📋 Copy gửi Zalo (${ksZsel(st,ids).length})</button>`:''}${lock?'':`<button class="btn sm pri" data-ks="prSave" ${pr.dirty?'':'disabled'}>Ghi</button>`}${doc?`<button class="btn sm ${lock?'':'warn'}" data-ks="prLock">${lock?'Mở chốt':'Chốt bảng lương'}</button>`:''}</span></div>
+    <span class="row">${pr.rows?`<label class="small row" style="gap:4px">Ngày ký phiếu <input type="date" id="ksNgay" value="${esc(pr.R.ngay||'')}" ${lock?'disabled':''}></label>`:''}${lock?'':`<button class="btn sm" data-ks="prCalc">${pr.rows?'Tính lại từ chấm công':'Tính lương'}</button>`}${pr.rows?`<button class="btn sm c-xls" data-ks="prXls" data-f="tt">Xuất Excel Lương thực tế</button><button class="btn sm c-xls" data-ks="prXls" data-f="thue">Xuất Excel Lương thuế</button><button class="btn sm" data-ks="prZalo" style="background:#0068ff;border-color:#0068ff;color:#fff" ${ksZsel(st,ids).length?'':'disabled'} title="Chọn người ở cột STT, rồi bấm để copy phiếu lương dạng ảnh, dán vào Zalo">📋 Copy gửi Zalo (${ksZsel(st,ids).length})</button>`:''}${lock?'':`<button class="btn sm pri" data-ks="prSave" ${pr.dirty?'':'disabled'}>Ghi</button>`}${doc?`<button class="btn sm ${lock?'':'warn'}" data-ks="prLock">${lock?'Mở chốt':'Chốt bảng lương'}</button>`:''}</span></div>
     <div class="small" style="background:${lock?'var(--leaf-soft)':'var(--sun-soft)'};padding:8px;border-radius:8px">${lock?`<b>Đã chốt.</b> Bấm Mở chốt nếu cần sửa.`:pr.rows?`${doc?'Bảng lương đã ghi, ':'Bảng lương chưa ghi, '}sửa được từng khoản: bấm <b>Chi tiết</b> ở mỗi người.`:`Chưa có bảng lương tháng ${ymLabel(ym)}. Ghi chấm công trước rồi bấm <b>Tính lương</b>.`}${ts?'':' Tháng này chưa có chấm công.'}</div>${ksMsg(st)}</section>`;
   if(!pr.rows)return bar;
   const det=id=>{const r=pr.rows[id],t=ksTot(r,pr.R),inp=(i,f,w,q)=>lock?`<span>${f==='l'||f==='note'?esc(r.items[i][f]):q?hrD(r.items[i][f]):hrM(r.items[i][f])}</span>`:f==='l'||f==='note'?`<input type="text" data-ksi="${esc(id)}|${i}|${f}" value="${esc(r.items[i][f]||'')}" style="width:100%;min-width:${w}px">`:ksIn(`data-ksi="${esc(id)}|${i}|${f}"${q?' data-q="1"':''}`,q?hrD(r.items[i][f]):hrM(r.items[i][f]),w);
@@ -13644,10 +13649,11 @@ function ksTongSheet(k,ym,R,rows,ids){const Z='#,##0;-#,##0;"-"',m=v=>({v:+v||0,
   P(['','','Người lập','','',R.kyChuc||'Giám đốc'],[0,0,36,0,0,36],18);M.push([out.length-1,5,out.length-1,6]);P([],0,18);P([],0,18);P([],0,18);
   P(['','',R.lap||'','','',ksGd(R)],[0,0,36,0,0,36],18);M.push([out.length-1,5,out.length-1,6]);
   return{name:('Tong hop.'+k).slice(0,31),rows:out,sty,h,merges:M,widths:[2,7,30,17,15,15,18],onePage:true}}
-async function ksXls(){const st=ksS(),pr=st.pr;if(!pr?.rows)return;const R=pr.R,ord=ksPeople(pr.k,true).map(x=>x.id),ids=Object.keys(pr.rows).sort((a,b)=>{const i=ord.indexOf(a),j=ord.indexOf(b);return(i<0?999:i)-(j<0?999:j)});
+async function ksXls(f){const st=ksS(),pr=st.pr;if(!pr?.rows)return;const R=pr.R,ord=ksPeople(pr.k,true).map(x=>x.id),ids=ksMkIds(pr.k,Object.keys(pr.rows),f).sort((a,b)=>{const i=ord.indexOf(a),j=ord.indexOf(b);return(i<0?999:i)-(j<0?999:j)});
   // sheet Tổng hợp theo mẫu + mỗi người một sheet phiếu lương theo mẫu sheet Hòa, Quỳnh; định dạng bằng hàm chung rkXlsx, chữ Times New Roman như mẫu
   const sh=[ksTongSheet(pr.k,pr.ym,R,pr.rows,ids),...ids.map(id=>ksSlipSheet(pr.rows[id],R,pr.ym))];
-  await rkXlsx(sh,`${pr.k}_Bang luong ${ymLabel(pr.ym).replace('/','.')}.xlsx`,{font:'Times New Roman'})}
+  if(!ids.length){toast(`Chưa có nhân viên nào được đánh dấu ${KS_MK[f]||''} ở tab Nhân viên`);return}
+  await rkXlsx(sh,`${pr.k}_${f==='thue'?'Luong thue':f==='tt'?'Luong thuc te':'Bang luong'} ${ymLabel(pr.ym).replace('/','.')}.xlsx`,{font:'Times New Roman'})}
 
 /* Phiếu lương (in) */
 // Phiếu lương một người trên màn hình và bản in, theo mẫu sheet Hòa, Quỳnh: đầu bảng nền vàng, dòng tổng nhóm nền xanh, Tổng lương và Thực nhận nền vàng số đỏ
@@ -13674,9 +13680,10 @@ function ksSlipSheet(r,R,ym){const D=ksSlipData(r,R),rows=[],sty=[],h=[],M=[];co
   P([],0,10);P(['','','',ksNgayKy(R)],[0,0,0,37],18);P(['','Nhân viên','',R.kyChuc||'Giám đốc'],[0,36,0,36],18);P([],0,18);P([],0,18);P([],0,18);P(['',r.name||'','',ksGd(R)],[0,36,0,36],18);
   return{name:String(r.name||'Phieu').slice(0,31),rows,sty,h,merges:M,widths:[3,42,17,38],onePage:true}}
 // Xuất Excel phiếu lương (tab Phiếu lương): tất cả hoặc một người
-async function ksSlipXls(id){const st=ksS(),k=st.ks,ym=st.ym,doc=ksPay(k,ym);if(!doc?.rows)return;const R={...ksRules(k),...(doc.R||{})};
-  const ids=id?[id]:Object.keys(doc.rows),ord=ksPeople(k,true).map(x=>x.id);ids.sort((a,b)=>{const i=ord.indexOf(a),j=ord.indexOf(b);return(i<0?999:i)-(j<0?999:j)});
-  await rkXlsx([...(id?[]:[ksTongSheet(k,ym,R,doc.rows,ids)]),...ids.map(i=>ksSlipSheet(doc.rows[i],R,ym))],`${k}_Phieu luong ${ymLabel(ym).replace('/','.')}${id?' '+hrNoAcc(doc.rows[id].name):''}.xlsx`,{font:'Times New Roman'})}
+async function ksSlipXls(id,f){const st=ksS(),k=st.ks,ym=st.ym,doc=ksPay(k,ym);if(!doc?.rows)return;const R={...ksRules(k),...(doc.R||{})};
+  const ids=id?[id]:ksMkIds(k,Object.keys(doc.rows),f),ord=ksPeople(k,true).map(x=>x.id);ids.sort((a,b)=>{const i=ord.indexOf(a),j=ord.indexOf(b);return(i<0?999:i)-(j<0?999:j)});
+  if(!ids.length){toast(`Chưa có nhân viên nào được đánh dấu ${KS_MK[f]||''} ở tab Nhân viên`);return}
+  await rkXlsx([...(id?[]:[ksTongSheet(k,ym,R,doc.rows,ids)]),...ids.map(i=>ksSlipSheet(doc.rows[i],R,ym))],`${k}_Phieu ${f==='thue'?'luong thue':f==='tt'?'luong thuc te':'luong'} ${ymLabel(ym).replace('/','.')}${id?' '+hrNoAcc(doc.rows[id].name):''}.xlsx`,{font:'Times New Roman'})}
 // Sao chép nhân viên (cô yêu cầu 08/12/2026): chuột phải một dòng ở tab Nhân viên → Sao chép: mở bảng chi tiết với cấu hình lương của dòng đó,
 // bỏ họ tên, tên chấm công, số tài khoản, Mã NV gợi ý số kế tiếp; cô sửa rồi bấm Thêm vào danh sách để tạo bản ghi mới
 function ksNextCode(k,code){const L=ksPeople(k,true).map(x=>String(x.code||'')),m=String(code||'').match(/^(.*?)(\d+)$/);if(!m)return'';
@@ -13694,7 +13701,7 @@ document.addEventListener('contextmenu',e=>{if(S.view!=='ksns')return;const r=e.
 document.addEventListener('click',e=>{if(!e.target.closest('#ksCtx'))ksCtxClose()},true);
 document.addEventListener('click',e=>{if(S.view!=='ksns')return;const r=e.target.closest('tr[data-ksrow]');if(!r||e.target.closest('button,input,select,a'))return;const st=ksS();st.sel=st.sel===r.dataset.ksrow?null:r.dataset.ksrow;document.querySelectorAll('tr[data-ksrow]').forEach(t=>t.style.background=t.dataset.ksrow===st.sel?'#fff1d6':'')});
 function ksVPhieu(){const st=ksS(),k=st.ks,ym=st.ym,doc=ksPay(k,ym);if(doc===undefined)return`<div class="empty">Đang tải…</div>`;
-  const top=`<section class="sheet stack"><div class="row" style="justify-content:space-between">${hpYmPick('ksYm',ym)}${doc?`<span class="row"><button class="btn sm c-xls" data-ks="slipXls">Xuất Excel phiếu lương</button><button class="btn sm pri" data-ks="slipPrint">In tất cả phiếu</button></span>`:''}</div>${doc?'':`<div class="empty">Chưa có bảng lương tháng ${ymLabel(ym)} của khách sạn ${esc(KS_NAME(k))}. Tính và Ghi ở tab Bảng lương tháng trước.</div>`}</section>`;
+  const top=`<section class="sheet stack"><div class="row" style="justify-content:space-between">${hpYmPick('ksYm',ym)}${doc?`<span class="row"><button class="btn sm c-xls" data-ks="slipXls" data-f="tt">Xuất Excel phiếu Lương thực tế</button><button class="btn sm c-xls" data-ks="slipXls" data-f="thue">Xuất Excel phiếu Lương thuế</button><button class="btn sm pri" data-ks="slipPrint">In tất cả phiếu</button></span>`:''}</div>${doc?'':`<div class="empty">Chưa có bảng lương tháng ${ymLabel(ym)} của khách sạn ${esc(KS_NAME(k))}. Tính và Ghi ở tab Bảng lương tháng trước.</div>`}</section>`;
   if(!doc)return top;const R={...ksRules(k),...(doc.R||{})},ord=ksPeople(k,true).map(x=>x.id),ids=Object.keys(doc.rows||{}).sort((a,b)=>{const i=ord.indexOf(a),j=ord.indexOf(b);return(i<0?999:i)-(j<0?999:j)});
   return`${top}<section class="sheet stack" id="ksSlips">${ids.map(id=>ksSlip(doc.rows[id],R,ym,id)).join('')}</section>`}
 function ksPrint(){const el=document.getElementById('ksSlips');if(!el)return;const w=window.open('','_blank');if(!w){toast('Trình duyệt chặn cửa sổ in, cô cho phép cửa sổ bật lên rồi bấm lại');return}
@@ -13743,9 +13750,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-ks]'
   if(a==='prOpen'){st.open=st.open===b.dataset.id?null:b.dataset.id;ksRender();return}
   if(a==='itAdd'){const r=st.pr.rows[b.dataset.id];r.items.push({g:b.dataset.g,l:'',q:null,dg:null,amt:0,note:''});st.pr.dirty=true;ksRender();return}
   if(a==='itDel'){const r=st.pr.rows[b.dataset.id];r.items.splice(+b.dataset.i,1);st.pr.dirty=true;ksRender();return}
-  if(a==='prXls'){ksXls();return}
+  if(a==='prXls'){ksXls(b.dataset.f);return}
   if(a==='slipPrint'){ksPrint();return}
-  if(a==='slipXls'){ksSlipXls();return}
+  if(a==='slipXls'){ksSlipXls(null,b.dataset.f);return}
   if(a==='slipXls1'){ksSlipXls(b.dataset.id);return}
   if(a==='tcMainDel'){st.ed.tcOff=true;st.ed.tcL='';st.ed.tcDg=0;ksRender();return}
   if(a==='tcxAdd'&&st.ed.tcOff){st.ed.tcOff=false;ksRender();return}
@@ -13756,6 +13763,9 @@ document.addEventListener('change',e=>{const t=e.target,st=S.ks;if(!st)return;
   if(t.id==='ksYm'){if(ksDirty(st)&&!confirm('Có thay đổi chưa ghi, vẫn đổi tháng?')){t.value=st.ym;return}st.ym=t.value;st.ts=null;st.pr=null;st.open=null;st.msg='';ksRender();return}
   if(t.id==='ksNgay'&&st.pr?.rows){st.pr.R={...st.pr.R,ngay:t.value};st.pr.dirty=true;ksRender();return}
   if(t.id==='ksImpCc'){const f=t.files[0];t.value='';if(f)ksImpCc(f);return}
+  if(t.dataset.ksck&&st.ed){st.ed[t.dataset.ksck]=t.checked;ksRender();return}
+  if(t.dataset.ksmk){const [id,f]=t.dataset.ksmk.split('|'),x=(ksStaffAll()||[]).find(p=>p.id===id);if(!x)return;const fl=f==='thue'?'lThue':'lTT',v=t.checked;
+    hrGuard(()=>S.db.collection('ksStaff').doc(id).set({[fl]:v,updatedAt:new Date().toISOString(),by:ksMe()},{merge:true}),`${x.name}: ${v?'có':'bỏ'} trong file ${KS_MK[f]}`).then(ok=>{if(ok){x[fl]=v;ksLog('nv',x.ks,'',`${x.name}: ${v?'đánh dấu':'bỏ dấu'} ${KS_MK[f]}`)}else t.checked=!v});return}
   if(t.dataset.kszs&&st.pr?.rows){st.zs=st.zs||{};if(t.dataset.kszs==='*'){for(const id of Object.keys(st.pr.rows))st.zs[id]=t.checked}else st.zs[t.dataset.kszs]=t.checked;ksRender();return}
   if(t.dataset.ksf==='kieu'&&st.ed){const v=t.value;st.ed.type=v==='gio'?'gio':'thang';if(v!=='gio')st.ed.chuan=v;ksRender();return}
   if(t.dataset.ksf&&st.ed){const p=t.dataset.ksf.split('.');let o=st.ed;for(const k of p.slice(0,-1))o=o[k];const l=p[p.length-1];
