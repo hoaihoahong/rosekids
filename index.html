@@ -19526,8 +19526,10 @@ async function qyChiSet(c,o,del){const st=qyS(),A=qyOrders()||[],W=tuWho(),at=ne
     await b.commit();if(del)await qyXoaLog({loai:'Phiếu chi',so:c.so||'',ngay:c.ngay||'',dt:(c.ncc||[]).join(', '),tien:+c.tien||0,nd:[c.nd||c.lyDo,c.tt==='da'?'Đã TT':'Chưa TT'].filter(Boolean).join(' · ')});st.err='';st.cf=null;st.cv=!del&&o.tt==='chua'&&o.huyLs?c.id:'';st.msg=del?`Đã xóa phiếu chi ${c.so}, các đơn hàng trở về Chưa TT.`:o.tt==='da'?`Đã xác nhận phiếu chi ${c.so} Đã TT, các đơn hàng trong phiếu cũng thành Đã TT.`:`Đã đưa phiếu chi ${c.so} về Chưa TT.`}
   catch(e){console.warn(e);st.err=qyErr(e)}st.busy=false;render()}
 // danh sách phiếu chi theo bộ lọc (dùng chung cho bảng và Xuất Excel)
+// Lọc theo Người nhận (tên viết tắt như cột Người nhận), đặt sau Trạng thái (cô yêu cầu 08/12/2026)
 function qyChiList(V){const st=qyS(),q=hpNorm(st.cqq||''),A=qyOrders()||[];
   return V.filter(c=>c.loai==='chi'&&(st.ctt==='an'?c.an:!c.an)&&(!st.cym||ymOf(c.ngay)===st.cym)&&(!st.ctt||st.ctt==='an'||(c.tt==='da'?'da':'chua')===st.ctt)
+    &&(!st.cnn||qyChiNguoi(c).split(', ').includes(st.cnn))
     &&(!q||hpNorm([c.so,c.tenDt,c.nguoi,gvAb(c.nguoi),c.lyDo,c.nd,(c.ncc||[]).join(' '),c.loaiPh,...qyChiHd(c,A).ns].join(' ')).includes(q))).sort((a,b)=>String(qyChiHd(b,A).max).localeCompare(String(qyChiHd(a,A).max))||String(b.ngay).localeCompare(String(a.ngay))||String(b.so).localeCompare(String(a.so)))}
 // Cột Người nhận (cô yêu cầu 07/12/2026): tên viết tắt của nhân viên (Danh mục GV, NV) hoặc của nhà cung cấp (cột Tên viết tắt ở Nhà cung cấp)
 const qyNccVt=n=>{const t=String(n||'').trim();if(!t)return'';const s=qySupOf(t);return(s&&String(s.vt||'').trim())||t};
@@ -19546,6 +19548,7 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
   const ms=[...new Set([hpToday().slice(0,7),...C.map(c=>ymOf(c.ngay))].filter(Boolean))].sort().reverse(),sum=X=>X.reduce((s,c)=>s+(+c.tien||0),0);
   const opt=(a,v)=>a.map(([k,l])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(l)}</option>`).join('');
   const bar=`<section class="sheet stack"><div class="qy-bar"><label>Tháng<select data-qyflt="cym">${opt([['','Tất cả các tháng'],...ms.map(m=>[m,'Tháng '+(+m.slice(5))+'/'+m.slice(0,4)])],st.cym)}</select></label><label>Trạng thái<select data-qyflt="ctt">${opt([['','Tất cả'],['chua','Chưa TT'],['da','Đã TT'],['an','Đã ẩn']],st.ctt)}</select></label>
+    <label>Người nhận<select data-qyflt="cnn">${(()=>{const N=[...new Set(C.filter(c=>!st.cym||ymOf(c.ngay)===st.cym).flatMap(c=>qyChiNguoi(c).split(', ')).filter(Boolean))];if(st.cnn&&!N.includes(st.cnn))N.push(st.cnn);N.sort((a,b)=>a.localeCompare(b,'vi'));return opt([['','Tất cả'],...N.map(n=>[n,n])],st.cnn||'')})()}</select></label>
     <label>Tìm<input id="qyCQ" data-qyflt="cqq" value="${esc(st.cqq||'')}" placeholder="Số phiếu, số hóa đơn, người nhận, lý do chi…"></label>
 </div></section>`;
   const kpi=`<div class="qy-kpi"><div class="tot"><span>Tổng phiếu chi</span><b>${hpMoney(sum(L))}</b></div><div><span>Số phiếu</span><b>${L.length}</b></div><div><span>Chưa TT</span><b style="color:#8a5a00">${hpMoney(sum(L.filter(c=>c.tt!=='da')))}</b></div><div><span>Đã TT</span><b style="color:#1b7a3d">${hpMoney(sum(L.filter(c=>c.tt==='da')))}</b></div></div>`;
