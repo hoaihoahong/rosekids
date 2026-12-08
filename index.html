@@ -13410,19 +13410,21 @@ function ksCalc(x,t,R,ym){t=t||{};const D=ksDays(x,t,ym,R),it=[],add=(g,l,q,dg,a
   // phep true = có nghỉ thì tự lấy 1 ngày phép bù vào ngày nghỉ, không nghỉ ngày nào thì quy đổi tiền; 'tien' = luôn quy đổi tiền; false = không có phép
   const phep=x.phep===false?0:1,pd=x.phep==='tien'?0:Math.min(phep,D.nghi),tc=+t.tc||0,phong=+t.phong||0;
   let ngay=0;
+  // dòng tăng ca: perDay = giờ nhập ở Chấm công là giờ MỖI NGÀY, nhân số ngày đi làm trong tháng (cô dặn 08/12/2026, phiếu Hòa)
+  const tcAdd=(l,h,r,perDay)=>{if(!h)return;const q=perDay?h*D.lam:h;add('2',l,q,r,q*r,perDay?`${hrD(h)}h/ngày × ${hrD(D.lam)} ngày`:`${hrD(h)}h`,'h')};
   if(x.type==='gio'){const gc=+x.gioCa||12,dg=+x.rate||0,h=(D.lam+pd)*gc;ngay=gc*dg;
     add('1',`Lương ca ${gc}h (${hrM(dg)})`,h,dg,h*dg,`${hrD(D.lam+pd)} ngày × ${gc}h`,'h');
     for(const tr of x.tiers||[]){const hh=(D.lam+pd)*(+tr.gio||0);add('2',`${tr.l||'Giờ làm thêm'} (${hrM(+tr.dg||0)})`,hh,+tr.dg||0,hh*(+tr.dg||0),`${hrD(+tr.gio||0)}h/ngày`,'h')}
-    if(tc){const r=+x.tcDg||Math.round(dg*(+R.tcHs||1));add('2',`${x.tcL||'Lương tăng ca'} (${hrM(r)})`,tc,r,tc*r,`${hrD(tc)}h`,'h')}
+    if(tc){const r=+x.tcDg||Math.round(dg*(+R.tcHs||1));tcAdd(`${x.tcL||'Lương tăng ca'} (${hrM(r)})`,tc,r,x.tcNgay)}
   }else{const ln0=(+x.hd||0)/(D.chuan||1);ngay=x.tronNgay?Math.ceil(ln0/1000)*1000:ln0;
     add('1','Lương ngày công thực tế',D.lam+pd,ngay,(D.lam+pd)*ngay,`Lương HĐ ${hrM(x.hd)} ÷ ${D.chuan} ngày`,' ngày',{main:1});
-    if(tc){const r=+x.tcDg||+R.tc||0;add('2',`${x.tcL||'Tiền/h tăng ca'} (${hrM(r)}/h)`,tc,r,tc*r,`${hrD(tc)}h`,'h')}
+    if(tc){const r=+x.tcDg||+R.tc||0;tcAdd(`${x.tcL||'Tiền/h tăng ca'} (${hrM(r)}/h)`,tc,r,x.tcNgay)}
     if(x.chuan==='trucn'&&D.cn)add('2',`Làm Chủ nhật (× ${hrD(+R.cnHs||2)})`,D.cn,ngay*(+R.cnHs||2),D.cn*ngay*(+R.cnHs||2),`${hrD(D.cn)} ngày CN`)}
   // các mức tăng ca khác (ví dụ tăng ca Hoa Hồng 26K/h): giờ nhập ở Chấm công tháng, cột Tăng ca khác
-  (x.tcx||[]).forEach((m,i)=>{const hh=+(t.tcx||{})[i]||0,r=+m.dg||0;if(hh)add('2',`${m.l||'Tăng ca khác'} (${hrM(r)}/h)`,hh,r,hh*r,`${hrD(hh)}h`,'h')});
-  // đi làm ngày lễ: lương ngày công đã tính 1 lần, cộng thêm (hệ số − 1) × lương 1 ngày (NV theo giờ: ca chính + các mức giờ thêm mỗi ngày)
-  {const hs=+R.leHs||2;if(D.le&&hs>1){const day=x.type==='gio'?(+x.gioCa||12)*(+x.rate||0)+(x.tiers||[]).reduce((a,tr)=>a+(+tr.gio||0)*(+tr.dg||0),0):ngay;
-    add('2',`Đi làm ngày lễ (× ${hrD(hs)})`,D.le,day*(hs-1),D.le*day*(hs-1),`Ngày ${D.ld.map(d=>d+'/'+(+ym.slice(5))).join(', ')}`,' ngày')}}
+  (x.tcx||[]).forEach((m,i)=>{const r=+m.dg||0;tcAdd(`${m.l||'Tăng ca khác'} (${hrM(r)}/h)`,+(t.tcx||{})[i]||0,r,m.ngay)});
+  // đi làm ngày lễ (cô dặn 08/12/2026, áp dụng mọi NV 2 khách sạn): mỗi ngày lễ đi làm = tiền 1 ngày phép quy đổi × hệ số lễ (mặc định 2)
+  {const hs=+R.leHs||2;if(D.le&&hs>0){const pa=+x.phepAmt||ngay;
+    add('2',`Đi làm ngày lễ (ngày P quy đổi ${hrM(pa)} × ${hrD(hs)})`,D.le,pa*hs,D.le*pa*hs,`Ngày ${D.ld.map(d=>d+'/'+(+ym.slice(5))).join(', ')}`,' ngày')}}
   for(const f of x.fixed||[])if(+f.amt)add(f.g||'2',f.l||'Khoản cố định',null,null,+f.amt,f.note||'');
   const an=x.an||'cn';if(an!=='none'){const q=an==='all'?D.lam+(x.chuan==='trucn'?D.cn:0):D.cn;add('3',an==='all'?'Phụ cấp ăn trưa':'Phụ cấp ăn trưa ngày Chủ nhật',q,+R.an||0,q*(+R.an||0),'')}
   if(phong)add('3','Dọn phòng sau 10h đêm',phong,+R.phong||0,phong*(+R.phong||0),`${phong} phòng`);
@@ -13471,6 +13473,7 @@ const ksMsg=st=>st.msg?`<div class="small" style="background:var(--sun-soft);pad
 const KS_NEW=k=>({code:'',name:'',ccName:'',ks:k,pos:'',type:'thang',hd:0,rate:0,gioCa:12,tiers:[],tcDg:0,tcL:'',tcx:[],phepAmt:0,chuan:'thang',tronNgay:false,an:'cn',cc:true,phep:true,fixed:[],bh:false,bhl:0,pay:'TM',stk:'',tk:'',status:'dang'});
 // Sửa / thêm nhân viên: cấu hình theo chiều dọc giống phiếu lương mẫu của cô (sheet Hòa, Quỳnh): từng dòng khoản (1) lương ngày công, (2) tăng ca, (3) phụ cấp, khấu trừ;
 // bên cạnh là phiếu lương mẫu tự tính khi đi làm đủ công tháng đang chọn (chưa có tăng ca, dọn phòng, tạm ứng) để cô xem đúng chưa.
+const ksPerDay=(f,v)=>`<select data-ksf="${f}" title="Cách hiểu số giờ nhập ở Chấm công tháng"><option value="false" ${v?'':'selected'}>Giờ nhập = tổng giờ tháng</option><option value="true" ${v?'selected':''}>Giờ nhập = giờ/ngày × ngày đi làm</option></select>`;
 function ksStaffForm(e,R){const st=ksS(),ym=st.ym,gio=e.type==='gio';
   const sel=(fld,opts)=>`<select data-ksf="${fld}">${opts.map(([a,b])=>`<option value="${a}" ${String(e?.[fld])===String(a)?'selected':''}>${b}</option>`).join('')}</select>`;
   const txt=(fld,ph='',w)=>`<input type="text" data-ksf="${fld}" value="${esc(e[fld]??'')}" placeholder="${esc(ph)}" style="width:${w||'100%'};max-width:360px">`;
@@ -13495,8 +13498,8 @@ function ksStaffForm(e,R){const st=ksS(),ym=st.ym,gio=e.type==='gio';
     ${fixRows('1')}
     ${sec('(2) Tăng ca','#99CC00')}
     ${gio?(e.tiers||[]).map((t,i)=>row(`<input type="text" data-ksf="tiers.${i}.l" value="${esc(t.l)}" placeholder="Lương ca từ 13h - 16h" style="width:100%">`,`<span class="row" style="gap:6px">${ksIn(`data-ksf="tiers.${i}.gio" data-q="1" title="Giờ mỗi ngày"`,hrD(t.gio),50)} giờ/ngày × ${ksIn(`data-ksf="tiers.${i}.dg" data-n="1"`,hrM(t.dg),90)} đ/giờ ${del('tierDel',i)}</span>`)).join('')+row('',`<button class="btn sm" data-ks="tierAdd">+ Thêm mức giờ làm thêm mỗi ngày</button>`,'Ví dụ ca 13h–16h: 4 giờ/ngày × 22.400; ca 16h–20h: 4 giờ/ngày × 15.400.'):''}
-    ${row(`<input type="text" data-ksf="tcL" value="${esc(e.tcL||'')}" placeholder="${gio?'Lương tăng ca':'Tiền/h tăng ca'} (tên dòng)" style="width:100%">`,`<span class="row" style="gap:6px">${num('tcDg',hrM(tcDef))} đ/giờ</span>`,`Tăng ca chính, giờ nhập ở cột Giờ tăng ca của Chấm công tháng. Trống đơn giá = ${hrM(tcDef)} theo quy chế.`)}
-    ${(e.tcx||[]).map((t,i)=>row(`<input type="text" data-ksf="tcx.${i}.l" value="${esc(t.l)}" placeholder="Tiền/h tăng ca Hoa Hồng" style="width:100%">`,`<span class="row" style="gap:6px">${ksIn(`data-ksf="tcx.${i}.dg" data-n="1"`,hrM(t.dg),120)} đ/giờ ${del('tcxDel',i)}</span>`)).join('')}
+    ${row(`<input type="text" data-ksf="tcL" value="${esc(e.tcL||'')}" placeholder="${gio?'Lương tăng ca':'Tiền/h tăng ca'} (tên dòng)" style="width:100%">`,`<span class="row" style="gap:6px">${num('tcDg',hrM(tcDef))} đ/giờ ${ksPerDay('tcNgay',e.tcNgay)}</span>`,`Tăng ca chính, giờ nhập ở cột Giờ tăng ca của Chấm công tháng. Trống đơn giá = ${hrM(tcDef)} theo quy chế.`)}
+    ${(e.tcx||[]).map((t,i)=>row(`<input type="text" data-ksf="tcx.${i}.l" value="${esc(t.l)}" placeholder="Tiền/h tăng ca Hoa Hồng" style="width:100%">`,`<span class="row" style="gap:6px">${ksIn(`data-ksf="tcx.${i}.dg" data-n="1"`,hrM(t.dg),120)} đ/giờ ${ksPerDay(`tcx.${i}.ngay`,t.ngay)} ${del('tcxDel',i)}</span>`)).join('')}
     ${row('',`<button class="btn sm" data-ks="tcxAdd">+ Thêm mức tăng ca khác</button>`,'Ví dụ tăng ca Hoa Hồng 26K/h; giờ nhập ở cột Tăng ca khác của Chấm công tháng.')}
     ${fixRows('2')}
     ${sec('(3) Phụ cấp','#99CC00')}
@@ -13534,7 +13537,7 @@ function ksVRules(R0){const st=ksS(),R=st.rules||R0;
   <section class="sheet stack"><h3 style="margin:0">Quy chế lương khách sạn ${esc(KS_NAME(st.ks))}</h3><p class="small muted" style="margin:0">Mỗi khách sạn một quy chế. Bảng lương đã tính giữ nguyên số cũ, sửa ở đây áp dụng cho lần Tính lương sau.</p>
     <div class="hr-kc">${ni('cc','Thưởng chuyên cần')}${ni('ccNghi','Mất chuyên cần khi nghỉ từ (ngày)',1)}${ni('an','Phụ cấp ăn trưa / ngày')}${ni('phong','Dọn phòng sau 10h đêm / phòng')}${ni('tc','Tăng ca NV theo tháng / giờ')}${ni('tcHs','Hệ số tăng ca NV theo giờ',1)}${ni('cnHs','Hệ số ngày Chủ nhật (NV chia ngày trừ CN)',1)}${ni('bh','Trừ BHXH NLĐ (%)',1)}${ni('bhl','Mức đóng BH mặc định')}${ni('leHs','Hệ số đi làm ngày lễ',1)}
       <label>Làm tròn xuống tổng lương<select data-ksq="tron">${[[1,'Không làm tròn'],[1000,'Hàng nghìn'],[10000,'Hàng chục nghìn']].map(([a,b])=>`<option value="${a}" ${+R.tron===a?'selected':''}>${b}</option>`).join('')}</select></label></div></section>
-  <section class="sheet stack"><h3 style="margin:0">Ngày lễ</h3><p class="small muted" style="margin:0">Nhân viên đi làm ngày lễ được trả × ${hrD(+R.leHs||2)} lương ngày đó: bảng lương tự cộng dòng “Đi làm ngày lễ” (thêm ${hrD((+R.leHs||2)-1)} lần lương 1 ngày cho mỗi ngày lễ đi làm). Ngày lễ tô đỏ ở Chấm công tháng.</p>
+  <section class="sheet stack"><h3 style="margin:0">Ngày lễ</h3><p class="small muted" style="margin:0">Áp dụng cho mọi nhân viên 2 khách sạn: mỗi ngày lễ đi làm, bảng lương cộng dòng “Đi làm ngày lễ” = tiền 1 ngày phép quy đổi (cài ở tab Nhân viên, trống thì bằng lương 1 ngày) × ${hrD(+R.leHs||2)}. Ngày lễ tô đỏ ở Chấm công tháng.</p>
     <div class="row" style="gap:6px">${[...(R.le||[])].sort().map(d=>`<span class="pill" style="background:#ffd6d6;color:#b00020">${esc(d.split('-').reverse().join('/'))} <button class="btn sm" data-ks="leDel" data-d="${esc(d)}" title="Bỏ ngày này" style="padding:0 6px;margin-left:4px">✕</button></span>`).join('')||'<span class="small muted">Chưa khai báo ngày lễ nào.</span>'}</div>
     <div class="row" style="gap:6px"><input type="date" id="ksLeNew"><button class="btn sm" data-ks="leAdd">+ Thêm ngày lễ</button><span class="small muted">Thêm xong bấm Ghi quy chế ở trên.</span></div></section>
   <section class="sheet stack"><h3 style="margin:0">In trên phiếu lương, bảng tổng hợp</h3><div class="grid2">${ti('ten','Tên khách sạn')}${ti('dc','Địa chỉ')}${ti('lap','Người lập')}${ti('duyet','Người ký duyệt (họ tên)')}${ti('kyChuc','Chức danh người ký (Giám đốc, Chủ KS…)')}${ti('noi','Nơi ký phiếu (vd Cần Giuộc)')}</div></section>`}
