@@ -19088,7 +19088,16 @@ function qyOrders(){const dm=qyDm(),D=qyDonAll(),K=qyKpAll(),N=qyKhoAll();if(dm=
     x.soHd0=b.soHd||'';{const r=qyNccRule(x.ncc);if(r.pl)x.pl=r.pl;if(r.nv)x.nvMua=r.nv}for(const f of ['so','soHd','pl','quy','nd','note','tt','pc','ngayTT','nvMua','tinh','att','ls'])if(o[f]!=null&&o[f]!=='')x[f]=o[f];if(o.pc==='')x.pc='';return x})
     .filter(x=>!String(x.soHd0||'').split(/\s*,\s*/).some(n=>n&&seen.has(qyK(x.ncc)+'|'+n.replace(/^0+/,''))));
   const tay=(D||[]).filter(x=>x.src!=='kp'&&x.src!=='kho').map(x=>({...x,src:'tay',tien:x.lines?.length?qyTot(x).tong:+x.tien||0}));
-  return[...auto,...kho,...tay].sort((a,b)=>String(b.ngay).localeCompare(String(a.ngay))||String(b.soHd).localeCompare(String(a.soHd)))}
+  return[...auto,...kho,...tay].map(qyNccMap).sort((a,b)=>String(b.ngay).localeCompare(String(a.ngay))||String(b.soHd).localeCompare(String(a.soHd)))}
+/* Đơn mua hàng đã tải từ trước (cô yêu cầu 08/12/2026): mỗi lần nạp Mua hàng, nối lại NCC theo MST với danh mục Nhà cung cấp (như khi tải hóa đơn):
+   Mã NCC, Tên NCC lấy theo danh mục; Diễn giải dạng "Mua hàng …" ghi lại thành "Mua hàng {tên viết tắt NCC}". Nhiều NCC cùng MST thì chọn theo Mã NCC/tên đang ghi;
+   đơn không có MST thì chỉ nối khi trùng y tên. MST chưa có trong danh mục thì giữ nguyên. Diễn giải khác (vd tiền điện) giữ nguyên. */
+function qySupMst(x){const S=kpSups()||[],tk=v=>String(v||'').replace(/\D/g,''),a=v=>hpNorm(v||'').replace(/[^a-z0-9]/g,'');
+  if(!tk(x.mst)){const n=kpSupK(x.ncc);return n?S.find(o=>kpSupK(o.name)===n)||null:null}
+  const T=S.filter(o=>tk(o.tax)===tk(x.mst));if(T.length<2)return T[0]||null;const m=String(x.maNcc||'').trim().toLowerCase(),t=a(x.ncc);
+  return T.find(o=>m&&String(o.code||'').trim().toLowerCase()===m)||T.find(o=>a(o.name)===t)||T.find(o=>[o.name,o.vt].some(n=>{const c=a(n);return c.length>=4&&t.includes(c)}))||null}
+function qyNccMap(x){const s=qySupMst(x);if(!s)return x;x.ncc=s.name;x.maNcc=String(s.code||'').trim();if(!x.mst&&s.tax)x.mst=s.tax;
+  if(/^Mua hàng(\s|$)/.test(x.nd||''))x.nd='Mua hàng '+(String(s.vt||'').trim()||s.name);return x}
 // kỳ xem của Mua hàng (cô yêu cầu 06/12/2026): Tháng, rồi Từ ngày … Đến ngày (trong tháng đã chọn, hoặc bất kỳ khi chọn Tất cả các tháng), Nhà cung cấp
 // Lọc Nhà cung cấp ở Mua hàng (cô yêu cầu 08/12/2026): lấy theo danh mục Nhà cung cấp (Khẩu phần dinh dưỡng); đơn khớp NCC theo Mã NCC hoặc tên.
 // Đơn có tên NCC không khớp danh mục thì hiện riêng, có ghi "chưa có trong danh mục NCC" để cô bổ sung
