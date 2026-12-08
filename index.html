@@ -17206,7 +17206,8 @@ function kpHdDien(all){const n=v=>hdNum(v||'0'),m=re=>all.match(re),tot=n((m(/T�
   const d=m(/Ngày ký\s*:\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i),date=d?`${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`:ky?`${ky[2]}-${String(+ky[1]).padStart(2,'0')}-${String(new Date(+ky[2],+ky[1],0).getDate()).padStart(2,'0')}`:'';
   const ct=n((m(/Tổng tiền điện chưa thuế[^\d\n]*([\d.,]+)/i)||[])[1]),vat=n((m(/Thuế GTGT\s*\(đồng\)\s*([\d.,]+)/i)||[])[1]),ts=+((m(/Thuế suất GTGT\s*(\d+)\s*%/i)||[])[1]||0),kwh=((m(/Tổng điện năng tiêu thụ\s*\(kWh\)\s*([\d.,]+)/i)||[])[1]||'');
   const ok=ct>0&&Math.abs(ct+vat-tot)<=1,name=`Tiền điện ${ten||kh} ${kyT}${kwh?' ('+kwh+' kWh)':''}`.replace(/\s+/g,' ').trim();
-  return{sellerTax:((m(/MST\s*:\s*([\d-]+)/)||[])[1]||'').replace(/^-+|-+$/g,''),date,no:'',kh:'',seller:((m(/(CÔNG TY ĐIỆN LỰC(?: [^\s\d:]+)+)/)||[])[1]||'Công ty Điện lực').trim(),store:'',maKh:kh,ky:kyT,nd,dien:1,total:tot,
+  // Số hóa đơn (cô yêu cầu 08/12/2026): 5 số cuối của Mã khách hàng (65449 Hoa Hồng, 65448 Bình Minh, 98748 Sunrise)
+  return{sellerTax:((m(/MST\s*:\s*([\d-]+)/)||[])[1]||'').replace(/^-+|-+$/g,''),date,no:(kh.match(/\d{5}$/)||[''])[0],kh:'',seller:((m(/(CÔNG TY ĐIỆN LỰC(?: [^\s\d:]+)+)/)||[])[1]||'Công ty Điện lực').trim(),store:'',maKh:kh,ky:kyT,nd,dien:1,total:tot,
     lines:[{code:'',name,unit:'Tháng',qty:1,price:ok?ct:tot,amt:ok?ct:tot,ck:0,tax:ok?ts:0,after:tot}]}}
 async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa tải được thư viện đọc PDF');
   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,items=[];
@@ -19294,9 +19295,9 @@ async function qyHdMulti(files){const st=qyS(),dm=qyDm();if(!dm||st.busy||st.ed|
   for(let i=0;i<files.length;i++){const f=files[i];st.hdProg=`Đang đọc hóa đơn ${i+1}/${files.length}: ${f.name}…`;render();
     try{const H=await kpHdPdf(f);if(!H.lines.length)throw new Error('không thấy dòng hàng nào trong file (mẫu hóa đơn này app chưa đọc được)');
       const tk=v=>String(v||'').replace(/\D/g,'');let sup=qyHdSup(H)||NS.find(o=>tk(H.sellerTax)&&tk(o.tax)===tk(H.sellerTax)||kpSupK(o.name)===kpSupK(H.seller||''));const x0=qyHdApply(qyBlank(),H,sup,dm);
-      if(!sup&&!qyHdDup(H.no,x0.ncc,''))sup=await qyHdNewSup(H,f,NS);const x=sup?qyHdApply(qyBlank(),H,sup,dm):x0;
+      if(!sup&&(H.dien||!qyHdDup(H.no,x0.ncc,'')))sup=await qyHdNewSup(H,f,NS);const x=sup?qyHdApply(qyBlank(),H,sup,dm):x0;
       // thông báo tiền điện không có số hóa đơn: coi là trùng khi đã có đơn cùng NCC, cùng Diễn giải (vd Sunrise Tháng 11/2026)
-      const dup=(H.dien?(qyOrders()||[]).find(o=>!o.an&&o.nd===x.nd&&qyK(o.ncc)===qyK(x.ncc))||R.find(r=>r.ok&&r.nd===x.nd):null)||qyHdDup(H.no,x.ncc,'')||R.find(r=>r.ok&&r.no&&String(r.no).replace(/^0+/,'')===String(H.no).replace(/^0+/,'')&&qyK(r.ncc)===qyK(x.ncc));
+      const dup=(H.dien?(qyOrders()||[]).find(o=>!o.an&&o.nd===x.nd&&qyK(o.ncc)===qyK(x.ncc))||R.find(r=>r.ok&&r.nd===x.nd):qyHdDup(H.no,x.ncc,'')||R.find(r=>r.ok&&r.no&&String(r.no).replace(/^0+/,'')===String(H.no).replace(/^0+/,'')&&qyK(r.ncc)===qyK(x.ncc)));
       if(dup){R.push({f:f.name,ncc:x.ncc,no:H.no,ngay:H.date,skip:1,msg:`Đã có ở đơn ${dup.so||''}, bỏ qua`});continue}
       if(!String(x.ncc||'').trim())throw new Error('không đọc được tên nhà cung cấp');
       x.pl=plOf(x.ncc);const ck=x.ck,tien=qyTot(x).tong;if(!(tien>0))throw new Error('tổng tiền bằng 0');
@@ -19316,7 +19317,7 @@ function qyVHdRes(){const st=qyS(),R=st.hdRes;if(st.hdProg)return`<section class
 async function qyHdLoad(file){const st=qyS(),e=st.ed,dm=qyDm();if(!e||!dm||qyAuto(e.x)||!file)return;st.busy=true;e.err='';e.hdMsg='Đang đọc hóa đơn '+file.name+'…';render();
   try{const H=await kpHdPdf(file);if(!H.lines.length)throw new Error('không thấy dòng hàng nào (STT, Tên hàng, ĐVT, Số lượng…) trong file');
     let sup=qyHdSup(H);const x=e.x,ncc=sup?.name||String(H.seller||H.store||'').trim();
-    const dup=qyHdDup(H.no,ncc,e.id);
+    const dup=H.dien?(qyOrders()||[]).find(o=>o.id!==e.id&&!o.an&&o.nd===H.nd&&qyK(o.ncc)===qyK(ncc)):qyHdDup(H.no,ncc,e.id);
     if(dup&&!await askYes(`Hóa đơn số ${H.no} của ${dup.ncc||ncc} đã có ở đơn hàng ${dup.so||''} ngày ${fmtD(dup.ngay)}. Vẫn tải vào đơn này?`,'Vẫn tải')){e.hdMsg='';return}
     if(!sup)sup=await qyHdNewSup(H,file,[]);
     // chọn file hóa đơn khác khi chưa Cất (lỗi cô báo 07/12/2026): bỏ thông tin và file đính kèm của hóa đơn đọc trước.
