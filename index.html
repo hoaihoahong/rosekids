@@ -13408,7 +13408,7 @@ function ksDays(x,t,ym,R){const n=ymDays(ym),d=t?.d||[];let all=0,thuong=0,cn=0,
 function ksCalc(x,t,R,ym){t=t||{};const D=ksDays(x,t,ym,R),it=[],add=(g,l,q,dg,amt,note,u,o)=>{amt=Math.round(amt);if(amt)it.push({g,l,q:q??null,dg:dg??null,amt,note:note||'',...(u?{u}:{}),...(o||{})})};
   // Phép tháng (cô dặn 08/12/2026: quy tắc chung đặt ở tab Nhân viên, bỏ cột Phép dùng ở Chấm công):
   // phep true = có nghỉ thì tự lấy 1 ngày phép bù vào ngày nghỉ, không nghỉ ngày nào thì quy đổi tiền; 'tien' = luôn quy đổi tiền; false = không có phép
-  const phep=x.phep===false?0:1,pd=x.phep==='tien'?0:Math.min(phep,D.nghi),tc=+t.tc||0,phong=+t.phong||0;
+  const phep=x.phep===false?0:1,pd=x.phep==='tien'?0:Math.min(phep,D.nghi),tc=x.tcOff?0:+t.tc||0,phong=+t.phong||0;
   let ngay=0;
   // dòng tăng ca (cô dặn 08/12/2026): 2 cách tính trong 1 danh sách ở tab Nhân viên
   //  tiers: giờ cố định mỗi ngày × số ngày đi làm; tcL/tcx: giờ nhập ở Chấm công tháng. Tên đã có giá thì không thêm giá lần nữa
@@ -13498,11 +13498,14 @@ function ksStaffForm(e,R){const st=ksS(),ym=st.ym,gio=e.type==='gio';
         ${row('Số ngày thực tế','<span class="muted">Lấy từ Chấm công tháng</span>')}`}
     ${fixRows('1')}
     ${sec('(2) Tăng ca','#99CC00')}
-    ${(()=>{const nl=ksDays(x0,ksFullTs(x0,ym),ym,R).lam,md=(k,i)=>`<select data-ksmv="${k}|${i}" title="Cách tính số giờ"><option value="tiers" ${k==='tiers'?'selected':''}>Giờ cố định mỗi ngày × số ngày làm việc</option><option value="tcx" ${k==='tcx'?'selected':''}>Giờ nhập ở Chấm công tháng</option></select>`;
-      return(e.tiers||[]).map((t,i)=>row(`<input type="text" data-ksf="tiers.${i}.l" value="${esc(t.l)}" placeholder="Lương ca từ 16h - 20h" style="width:100%">`,`<span class="row" style="gap:6px">${md('tiers',i)} ${ksIn(`data-ksf="tiers.${i}.gio" data-q="1" title="Giờ mỗi ngày"`,hrD(t.gio),50)} giờ/ngày × ${ksIn(`data-ksf="tiers.${i}.dg" data-n="1"`,hrM(t.dg),90)} đ/giờ ${del('tierDel',i)}</span>`,`Số giờ = ${hrD(t.gio)||0}h × số ngày làm việc trong Chấm công. Ví dụ đi làm ${nl} ngày: ${hrD((+t.gio||0)*nl)}h × ${hrM(t.dg)} = ${hrM((+t.gio||0)*nl*(+t.dg||0))} đ.`)).join('')
-      +row(`<input type="text" data-ksf="tcL" value="${esc(e.tcL||'')}" placeholder="${gio?'Lương tăng ca':'Tiền/h tăng ca'} (tên dòng)" style="width:100%">`,`<span class="row" style="gap:6px"><span class="muted">Giờ nhập ở Chấm công tháng (cột chính)</span> ${num('tcDg',hrM(tcDef))} đ/giờ</span>`,`Trống đơn giá = ${hrM(tcDef)} theo quy chế.`)
-      +(e.tcx||[]).map((t,i)=>row(`<input type="text" data-ksf="tcx.${i}.l" value="${esc(t.l)}" placeholder="Tiền/h tăng ca Hoa Hồng" style="width:100%">`,`<span class="row" style="gap:6px">${md('tcx',i)} ${ksIn(`data-ksf="tcx.${i}.dg" data-n="1"`,hrM(t.dg),100)} đ/giờ ${del('tcxDel',i)}</span>`)).join('')
-      +row('',`<span class="row" style="gap:6px"><button class="btn sm" data-ks="tierAdd">+ Thêm dòng giờ cố định mỗi ngày</button><button class="btn sm" data-ks="tcxAdd">+ Thêm dòng giờ nhập ở Chấm công</button></span>`,'Giờ cố định mỗi ngày: ví dụ ca 16h–20h 4 giờ/ngày, app tự nhân số ngày làm việc. Giờ nhập ở Chấm công: ví dụ tăng ca Hoa Hồng, mỗi tháng nhập tổng giờ ở Chấm công tháng.')})()}
+    ${(()=>{const nl=ksDays(x0,ksFullTs(x0,ym),ym,R).lam,sub=t=>`<tr><td colspan="2" style="font-weight:700;background:#f3f8e6">${t}</td></tr>`,nm=(f,v,ph)=>`<input type="text" data-ksf="${f}" value="${esc(v||'')}" placeholder="${ph}" style="width:100%">`;
+      return sub('a) Ca làm thêm mỗi ngày: số giờ/ngày × số ngày làm việc × đơn giá')
+      +(e.tiers||[]).map((t,i)=>row(nm(`tiers.${i}.l`,t.l,'Lương ca từ 16h - 20h'),`<span class="row" style="gap:6px">${ksIn(`data-ksf="tiers.${i}.gio" data-q="1" title="Giờ mỗi ngày"`,hrD(t.gio),50)} giờ/ngày × ${ksIn(`data-ksf="tiers.${i}.dg" data-n="1"`,hrM(t.dg),90)} đ/giờ ${del('tierDel',i)}</span>`,`Ví dụ đi làm ${nl} ngày: ${hrD(t.gio)||0}h × ${nl} ngày = ${hrD((+t.gio||0)*nl)}h × ${hrM(t.dg)} = ${hrM((+t.gio||0)*nl*(+t.dg||0))} đ.`)).join('')
+      +row('',`<button class="btn sm" data-ks="tierAdd">+ Thêm ca làm thêm mỗi ngày</button>`)
+      +sub('b) Tăng ca theo Chấm công: số giờ nhập ở Chấm công tháng × đơn giá')
+      +(e.tcOff?'':row(nm('tcL',e.tcL,gio?'Lương tăng ca trực thay lễ tân':'Tiền/h tăng ca'),`<span class="row" style="gap:6px">${num('tcDg',hrM(tcDef))} đ/giờ ${del('tcMainDel',0)}</span>`,`Trống đơn giá = ${hrM(tcDef)} theo quy chế.`))
+      +(e.tcx||[]).map((t,i)=>row(nm(`tcx.${i}.l`,t.l,'Tiền/h tăng ca Hoa Hồng'),`<span class="row" style="gap:6px">${ksIn(`data-ksf="tcx.${i}.dg" data-n="1"`,hrM(t.dg),100)} đ/giờ ${del('tcxDel',i)}</span>`)).join('')
+      +row('',`<button class="btn sm" data-ks="tcxAdd">+ Thêm loại tăng ca</button>`)})()}
     ${fixRows('2')}
     ${sec('(3) Phụ cấp','#99CC00')}
     ${row('Phụ cấp ăn trưa',sel('an',[['cn','Chỉ ngày Chủ nhật đi làm'],['all','Mọi ngày đi làm'],['none','Không có']]),`${hrM(R.an)} đ/ngày theo quy chế.`)}
@@ -13547,7 +13550,7 @@ function ksVRules(R0){const st=ksS(),R=st.rules||R0;
 /* Chấm công tháng */
 // các dòng tăng ca của một người (cô báo 08/12/2026: Quỳnh có tăng ca Bình Minh và Hoa Hồng thì chấm công phải hiện đủ 2 dòng để nhập giờ):
 // dòng tăng ca chính (giờ lưu ở tc) và các mức tăng ca khác (giờ lưu ở tcx.i), mỗi dòng ghi đúng tên đã đặt ở tab Nhân viên
-const ksTcLines=x=>[['tc',x.tcL||'Tăng ca'],...(x.tcx||[]).map((m,i)=>['tcx.'+i,m.l||'Tăng ca khác'])];
+const ksTcLines=x=>[...(x.tcOff?[]:[['tc',x.tcL||'Tăng ca']]),...(x.tcx||[]).map((m,i)=>['tcx.'+i,m.l||'Tăng ca khác'])];
 function ksVCc(R){const st=ksS(),k=st.ks,ym=st.ym,doc=ksSheet(k,ym);if(doc===undefined)return`<div class="empty">Đang tải…</div>`;
   if(!st.ts||st.ts.k!==k||st.ts.ym!==ym)st.ts={k,ym,rows:JSON.parse(JSON.stringify(doc?.rows||{})),dirty:false,src:doc?.src||''};
   const T=st.ts,L=ksPeople(k),n=ymDays(ym),days=[...Array(n)].map((_,i)=>i+1),hasLe=days.some(d=>ksLeDay(R,ym,d));
@@ -13706,6 +13709,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-ks]'
   if(a==='slipPrint'){ksPrint();return}
   if(a==='slipXls'){ksSlipXls();return}
   if(a==='slipXls1'){ksSlipXls(b.dataset.id);return}
+  if(a==='tcMainDel'){st.ed.tcOff=true;st.ed.tcL='';st.ed.tcDg=0;ksRender();return}
+  if(a==='tcxAdd'&&st.ed.tcOff){st.ed.tcOff=false;ksRender();return}
   if(a==='tcxAdd'){st.ed.tcx=[...(st.ed.tcx||[]),{l:'',dg:0}];ksRender();return}
   if(a==='tcxDel'){st.ed.tcx.splice(+b.dataset.i,1);ksRender();return}
 });
@@ -13713,7 +13718,6 @@ document.addEventListener('change',e=>{const t=e.target,st=S.ks;if(!st)return;
   if(t.id==='ksYm'){if(ksDirty(st)&&!confirm('Có thay đổi chưa ghi, vẫn đổi tháng?')){t.value=st.ym;return}st.ym=t.value;st.ts=null;st.pr=null;st.open=null;st.msg='';ksRender();return}
   if(t.id==='ksNgay'&&st.pr?.rows){st.pr.R={...st.pr.R,ngay:t.value};st.pr.dirty=true;ksRender();return}
   if(t.id==='ksImpCc'){const f=t.files[0];t.value='';if(f)ksImpCc(f);return}
-  if(t.dataset.ksmv&&st.ed){const [k,i]=t.dataset.ksmv.split('|'),to=t.value;if(to!==k){const it=(st.ed[k]||[]).splice(+i,1)[0]||{};st.ed[to]=[...(st.ed[to]||[]),to==='tiers'?{l:it.l||'',gio:4,dg:+it.dg||0}:{l:it.l||'',dg:+it.dg||0}]}ksRender();return}
   if(t.dataset.ksf==='kieu'&&st.ed){const v=t.value;st.ed.type=v==='gio'?'gio':'thang';if(v!=='gio')st.ed.chuan=v;ksRender();return}
   if(t.dataset.ksf&&st.ed){const p=t.dataset.ksf.split('.');let o=st.ed;for(const k of p.slice(0,-1))o=o[k];const l=p[p.length-1];
     let v=t.value;if(t.dataset.n)v=hrN(v)??0;else if(t.dataset.q||l==='gioCa')v=hrQ(v)??0;else if(v==='true'||v==='false')v=v==='true';else v=v.trim();o[l]=v;ksRender();return}
