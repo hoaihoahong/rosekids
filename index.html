@@ -9857,6 +9857,7 @@ function vParams(){
    ['Tỷ lệ trẻ Cần cố gắng + Chưa đạt để tô tím mục tiêu (%)',`<input type="text" inputmode="decimal" id="prm_tlTimMT" value="${esc(pv('tlTimMT'))}" style="width:80px"><div class="small muted">KHGD lớp: khi bấm Cập nhật, điều chỉnh KH năm học lớp, mục tiêu của nhánh đã hoàn thành đánh giá có tỷ lệ trẻ Cần cố gắng + Chưa đạt từ mức này trở lên được tô tím. Mặc định 10.</div>`],
    ['Màu biểu đồ trang chủ',`<div class="stack" style="gap:4px">${DB_MAU.map(([k,l])=>`<label class="row small" style="gap:8px;flex-wrap:nowrap"><input type="color" id="dbc_${k}" value="${DB_ST[k][1]}">${l}</label>`).join('')}<div><button class="btn sm" data-act="dbMauDef">Trả về màu mặc định</button></div></div>`],
    ['Mốc kiểm tra trên trục 35 tuần',`<div class="stack" style="gap:4px">${[0,1].map(i=>{const m=DB_MOC[i]||{};return`<label class="row small" style="gap:8px;flex-wrap:nowrap"><input type="text" id="moc_n_${i}" value="${esc(m.name||DB_MOC_DEF[i].name)}" style="width:120px" aria-label="Tên mốc"> Tuần số <input type="number" min="1" max="60" id="moc_w_${i}" value="${m.week||''}" style="width:64px" aria-label="Tuần số"><input type="color" id="moc_c_${i}" value="${m.color||'#555555'}" aria-label="Màu cột"></label>`}).join('')}<span class="small">Để trống ô tuần số nếu không dùng mốc đó.</span></div>`],
+   ['Mật khẩu mở file Excel Lương',S.hrPw===undefined?((S.hrPw=null),hrFilePw().then(()=>{lastKey='';renderSoon()}),'<span class="small muted">Đang tải…</span>'):S.hrPw===null&&S.hrPwErr?`<div class="small" style="color:var(--rose)">${S.hrPwErr==='permission-denied'?'Tài khoản này chưa được xem Nhân sự, Tiền lương nên không cài được mật khẩu file Lương.':'Chưa đọc được mật khẩu đã lưu, cô tải lại trang rồi xem lại.'}</div>`:`<span class="row" style="gap:6px;flex-wrap:nowrap"><input type="password" id="hrFilePw" value="${esc(S.hrPw||'')}" autocomplete="new-password" style="width:220px"><button class="btn sm" type="button" onclick="const i=document.getElementById('hrFilePw');i.type=i.type==='password'?'text':'password'" title="Hiện / ẩn mật khẩu">👁</button></span><div class="small muted">Mọi file Excel xuất từ Nhân sự, Tiền lương (bảng lương, HDB, chi tiền mặt, chấm công, lương thuế…) được cài mật khẩu này; mở file phải nhập đúng mật khẩu. Để trống là không cài. File chuyển khoản tải lên HDBank (.xls) không cài để ngân hàng đọc được.</div>`],
    ['Địa chỉ máy chủ AI',`<input type="text" id="aiUrl" value="${esc(S.aiCfg?.workerUrl||'')}" placeholder="https://rosekids-ai.ten-cua-co.workers.dev" style="width:100%;min-width:220px">${S.aiCfgErr?'<div class="small" style="color:var(--danger,#c0392b)">Chưa đọc được địa chỉ đã lưu, cô tải lại trang rồi xem lại.</div>':''}`],
    ['Mô hình AI soạn bài',`<select id="aiModel">${AI_MODELS.map(([k,l])=>`<option value="${k}" ${(S.aiCfg?.aiModel||AI_MODELS[0][0])===k?'selected':''}>${l}</option>`).join('')}</select>`],
    ['Nạp tiền cho AI',`<a class="btn sm" href="${AI_BILLING_URL}" target="_blank" rel="noopener">💳 Mở trang nạp tiền AI (Anthropic)</a><div class="small muted">Khi app báo "Tài khoản AI của trường đã hết tiền": bấm nút này, đăng nhập đúng email đã tạo khóa AI của trường, bấm Buy credits để nạp (tối thiểu 5 USD). Có thể bật Auto reload để tự nạp khi số dư thấp. Nạp xong đợi 1–2 phút rồi soạn lại, không cần đổi khóa.</div>`]];
@@ -10270,6 +10271,7 @@ document.addEventListener('click',async e=>{
     if(o.mocKiemTra.some(m=>m.week<0||m.week>60)){toast('Tuần số của mốc kiểm tra phải từ 1 đến 60');return}
     o.mauTrangChu=Object.fromEntries(DB_MAU.map(([k])=>[k,$('#dbc_'+k)?.value||DB_MAU_DEF[k]]));
     o.mucDanhGia=Object.fromEntries(['ok','cg','no'].map(k=>[k,[($('#lvt_'+k)?.value||'').trim(),$('#lvc_'+k)?.value||'']]));
+    const hp=$('#hrFilePw');if(hp&&typeof S.hrPw==='string'&&hp.value!==S.hrPw){const v=hp.value;if(await guard(()=>S.db.doc('hrConfig/filePass').set({pw:v,updatedAt:new Date().toISOString(),updatedBy:S.meId||''}),v?'Đã ghi mật khẩu file Excel Lương':'Đã bỏ mật khẩu file Excel Lương')===true)S.hrPw=v}
     const am=$('#aiModel')?.value||AI_MODELS[0][0];
     // Ô địa chỉ trống (chưa tải kịp hoặc lỡ xoá) thì giữ địa chỉ đã lưu; chưa đọc được cài đặt AI thì không ghi đè.
     const wu=u||S.aiCfg?.workerUrl||'';
@@ -12917,6 +12919,42 @@ async function hrCcSlipPdf(D,ym){
    if(zip)await dlSave(await zip.generateAsync({type:'blob'}),`PHIEU_DIEM_DANH_${ym.slice(5,7)}-${ym.slice(0,4)}.zip`)}
   catch(e){console.error(e);toast('Lỗi khi tạo PDF: '+(e.message||e))}
   finally{f.remove()}}
+// Mã hoá file Excel (.xlsx) bằng mật khẩu mở file, chuẩn ECMA-376 Agile (AES-256, SHA-512) như Excel "Encrypt with Password".
+// Cần thư viện Excel (XLSX.CFB) để đóng gói. Trả về Uint8Array file đã mã hoá.
+async function xlsxEncrypt(data,pw){
+  const C=crypto.subtle,u8=x=>new Uint8Array(x),rnd=n=>crypto.getRandomValues(new Uint8Array(n));
+  const cat=(...a)=>{const o=new Uint8Array(a.reduce((s,x)=>s+x.length,0));let p=0;a.forEach(x=>{o.set(x,p);p+=x.length});return o};
+  const sha=async b=>u8(await C.digest('SHA-512',b)),le=(n,k=4)=>{const o=new Uint8Array(k);let v=n;for(let i=0;i<k;i++){o[i]=v%256;v=Math.floor(v/256)}return o};
+  const hx=h=>u8(h.match(/../g).map(x=>parseInt(x,16))),b64=b=>{let s='';b.forEach(c=>s+=String.fromCharCode(c));return btoa(s)};
+  const aes=async(key,iv,buf)=>{const k=await C.importKey('raw',key,'AES-CBC',false,['encrypt']);return u8(await C.encrypt({name:'AES-CBC',iv},k,buf)).slice(0,buf.length)};
+  const pad=(b,n)=>{const r=Math.ceil(b.length/n)*n;if(r===b.length)return b;const o=new Uint8Array(r);o.set(b);return o};
+  const fit=(b,n,f)=>{const o=new Uint8Array(n).fill(f);o.set(b.slice(0,n));return o};
+  data=u8(data.buffer?data.buffer.slice(data.byteOffset,data.byteOffset+data.byteLength):data);
+  const kSalt=rnd(16),pSalt=rnd(16),spin=100000,secret=rnd(32);
+  const pwb=new Uint8Array(pw.length*2);for(let i=0;i<pw.length;i++){const c=pw.charCodeAt(i);pwb[2*i]=c&255;pwb[2*i+1]=c>>8}
+  let H=await sha(cat(pSalt,pwb));const buf=new Uint8Array(68);for(let i=0;i<spin;i++){buf.set(le(i),0);buf.set(H,4);H=await sha(buf)}
+  const pk=async bk=>fit(await sha(cat(H,hx(bk))),32,0x36);
+  const vIn=rnd(16),eVIn=await aes(await pk('fea7d2763b4b9e79'),pSalt,vIn),eVH=await aes(await pk('d7aa0f6d3061344e'),pSalt,await sha(vIn)),eKey=await aes(await pk('146e0be7abacd0d6'),pSalt,secret);
+  const segs=[le(data.length,8)];for(let i=0,n=0;i<data.length;i+=4096,n++){const iv=(await sha(cat(kSalt,le(n)))).slice(0,16);segs.push(await aes(secret,iv,pad(data.slice(i,i+4096),16)))}
+  const pkg=cat(...segs);
+  const hk=rnd(64),hmacK=await C.importKey('raw',hk,{name:'HMAC',hash:'SHA-512'},false,['sign']),hv=u8(await C.sign('HMAC',hmacK,pkg));
+  const eHk=await aes(secret,(await sha(cat(kSalt,hx('5fb2ad010cb9e1f6')))).slice(0,16),hk),eHv=await aes(secret,(await sha(cat(kSalt,hx('a0677f02b22c8433')))).slice(0,16),hv);
+  const P='saltSize="16" blockSize="16" keyBits="256" hashSize="64" cipherAlgorithm="AES" cipherChaining="ChainingModeCBC" hashAlgorithm="SHA512"';
+  const xml=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\r\n<encryption xmlns="http://schemas.microsoft.com/office/2006/encryption" xmlns:p="http://schemas.microsoft.com/office/2006/keyEncryptor/password" xmlns:c="http://schemas.microsoft.com/office/2006/keyEncryptor/certificate"><keyData ${P} saltValue="${b64(kSalt)}"/><dataIntegrity encryptedHmacKey="${b64(eHk)}" encryptedHmacValue="${b64(eHv)}"/><keyEncryptors><keyEncryptor uri="http://schemas.microsoft.com/office/2006/keyEncryptor/password"><p:encryptedKey spinCount="${spin}" ${P} saltValue="${b64(pSalt)}" encryptedVerifierHashInput="${b64(eVIn)}" encryptedVerifierHashValue="${b64(eVH)}" encryptedKeyValue="${b64(eKey)}"/></keyEncryptor></keyEncryptors></encryption>`;
+  const info=cat(hx('0400040040000000'),new TextEncoder().encode(xml));
+  const CFB=XLSX.CFB,cfb=CFB.utils.cfb_new(),D='/\u0006DataSpaces/';
+  CFB.utils.cfb_add(cfb,D+'Version',hx('3c0000004d006900630072006f0073006f00660074002e0043006f006e007400610069006e00650072002e004400610074006100530070006100630065007300010000000100000001000000'));
+  CFB.utils.cfb_add(cfb,D+'DataSpaceMap',hx('08000000010000006800000001000000000000002000000045006e0063007200790070007400650064005000610063006b00610067006500320000005300740072006f006e00670045006e006300720079007000740069006f006e004400610074006100530070006100630065000000'));
+  CFB.utils.cfb_add(cfb,D+'DataSpaceInfo/StrongEncryptionDataSpace',hx('0800000001000000320000005300740072006f006e00670045006e006300720079007000740069006f006e005400720061006e00730066006f0072006d000000'));
+  CFB.utils.cfb_add(cfb,D+'TransformInfo/StrongEncryptionTransform/\u0006Primary',hx('58000000010000004c0000007b00460046003900410033004600300033002d0035003600450046002d0034003600310033002d0042004400440035002d003500410034003100430031004400300037003200340036007d004e0000004d006900630072006f0073006f00660074002e0043006f006e007400610069006e00650072002e0045006e006300720079007000740069006f006e005400720061006e00730066006f0072006d00000001000000010000000100000000000000000000000000000004000000'));
+  try{CFB.utils.cfb_del(cfb,'/\u0001Sh33tJ5')}catch(e){}CFB.utils.cfb_add(cfb,'/EncryptionInfo',info);CFB.utils.cfb_add(cfb,'/EncryptedPackage',pkg);
+  return u8(CFB.write(cfb,{type:'array'}))}
+// Mật khẩu mở file Excel Lương: cài ở Bảng tham số hệ thống, lưu ở hrConfig/filePass (chỉ người được xem Nhân sự, Tiền lương đọc được)
+async function hrFilePw(){if(S.hrPw!==undefined&&S.hrPw!==null)return S.hrPw;try{const d=await S.db.doc('hrConfig/filePass').get();S.hrPw=d.exists?String(d.data().pw||''):'';S.hrPwErr=''}catch(e){S.hrPwErr=e?.code||String(e);return null}return S.hrPw}
+// file Excel Lương: có mật khẩu thì mã hoá trước khi lưu, mở ra phải nhập đúng mật khẩu
+async function hrXlsxSave(blob,file){const pw=await hrFilePw();if(pw===null){toast('Chưa đọc được mật khẩu file Lương ('+S.hrPwErr+'), chưa xuất file. Cô kiểm tra mạng rồi thử lại.');return}
+  if(pw){if(!await needLib('xlsx'))return;try{blob=new Blob([await xlsxEncrypt(new Uint8Array(await blob.arrayBuffer()),pw)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}catch(e){console.error(e);toast('Chưa cài được mật khẩu cho file: '+(e.message||e));return}}
+  await dlSave(blob,file);if(pw)toast('File đã cài mật khẩu, mở ra phải nhập đúng mật khẩu ở Bảng tham số hệ thống')}
 async function hrXlsxOut(o){return hrXlsxBook(o.file,[o],o.nosig)}
 // nhiều sheet trong một file: L là danh sách tùy chọn sheet như hrXlsxOut (hoặc sheet chép nguyên có raw)
 async function hrXlsxBook(file,L,nosig){
@@ -12936,7 +12974,7 @@ async function hrXlsxBook(file,L,nosig){
   z.file('xl/_rels/workbook.xml.rels',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${ids.map(i=>`<Relationship Id="rId${i}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i}.xml"/>`).join('')}<Relationship Id="rId${N+1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`);
   z.file('xl/styles.xml',styles);S.forEach((t,i)=>z.file(`xl/worksheets/sheet${i+1}.xml`,t.sheet));
   if(!nosig)try{const px=w=>w*7+5;const all=[];S.forEach((t,si)=>(t.sg||[]).forEach(([,n],i)=>all.push({sheet:si+1,col:t.grp[i][0]-1,row:t.dR+2,colsPx:t.W.slice(t.grp[i][0]-1,t.grp[i][1]).map(px),names:[n]})));if(all.length){await sigsLoad(all.map(a=>a.names[0]));await sigXlsx(z,all)}}catch(e){console.warn('sig',e)}
-  dlSave(await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),file)}
+  await hrXlsxSave(await z.generateAsync({type:'blob',mimeType:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}),file)}
 // người ký: Kế toán (người lập), Kế toán trưởng (nếu có), Hiệu trưởng
 const hrSigners=R=>[['Kế toán trưởng',R.ky?.ktt||'Võ Thị Bích Phương'],['Giám đốc',R.ky?.duyet||prm('hieuTruong')||'']];
 function hrXLuong(pr){const ids=hrIds(pr),V=ids.map(id=>hrRowVals(pr.rows[id],pr.R));
