@@ -19651,22 +19651,35 @@ function qyVRp(){const st=qyS(),L=QY_BC.filter(([k])=>canMenu('quy:'+k));if(!L.l
    - Chi: mọi phiếu chi (Đã TT theo ngày thanh toán, Chưa TT theo ngày lập) + đơn mua hàng chưa lên phiếu chi (theo ngày đơn).
    - Không trùng: đơn mua hàng đã đẩy sang phiếu chi chỉ tính một lần ở dòng phiếu chi đó (dù phiếu Chưa TT).
    - Bỏ phiếu ẩn, đơn đã xóa, các khoản chi phí KS (phiếu chi mua hàng trừ phần đơn KS). Lợi nhuận = Tổng thu − Tổng chi */
-function qyLnRows(dm,a,b){const V=qyVouch(),A=qyOrders();if(!V||!A)return undefined;const out=[],inR=d=>d&&d>=a&&d<=b;
+function qyLnRows(dm,a,b){const V=qyVouch(),A=qyOrders();if(!V||!A)return undefined;const out=[],inR=d=>d&&d>=a&&d<=b,GT={},GC={};
+  const gt=(k,v)=>{GT[k]=(GT[k]||0)+v},gc=(k,da,v)=>{k=k||'(Chưa phân loại)';const o=GC[k]=GC[k]||{da:0,chua:0};o[da?'da':'chua']+=v};
   for(const v of V){if(v.an)continue;const quy=v.quy||'TM',nd=v.lyDo||v.nd||'';
-    if(v.loai==='thu'){if(v.tt==='chua')continue;const d=v.src==='hp'&&v.ngayTT||v.ngay;if(inR(d))out.push({d,so:v.so||'',nd,dt:v.nguoi||v.tenDt||'',quy,ng:'Thu tiền',tt:'da',thu:+v.tien||0,chi:0});continue}
+    if(v.loai==='thu'){if(v.tt==='chua')continue;const d=v.src==='hp'&&v.ngayTT||v.ngay;if(inR(d)){out.push({d,so:v.so||'',nd,dt:v.nguoi||v.tenDt||'',quy,ng:'Thu tiền',tt:'da',thu:+v.tien||0,chi:0});gt(v.loaiPh||(['hp','kc','hpck'].includes(v.src)?'Thu học phí':'Thu khác'),+v.tien||0)}continue}
     const da=v.tt==='da',d=da?(v.ngayTT||v.ngay):v.ngay;if(!inR(d))continue;
     let tien=+v.tien||0;if(v.pl){if(qyPlKsId(dm,v.pl))continue}else if(v.src==='mua')tien-=qyChiDons(v,A).filter(x=>qyPlKsId(dm,x.pl)).reduce((s,x)=>s+(+x.tien||0),0);
     if(Math.round(tien)<=0)continue;const n=(v.dons||[]).length;
+    if(v.pl)gc(qyPlNm(dm,v.pl),da,tien);else if(v.src==='mua'){let r=tien;for(const x of qyChiDons(v,A))if(!qyPlKsId(dm,x.pl)){r-=+x.tien||0;gc(qyPlNm(dm,x.pl),da,+x.tien||0)}if(Math.round(r))gc('',da,r)}else gc(v.loaiPh,da,tien);
     out.push({d,so:v.so||'',nd:nd+(n?` (${n} đơn mua hàng)`:''),dt:qyChiNguoi(v),quy,ng:'Chi tiền',tt:da?'da':'chua',thu:0,chi:tien})}
   const pcs=new Set(V.filter(v=>v.loai==='chi').map(v=>v.id));
   for(const x of A){if(x.an||x.pc&&pcs.has(x.pc)||qyPlKsId(dm,x.pl)||!inR(x.ngay))continue;
-    out.push({d:x.ngay,so:x.so||'',nd:[x.nd,x.soHd?'HĐ '+x.soHd:''].filter(Boolean).join(' · '),dt:x.ncc||'',quy:x.quy||'TM',ng:'Mua hàng',tt:qyTt(x),thu:0,chi:+x.tien||0})}
+    out.push({d:x.ngay,so:x.so||'',nd:[x.nd,x.soHd?'HĐ '+x.soHd:''].filter(Boolean).join(' · '),dt:x.ncc||'',quy:x.quy||'TM',ng:'Mua hàng',tt:qyTt(x),thu:0,chi:+x.tien||0});gc(qyPlNm(dm,x.pl),qyTt(x)==='da',+x.tien||0)}
   out.sort((p,q)=>p.d.localeCompare(q.d)||(q.thu-p.thu)||String(p.so).localeCompare(String(q.so)));
   const S1=f=>out.filter(f).reduce((s,x)=>s+x.thu+x.chi,0),ck=x=>(x.quy||'TM')!=='TM';
-  return{R:out,thuTM:S1(x=>x.thu&&!ck(x)),thuCK:S1(x=>x.thu&&ck(x)),thu:S1(x=>x.thu),chiDa:S1(x=>x.chi&&x.tt==='da'),chiChua:S1(x=>x.chi&&x.tt!=='da'),chi:S1(x=>x.chi)}}
+  const TL=Object.entries(GT).filter(([,v])=>Math.round(v)).sort((x,y)=>y[1]-x[1]),CL=Object.entries(GC).filter(([,o])=>Math.round(o.da)||Math.round(o.chua)).sort((x,y)=>(y[1].da+y[1].chua)-(x[1].da+x[1].chua));
+  return{TL,CL,R:out,thuTM:S1(x=>x.thu&&!ck(x)),thuCK:S1(x=>x.thu&&ck(x)),thu:S1(x=>x.thu),chiDa:S1(x=>x.chi&&x.tt==='da'),chiChua:S1(x=>x.chi&&x.tt!=='da'),chi:S1(x=>x.chi)}}
+// phần tổng hợp: I. Doanh thu theo Loại phiếu thu; II. Chi phí theo Phân loại chi, tách Đã TT, Chưa TT; III. Lợi nhuận, tỷ lệ % trên doanh thu
+function qyLnTh(T){const ln=T.thu-T.chi,pc=v=>T.thu?(v*100/T.thu).toLocaleString('vi-VN',{maximumFractionDigits:1})+'%':'',h=v=>v?hpMoney(v):'';
+  return`<h3 style="margin:12px 0 6px">A. TỔNG HỢP</h3><table class="qy-rpt" data-nofix><colgroup><col style="width:6%"><col style="width:40%"><col style="width:14%"><col style="width:14%"><col style="width:14%"><col style="width:12%"></colgroup>
+  <thead><tr><th>STT</th><th>Khoản mục</th><th>Đã TT</th><th>Chưa TT</th><th>Tổng</th><th>Tỷ lệ / Doanh thu</th></tr></thead><tbody>
+  <tr class="qy-rp-sum"><td class="c"><b>I</b></td><td><b>DOANH THU</b></td><td class="n"><b>${hpMoney(T.thu)}</b></td><td></td><td class="n"><b style="color:#1b7a3d">${hpMoney(T.thu)}</b></td><td class="n">${T.thu?'100%':''}</td></tr>
+  ${T.TL.map(([k,v],i)=>`<tr><td class="c">${i+1}</td><td>${esc(k)}</td><td class="n">${hpMoney(v)}</td><td></td><td class="n">${hpMoney(v)}</td><td class="n">${pc(v)}</td></tr>`).join('')}
+  <tr class="qy-rp-sum"><td class="c"><b>II</b></td><td><b>CHI PHÍ</b></td><td class="n"><b>${hpMoney(T.chiDa)}</b></td><td class="n"><b style="color:#b26a00">${hpMoney(T.chiChua)}</b></td><td class="n"><b style="color:#c62828">${hpMoney(T.chi)}</b></td><td class="n">${pc(T.chi)}</td></tr>
+  ${T.CL.map(([k,o],i)=>`<tr><td class="c">${i+1}</td><td>${esc(k)}</td><td class="n">${h(o.da)}</td><td class="n">${o.chua?`<span style="color:#b26a00">${hpMoney(o.chua)}</span>`:''}</td><td class="n">${hpMoney(o.da+o.chua)}</td><td class="n">${pc(o.da+o.chua)}</td></tr>`).join('')}
+  <tr class="qy-rp-cl"><td class="c"><b>III</b></td><td><b>LỢI NHUẬN (I − II)</b></td><td class="n"><b>${hpMoney(T.thu-T.chiDa)}</b></td><td></td><td class="n"><b style="font-size:1.15em;color:${ln<0?'#c62828':'#1b7a3d'}">${hpMoney(ln)}</b></td><td class="n"><b>${pc(ln)}</b></td></tr></tbody></table>
+  <p class="small" style="margin:4px 0 0;font-style:italic">Cột Đã TT của dòng III: lợi nhuận nếu chỉ tính chi phí đã thanh toán.</p><h3 style="margin:14px 0 6px">B. CHI TIẾT GIAO DỊCH</h3>`}
 function qyLnHtml(T,a,b){const sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',ln=T.thu-T.chi,m=(v,c)=>v?`<span style="color:${c}">${hpMoney(v)}</span>`:'',ck=x=>(x.quy||'TM')!=='TM';
   const W=[3.5,7.5,9,0,13,7.5,7,8.5,8.5,8.5,8.5];W[3]=Math.max(14,100-W.reduce((s,x)=>s+x,0));
-  return`<div class="qy-rp"><div class="qy-rp-h"><div><b>${esc(sch.toUpperCase())}</b></div><h2>BÁO CÁO LỢI NHUẬN</h2><div class="qy-rp-s">Từ ngày ${fmtD(a)} đến ngày ${fmtD(b)}</div></div>
+  return`<div class="qy-rp"><div class="qy-rp-h"><div><b>${esc(sch.toUpperCase())}</b></div><h2>BÁO CÁO LỢI NHUẬN</h2><div class="qy-rp-s">Từ ngày ${fmtD(a)} đến ngày ${fmtD(b)}</div></div>${qyLnTh(T)}
   <table class="qy-rpt" data-nofix><colgroup>${W.map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr><th rowspan="2">STT</th><th rowspan="2">Ngày</th><th rowspan="2">Số chứng từ</th><th rowspan="2">Diễn giải</th><th rowspan="2">Người nộp / nhận</th><th rowspan="2">Nguồn</th><th rowspan="2">Thanh toán</th><th colspan="2">Thu</th><th colspan="2">Chi</th></tr>
   <tr><th>TM</th><th>CK</th><th>Đã TT</th><th>Chưa TT</th></tr></thead><tbody>
   ${T.R.length?T.R.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${fmtD(x.d)}</td><td>${esc(x.so)}</td><td>${esc(x.nd)}</td><td>${esc(x.dt)}</td><td class="c">${esc(x.ng)}</td><td class="c">${x.tt==='da'?'Đã TT':'<span style="color:#b26a00">Chưa TT</span>'}</td><td class="n">${m(!ck(x)&&x.thu,'#1b7a3d')}</td><td class="n">${m(ck(x)&&x.thu,'#1b7a3d')}</td><td class="n">${m(x.tt==='da'&&x.chi,'#c62828')}</td><td class="n">${m(x.tt!=='da'&&x.chi,'#b26a00')}</td></tr>`).join('')
@@ -19692,7 +19705,12 @@ async function qyLnXls(){const st=qyS(),dm=qyDm();if(!dm)return;const [a,b]=qyTc
   const L=rows.length,tr=()=>[7,7,8,8,8,8,11,12,12,12,12];
   const sty=[17,2,15,4,4,...T.R.map(()=>[7,7,8,8,8,7,7,10,10,10,10]),tr(),tr(),tr()];
   const merges=[[0,0,0,10],[1,0,1,10],[2,0,2,10],...[0,1,2,3,4,5,6].map(c=>[3,c,4,c]),[3,7,3,8],[3,9,3,10],[L-2,7,L-2,8],[L-2,9,L-2,10],[L-1,0,L-1,6],[L-1,7,L-1,10]];
-  await rkXlsx([{name:'Lợi nhuận',rows,sty,merges,widths:[5,11,13,40,20,11,10,13,13,13,13],freeze:5,printRows:[3,4],landscape:true}],`Bao_cao_loi_nhuan_${a}_${b}.xlsx`)}
+  const pc=v=>T.thu?Math.round(v*1000/T.thu)/10+'%':'',r2=[[sch],['BÁO CÁO LỢI NHUẬN – TỔNG HỢP'],[`Từ ngày ${fmtD(a)} đến ngày ${fmtD(b)}`],['STT','Khoản mục','Đã TT','Chưa TT','Tổng','Tỷ lệ / Doanh thu']],s2=[17,2,15,4],H=[11,11,12,12,12,12],D=[7,8,10,10,10,10];
+  r2.push(['I','DOANH THU',T.thu,'',T.thu,T.thu?'100%':'']);s2.push(H);T.TL.forEach(([k,v],i)=>{r2.push([i+1,k,v,'',v,pc(v)]);s2.push(D)});
+  r2.push(['II','CHI PHÍ',T.chiDa,T.chiChua,T.chi,pc(T.chi)]);s2.push(H);T.CL.forEach(([k,o],i)=>{r2.push([i+1,k,o.da||'',o.chua||'',o.da+o.chua,pc(o.da+o.chua)]);s2.push(D)});
+  r2.push(['III','LỢI NHUẬN (I − II)',T.thu-T.chiDa,'',T.thu-T.chi,pc(T.thu-T.chi)]);s2.push(H);
+  await rkXlsx([{name:'Tổng hợp',rows:r2,sty:s2,merges:[[0,0,0,5],[1,0,1,5],[2,0,2,5]],widths:[6,44,15,15,15,14],freeze:4,printRows:[3,3]},
+    {name:'Chi tiết',rows,sty,merges,widths:[5,11,13,40,20,11,10,13,13,13,13],freeze:5,printRows:[3,4],landscape:true}],`Bao_cao_loi_nhuan_${a}_${b}.xlsx`)}
 function qyRange(st){if(st.bkMode==='ngay')return[st.bkA||hpToday(),st.bkB||hpToday()];const ym=st.bkYm||hpToday().slice(0,7);return[ym+'-01',qyEom(ym)]}
 function qyVBc(){const st=qyS(),dm=qyDm();if(!dm)return'<div class="empty">Đang tải…</div>';const code=st.bkQ||dm.quy[0]?.code||'TM',[a,b]=qyRange(st);
   const q=dm.quy.find(x=>x.code===code)||{};const ms=qyYms(dm.ngayDk||QY_DK0,hpToday()).reverse();
