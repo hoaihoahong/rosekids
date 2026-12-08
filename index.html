@@ -17228,7 +17228,7 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
   // hóa đơn EasyInvoice mới (Kim Vân Phát 04/12/2026): chữ bị tách từng mảnh sát nhau ("H" "ộ" "p", "Ký hi" "ệ" "u") → ghép mảnh liền kề (khoảng cách < 0,2 cỡ chữ) thành một ô
   const rows=L.map(l=>{const a=l.it.sort((p,q)=>p.x-q.x),o=[];for(const i of a){const p=o[o.length-1];if(p&&p.w>0&&i.x-(p.x+p.w)<Math.max(0.6,(i.h||8)*0.2)&&i.x>=p.x){p.s+=i.s;p.w=i.x+i.w-p.x}else o.push({...i})}return o.map(i=>i.s)});
   const all=rows.map(r=>r.join(' ')).join('\n'),g=re=>((all.match(re)||[])[1]||'').trim();
-  if(/THÔNG BÁO TIỀN ĐIỆN/i.test(all)){const D=kpHdDien(all);if(D)return D}
+  if(/THÔNG BÁO TIỀN ĐIỆN/i.test(all)){const D=kpHdDien(all);if(D)return{...D,msts:kpHdMsts(all)}}
   const isN=s=>/^-?[\d.]+(,\d+)?$/.test(s),isT=s=>/^\d+([.,]\d+)?\s*%$/.test(s);
   const lines=[];let last=null,pend=[];
   for(const r of rows){
@@ -17276,7 +17276,9 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
   const mst=(all2.match(/(?:Mã số thuế|MST)\s*:\s*([\d][\d\s-]*)/i)||[])[1]||''; // dòng Mã số thuế đầu tiên là của người bán ("0 3 1 3 5 3 3 0 8 4")
   return{sellerTax:mst.replace(/[^\d-]/g,'').replace(/^-+|-+$/g,''),date:d?`${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`:'',no:g2(/(?:^|\n)Số\s*:\s*0*(\d+)/)||g2(/(?:^|\s)Số\s*:\s*0*(\d+)/),kh:g2(/Ký hiệu\s*:\s*(\S+)/i),
     seller:sel!==sel0?sel:(/HÓA ĐƠN|Ký hiệu/i.test(rows[0]?.join(' ')||'')&&sel)||rows[0]?.join(' ')||'',store:g(/Xuất tại\s*:\s*([^\n]+)/i),...sx,maTc:g2(/Mã tra cứu\s*:\s*(\S+)/i),
-    total:tot?hdNum(tot[3]):tot1?hdNum(tot1[1]):lines.reduce((a,l)=>a+l.after,0),lines}}
+    total:tot?hdNum(tot[3]):tot1?hdNum(tot1[1]):lines.reduce((a,l)=>a+l.after,0),lines,msts:kpHdMsts(all)}}
+// mọi số Mã số thuế ghi trên hóa đơn (người bán, người mua): dòng có nhãn MST / Mã số thuế / Tax code, bỏ khoảng trắng giữa các chữ số ("1 1 0 1 3 4 1 5 1 2"); nhãn đứng riêng thì lấy dòng dưới
+function kpHdMsts(all){const A=String(all||'').split('\n'),o=new Set();A.forEach((x,i)=>{if(!/mã số thuế|\bMST\b|tax\s*code/i.test(x))return;const v=x.replace(/^.*?(mã số thuế|\bMST\b|tax\s*code)/i,'').replace(/\D/g,'');if(v.length>=10)o.add(v.slice(0,14));else{const n=(A[i+1]||'').replace(/\D/g,'');if(n.length>=10&&n.length<=14)o.add(n)}});return[...o]}
 /* thông tin người bán trên hóa đơn (cô yêu cầu 07/12/2026, để tự thêm NCC mới): chỉ đọc phần đầu, trước thông tin người mua.
    Địa chỉ, điện thoại, email, số tài khoản và ngân hàng (mẫu: "Số tài khoản: 0181… - Ngân hàng TMCP Ngoại thương VN (VCB)", "STK: 0602… tại Ngân Hàng Sacombank",
    "Số TK: 6604… - Tại NH:" + dòng dưới "Ngân hàng NN và PTNT", Long Phú Tây ghi số TK ở dòng trên nhãn "0197 040 7000 5958 - Ngân Hàng HD Bank") */
@@ -19030,9 +19032,15 @@ const QY_DIEN_KS=['PB06040065448','PB06040098748'],QY_PL_DIENKS={id:'pl_dienks',
 const qyPlIsDienKs=n=>/^chi phi dien ks$/.test(hpNorm(n).trim());
 const qyPlIsKs=n=>/(^|[^a-z0-9])ks([^a-z0-9]|$)|khach san/.test(hpNorm(n));
 const qyPlKsId=(dm,id)=>!!id&&qyPlIsKs(qyPlNm(dm,id));
-const qyDienKsPl=(H,dm)=>H?.dien&&QY_DIEN_KS.includes(String(H.maKh||'').trim().toUpperCase())?((dm.pl.find(p=>qyPlIsDienKs(p.name))||QY_PL_DIENKS).id):'';
+/* Hóa đơn xuất cho khách sạn (cô yêu cầu 08/12/2026): người mua MST 1101341512 hoặc 1101341512-004 (chi nhánh) → Phân loại chi "Chi phí KS" (danh mục chưa có thì app tự thêm).
+   Báo cáo Lợi nhuận, Thu chi đã bỏ mọi Phân loại chi có chữ "KS" (Chi phí KS, Chi phí điện KS) qua qyPlKsId. */
+const QY_KS_MST='1101341512',QY_PL_KS={id:'pl_ks',name:'Chi phí KS'};
+const qyPlIsChiKs=n=>/^chi phi ks$/.test(hpNorm(n).trim());
+const qyHdKsMua=H=>(H?.msts||[]).some(v=>v.startsWith(QY_KS_MST))&&!String(H?.sellerTax||'').replace(/\D/g,'').startsWith(QY_KS_MST);
+const qyHdKsPl=(H,dm)=>qyHdKsMua(H)?((dm.pl.find(p=>qyPlIsChiKs(p.name))||QY_PL_KS).id):'';
+const qyDienKsPl=(H,dm)=>qyHdKsPl(H,dm)||(H?.dien&&QY_DIEN_KS.includes(String(H.maKh||'').trim().toUpperCase())?((dm.pl.find(p=>qyPlIsDienKs(p.name))||QY_PL_DIENKS).id):'');
 function qyDm(){const d=hpGet('quy_dm',db=>db.doc('quyDm/main'));if(d===undefined)return undefined;
-  let pl=d?.pl?.length?d.pl:QY_PL0;if(!pl.some(p=>qyPlIsDienKs(p.name)))pl=[...pl,QY_PL_DIENKS];
+  let pl=d?.pl?.length?d.pl:QY_PL0;if(!pl.some(p=>qyPlIsDienKs(p.name)))pl=[...pl,QY_PL_DIENKS];if(!pl.some(p=>qyPlIsChiKs(p.name)))pl=[...pl,QY_PL_KS];
   return{ngayDk:d?.ngayDk||QY_DK0,quy:d?.quy?.length?d.quy:QY_QUY0,pl,ncc:Array.isArray(d?.ncc)?d.ncc:QY_NCC0,nccTk:Array.isArray(d?.nccTk)?d.nccTk:[],saved:!!d}}
 const qyChiAll=()=>hpGet('quy_chi',db=>db.collection('quyChi'));
 const qyDonAll=()=>hpGet('quy_don',db=>db.collection('quyDon'));
