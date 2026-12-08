@@ -19015,8 +19015,16 @@ const QY_NCC0=['CO.OP','Huệ Thiên Phú','Kim Vân Phát'];
 // Mua hàng (cô yêu cầu 07/12/2026): Từ ngày, Đến ngày mặc định từ đầu tháng đã chọn đến hôm nay (tháng cũ thì đến cuối tháng)
 const qyKyDef=ym=>{if(!ym)return['',''];const t=hpToday(),e=ym+'-'+String(new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate()).padStart(2,'0');return[ym+'-01',t<e?(t<ym+'-01'?e:t):e]};
 const qyS=()=>S.qy=S.qy||{tym:hpToday().slice(0,7),tq:'',tsrc:'',tqq:'',vf:null,bkQ:'',bkMode:'thang',bkYm:'',bkA:'',bkB:'',ym:hpToday().slice(0,7),fa:qyKyDef(hpToday().slice(0,7))[0],fb:qyKyDef(hpToday().slice(0,7))[1],ncc:'',msel:'',src:'',pl:'',quy:'',tt:'',sel:{},cym:hpToday().slice(0,7),ctt:'',cv:'',cf:null,q:'',ed:null,dm:null,open:'',msg:'',err:'',busy:false};
+/* Hóa đơn điện của khách sạn (cô yêu cầu 08/12/2026): mã KH PB06040065448 (KS Bình Minh), PB06040098748 (KS Sunrise) → Phân loại chi mặc định "Chi phí điện KS".
+   Danh mục Phân loại chi chưa có mục này thì app tự thêm. Báo cáo Thu Chi bỏ các khoản chi có Phân loại chi là chi phí khách sạn (tên có "KS" hoặc "khách sạn"). */
+const QY_DIEN_KS=['PB06040065448','PB06040098748'],QY_PL_DIENKS={id:'pl_dienks',name:'Chi phí điện KS'};
+const qyPlIsDienKs=n=>/^chi phi dien ks$/.test(hpNorm(n).trim());
+const qyPlIsKs=n=>/(^|[^a-z0-9])ks([^a-z0-9]|$)|khach san/.test(hpNorm(n));
+const qyPlKsId=(dm,id)=>!!id&&qyPlIsKs(qyPlNm(dm,id));
+const qyDienKsPl=(H,dm)=>H?.dien&&QY_DIEN_KS.includes(String(H.maKh||'').trim().toUpperCase())?((dm.pl.find(p=>qyPlIsDienKs(p.name))||QY_PL_DIENKS).id):'';
 function qyDm(){const d=hpGet('quy_dm',db=>db.doc('quyDm/main'));if(d===undefined)return undefined;
-  return{ngayDk:d?.ngayDk||QY_DK0,quy:d?.quy?.length?d.quy:QY_QUY0,pl:d?.pl?.length?d.pl:QY_PL0,ncc:Array.isArray(d?.ncc)?d.ncc:QY_NCC0,nccTk:Array.isArray(d?.nccTk)?d.nccTk:[],saved:!!d}}
+  let pl=d?.pl?.length?d.pl:QY_PL0;if(!pl.some(p=>qyPlIsDienKs(p.name)))pl=[...pl,QY_PL_DIENKS];
+  return{ngayDk:d?.ngayDk||QY_DK0,quy:d?.quy?.length?d.quy:QY_QUY0,pl,ncc:Array.isArray(d?.ncc)?d.ncc:QY_NCC0,nccTk:Array.isArray(d?.nccTk)?d.nccTk:[],saved:!!d}}
 const qyChiAll=()=>hpGet('quy_chi',db=>db.collection('quyChi'));
 const qyDonAll=()=>hpGet('quy_don',db=>db.collection('quyDon'));
 const qyKpAll=()=>hpGet('quy_kphd',db=>db.collection('kpHd'));
@@ -19280,7 +19288,7 @@ function qyHdApply(x,H,sup,dm){const ncc=sup?.name||String(H.seller||H.store||''
     x.lines=H.lines.map(l=>{const amt=Math.round(+l.amt||0),ck=Math.round(+l.ck||0),after=Math.round(+l.after||0)||amt-ck;return{ma:l.code||'',name:String(l.name||'').trim(),unit:l.unit||'',qty:+l.qty||0,qtyNhan:+l.qty||0,price:+l.price||0,amt,ck,vat:+l.tax||0,tienVat:after-amt+ck,hd:1}});
     x.ck=x.lines.reduce((s,l)=>s+l.ck,0);delete x.ckTx;delete x.tienTx;
     // Diễn giải (cô yêu cầu 08/12/2026): chỉ ghi Mua hàng {tên viết tắt NCC}; Quỹ chi theo Hình thức TT của NCC ở danh mục (qyNccFill)
-    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc].filter(Boolean).join(' ');if(H.nd)x.nd=H.nd;{const r=qyNccRule(ncc,sup);if(r.pl)x.pl=r.pl;if(r.nv)x.nvMua=r.nv}return x}
+    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc].filter(Boolean).join(' ');if(H.nd)x.nd=H.nd;{const r=qyNccRule(ncc,sup);if(r.pl)x.pl=r.pl;if(r.nv)x.nvMua=r.nv}{const k=qyDienKsPl(H,dm);if(k)x.pl=k}return x}
 /* NCC chưa có trong danh mục Nhà cung cấp (cô yêu cầu 07/12/2026): tự thêm mới từ thông tin người bán trên hóa đơn: tên, MST, địa chỉ, điện thoại, email,
    số TK, ngân hàng, Tên TK (tên người bán viết hoa không dấu); Trạng thái Đang GD, Hình thức TT CK HDB; Mã NCC tiếp theo; kèm file hóa đơn làm Mẫu hóa đơn.
    cache: các NCC vừa thêm trong cùng lượt tải (danh sách NCC chưa kịp cập nhật) */
@@ -19312,7 +19320,7 @@ async function qyHdMulti(files){const st=qyS(),dm=qyDm();if(!dm||st.busy||st.ed|
       const dup=(H.dien?(qyOrders()||[]).find(o=>!o.an&&o.nd===x.nd&&qyK(o.ncc)===qyK(x.ncc))||R.find(r=>r.ok&&r.nd===x.nd):qyHdDup(H.no,x.ncc,'')||R.find(r=>r.ok&&r.no&&String(r.no).replace(/^0+/,'')===String(H.no).replace(/^0+/,'')&&qyK(r.ncc)===qyK(x.ncc)));
       if(dup){R.push({f:f.name,ncc:x.ncc,no:H.no,ngay:H.date,skip:1,msg:`Đã có ở đơn ${dup.so||''}, bỏ qua`});continue}
       if(!String(x.ncc||'').trim())throw new Error('không đọc được tên nhà cung cấp');
-      x.pl=qyNccRule(x.ncc,sup).pl||plOf(x.ncc);const ck=x.ck,tien=qyTot(x).tong;if(!(tien>0))throw new Error('tổng tiền bằng 0');
+      x.pl=qyDienKsPl(H,dm)||qyNccRule(x.ncc,sup).pl||plOf(x.ncc);const ck=x.ck,tien=qyTot(x).tong;if(!(tien>0))throw new Error('tổng tiền bằng 0');
       const e={x:{...x,att:[]},_new:[]};await qyAttRead([f],e);
       const ref=S.db.collection('quyDon').doc(),at=new Date().toISOString();
       const d={src:'tay',ngay:x.ngay,so:qyNoNext('MH',x.ngay,used),tien,ck,lines:x.lines,tt:'chua',pc:'',...W,at,created:at};for(const k of QY_TXT)d[k]=String(x[k]??'').trim();if(!d.quy)d.quy='TM';
@@ -19567,8 +19575,10 @@ function qyBook(dm,code,a,b){const q=dm.quy.find(x=>x.code===code)||{},dk=dm.nga
 const qyEom=ym=>ym+'-'+String(new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate()).padStart(2,'0');
 /* ---- Báo cáo Thu Chi (cô yêu cầu 08/12/2026): từ ngày … đến ngày; mỗi phiếu thu, phiếu chi một dòng, cột Chi tách theo quỹ (TM, VCB, HDB).
    Lấy như Sổ quỹ: phiếu thu (trừ phiếu học phí Chưa TT), phiếu chi Đã TT theo ngày thanh toán; không tính phiếu đã ẩn. */
-function qyTcRows(dm,a,b){const V=qyVouch();if(!V)return undefined;const Q=dm.quy.map(q=>q.code),out=[];
-  for(const v of V){if(v.an)continue;const quy=v.quy||'TM',nd=v.lyDo||v.nd||'',dt=v.loai==='thu'?(v.nguoi||v.tenDt||''):qyChiNguoi(v);
+function qyTcRows(dm,a,b){const V=qyVouch(),A=qyOrders();if(!V||!A)return undefined;const Q=dm.quy.map(q=>q.code),out=[];
+  // bỏ chi phí khách sạn: phiếu chi có Phân loại chi KS thì bỏ cả phiếu; phiếu chi mua hàng thì trừ các đơn có Phân loại chi KS
+  const ksTru=v=>v.loai==='thu'?0:v.pl?(qyPlKsId(dm,v.pl)?+v.tien||0:0):v.src==='mua'?qyChiDons(v,A).filter(x=>qyPlKsId(dm,x.pl)).reduce((s,x)=>s+(+x.tien||0),0):0;
+  for(const v0 of V){if(v0.an)continue;const tr=ksTru(v0);if(tr&&tr>=(+v0.tien||0))continue;const v=tr?{...v0,tien:(+v0.tien||0)-tr}:v0;const quy=v.quy||'TM',nd=v.lyDo||v.nd||'',dt=v.loai==='thu'?(v.nguoi||v.tenDt||''):qyChiNguoi(v);
     if(v.loai==='thu'){if(v.tt==='chua')continue;const d=v.src==='hp'&&v.ngayTT||v.ngay;if(d>=a&&d<=b)out.push({d,so:v.so||'',nd,dt,quy,thu:+v.tien||0,chi:0})}
     else if(v.tt==='da'){const d=v.ngayTT||v.ngay;if(d>=a&&d<=b)out.push({d,so:v.so||'',nd,dt,quy,thu:0,chi:+v.tien||0})}}
   out.sort((p,q)=>p.d.localeCompare(q.d)||(q.thu-p.thu)||String(p.so).localeCompare(String(q.so)));
