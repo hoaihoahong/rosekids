@@ -19068,7 +19068,7 @@ function qyOrders(){const dm=qyDm(),D=qyDonAll(),K=qyKpAll(),N=qyKhoAll();if(dm=
 const qyNccKey=x=>{const s=qySupByCode(x.maNcc)||qySupOf(x.ncc);return s?'s:'+s.id:'n:'+qyK(x.ncc)};
 function qyNccOpts(A){const M=new Map();const vt=s=>String(s.vt||'').trim()||s.name;// chỉ hiện Tên viết tắt của NCC (cô yêu cầu 08/12/2026); NCC chưa có tên viết tắt thì hiện tên đầy đủ
   for(const s of kpSupsOn())if(s.name)M.set('s:'+s.id,vt(s));
-  for(const x of A){if(!x.ncc||x.an)continue;const k=qyNccKey(x);if(M.has(k))continue;const s=k.startsWith('s:')?(kpSups()||[]).find(o=>'s:'+o.id===k):null;M.set(k,s?vt(s)+' (đã ngừng GD)':x.ncc+' (chưa có trong danh mục NCC)')}
+  for(const x of A){if(!x.ncc||x.an)continue;const k=qyNccKey(x);if(M.has(k))continue;const s=k.startsWith('s:')?(kpSups()||[]).find(o=>'s:'+o.id===k):null;M.set(k,s?vt(s)+' (đã ngừng GD)':(x.ncc.length>24?x.ncc.slice(0,24).trim()+'…':x.ncc)+' (chưa có DM)')}
   return[...M.entries()].sort((a,b)=>a[1].localeCompare(b[1],'vi'))}
 const qyInKy=x=>{const st=qyS(),d=String(x.ngay||'');return(!st.ym||ymOf(d)===st.ym)&&(!st.fa||d>=st.fa)&&(!st.fb||d<=st.fb)&&(!st.ncc||qyNccKey(x)===st.ncc)};
 // nhãn kỳ ngắn cho ô Tổng tiền mua: Tháng 12/2026 (01/12 – 08/12)
@@ -19367,7 +19367,7 @@ async function qyDel(id,restore){const st=qyS(),x=(qyOrders()||[]).find(o=>o.id=
     st.err=''}catch(er){console.warn(er);st.err=qyErr(er)}render()}
 // Xuất Excel danh sách đơn hàng theo bộ lọc, định dạng bằng hàm chung rkXlsx
 async function qyXls(){const st=qyS(),dm=qyDm(),A=qyOrders();if(!dm||!A)return;const F=qyFilter(A),tot=F.reduce((s,x)=>s+(+x.tien||0),0);
-  const sub=[qyKyLabel(),st.ncc?'Nhà cung cấp: '+((qyNccOpts(A).find(o=>o[0]===st.ncc)||[])[1]||'').replace(/ \((đã ngừng GD|chưa có trong danh mục NCC)\)$/,''):'',st.pl?'Phân loại: '+(st.pl==='_'?'(Chưa phân loại)':qyPlName(dm,st.pl)):'',st.quy?'Quỹ chi: '+st.quy:'',st.src==='kp'?'Từ hóa đơn Thực đơn ngày':st.src==='kho'?'Từ phiếu Nhập kho':st.src==='tay'?'Nhập tay':st.src==='an'?'Đơn đã xóa':''].filter(Boolean).join(' · ');
+  const sub=[qyKyLabel(),st.ncc?'Nhà cung cấp: '+((qyNccOpts(A).find(o=>o[0]===st.ncc)||[])[1]||'').replace(/ \((đã ngừng GD|chưa có DM)\)$/,''):'',st.pl?'Phân loại: '+(st.pl==='_'?'(Chưa phân loại)':qyPlName(dm,st.pl)):'',st.quy?'Quỹ chi: '+st.quy:'',st.src==='kp'?'Từ hóa đơn Thực đơn ngày':st.src==='kho'?'Từ phiếu Nhập kho':st.src==='tay'?'Nhập tay':st.src==='an'?'Đơn đã xóa':''].filter(Boolean).join(' · ');
   const sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',H1=['STT','Ngày','Số đơn hàng','Số hóa đơn','Mã NCC','Nhà cung cấp','Mã số thuế','Diễn giải','Phân loại chi','Quỹ chi','Số tiền','Thanh toán','Nguồn','Người ghi'];
   const r1=[[sch],['DANH SÁCH ĐƠN HÀNG MUA'],[sub],H1,...F.map((x,i)=>[i+1,fmtD(x.ngay),x.so||'',x.soHd||'',x.maNcc||(qySupOf(x.ncc)||{}).code||'',x.ncc||'',x.mst||'',x.nd||'',qyPlName(dm,x.pl),qyQuyName(dm,x.quy),+x.tien||0,qyTt(x)==='da'?'Đã TT':'Chưa TT',qyDonSrc(x),gvAb(x.byName)]),['Tổng cộng','','','','','','','','','',tot,'','','']];
   const s1=[17,2,15,4,...F.map(()=>[7,7,7,8,7,8,7,8,8,7,10,7,7,8]),[11,11,11,11,11,11,11,11,11,11,12,11,11,11]];
@@ -19511,7 +19511,7 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
   const tb=`<section class="sheet qy-tb"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
     <button class="btn pri" data-qy="vAdd" data-k="chi"${dis(!ed,'Đang mở phiếu: Cất hoặc Hủy trước')}>+ Thêm</button>
     ${an?`<button class="btn ok" data-qy="vRestore" data-id="${esc(sel?.id||'')}"${dis(sel&&own&&!ed,why(sel))}>Khôi phục</button>`:`
-    <button class="btn" data-qy="vEdit" data-id="${esc(sel?.id||'')}"${dis(sel&&own&&!ed,ed?'Đang mở phiếu':why(sel))}>✏️ Sửa</button>
+    <button class="btn" data-qy="vEdit" data-id="${esc(sel?.id||'')}"${dis(sel&&qyCanEd(sel)&&!ed,ed?'Đang mở phiếu':!sel?noSel:qyNoEd(sel))}>✏️ Sửa</button>
     <button class="btn warn" data-qy="${sel?.src==='mua'?'cDel':'vDel'}" data-id="${esc(sel?.id||'')}"${dis(sel&&own&&!ed&&sel.src!=='kc'&&!muaDa,sel&&sel.src==='kc'?'Phiếu lấy từ Kết chuyển quỹ: sửa ở tab Kết chuyển HP':muaDa?'Phiếu đã TT: Hủy xác nhận trước':ed?'Đang mở phiếu':why(sel))}>🗑 Xóa</button>
     ${sel&&sel.src!=='kc'?(sel.tt==='da'?`<button class="btn" data-qy="cUndo" data-id="${esc(sel.id)}"${dis(canTT&&!st.busy&&!ed,'Chỉ thủ quỹ '+tqN+' hủy xác nhận được')}>Hủy xác nhận</button>`:`<button class="btn ok" data-qy="cPay" data-id="${esc(sel.id)}"${dis(canTT&&!st.busy&&!ed,'Chỉ thủ quỹ '+tqN+' xác nhận được')}>✔ Xác nhận TT</button>`):''}`}
     <span class="qy-sep"></span><button class="btn" data-qy="vCancel"${dis(ed,'Chưa mở phiếu nào')}>Hủy</button><button class="btn pri" data-qy="vSave"${dis(ed&&!st.busy,'Chưa mở phiếu nào')}>💾 Cất</button>
@@ -19664,6 +19664,10 @@ const QY_SRCN={kc:'Kết chuyển quỹ',hp:'Thu HP tiền mặt',hpck:'Thu HP c
 // Quyền phiếu thu (cô yêu cầu 06/12/2026): chỉ người tạo giao dịch được Sửa, Xóa, Ẩn. Phiếu Thu HP tiền mặt chưa xác nhận: người thu tiền
 const qyOwn=v=>!!v&&(v.src==='hp'&&v.tt==='chua'&&!v.by?gvSame(v.hpFrom,qyMe()):v.by?v.by===S.meId:gvSame(v.byName,qyMe()));
 const qyNoOwn=v=>`Chỉ người tạo phiếu (${gvAb(v.src==='hp'&&v.tt==='chua'&&!v.by?v.hpFrom:v.byName)||'không rõ'}) được sửa, xóa, ẩn.`;
+// quyền Sửa (cô chốt 08/12/2026): ai vào được chức năng cũng Xem được mọi phiếu; phiếu Nhập tay chỉ người tạo được Sửa;
+// phiếu tự động từ phân hệ khác (đơn mua hàng, Thu học phí, Kết chuyển quỹ) thì ai cũng Sửa được các ô cho phép như hiện nay
+const qyCanEd=v=>!!v&&(v.src==='tay'?qyOwn(v):true);
+const qyNoEd=v=>`Phiếu nhập tay: chỉ người tạo phiếu (${gvAb(v.byName)||'không rõ'}) được sửa. Cô bấm đúp vào dòng để xem chi tiết.`;
 // Đính kèm file của phiếu thu: mỗi tệp ≤ 700 KB lưu riêng quyDm/att_{id} = {name,type,size,b64,v,at,by}; phiếu chỉ giữ att:[{id,name,type,size}]
 const QY_ATTMAX=700*1024;
 const qyAE=()=>{const st=qyS();return st.tab==='muahang'?st.ed:st.vf};
@@ -19741,8 +19745,8 @@ function qyChiPre(x){const dm=qyDm(),A=qyOrders()||[];if(!x.lyDo&&x.nd)x.lyDo=x.
 function qyVVForm(dm){const st=qyS(),e=st.vf;if(!e)return'';return e.x.loai==='thu'?qyVVFormThu(dm):qyVVFormChi(dm)}
 const QY_VTXT=['loaiPh','maDt','tenDt','nguoi','diaChi','nv','lyDo','kemTheo','ngayHt','pl','thuQuy'];
 async function qyVSave(next){const st=qyS(),e=st.vf;if(!e||e.ro)return;const x=e.x,T=v=>String(v??'').trim(),W=tuWho(),at=new Date().toISOString(),dm=qyDm(),thuA=x.loai==='thu';
-  if(e.id&&!qyOwn(x)){e.err=qyNoOwn(x);render();return}const wasEd=!!e.id;
-  try{if(x.src!=='tay'){st.busy=true;render();if(x.loai==='chi'&&T(x.nguoi))x.tenDt=x.nguoi;const d={...W,at};for(const f of QY_VTXT)d[f]=T(x[f]);if(x.loai==='chi'&&T(x.ngay))d.ngayHt=x.ngay;d.att=await qyAttSave(e,x.id);x.att=d.att;
+  if(e.id&&!qyCanEd(x)){e.err=qyNoEd(x);render();return}const wasEd=!!e.id;
+  try{if(x.src!=='tay'){st.busy=true;render();if(x.loai==='chi'&&T(x.nguoi))x.tenDt=x.nguoi;const d={...(x.by||x.byName||x.src==='hp'?{}:W),at,...(x.by||x.byName?{upd:at,updBy:W.byName}:{})};for(const f of QY_VTXT)d[f]=T(x[f]);if(x.loai==='chi'&&T(x.ngay))d.ngayHt=x.ngay;d.att=await qyAttSave(e,x.id);x.att=d.att;
       if(x.src==='kc'||x.src==='hp'){d.src=x.src;d.loai=x.loai;d.an=0;if(!x.so)d.so=qyVNo(x.loai,x.ngay)}else if(T(x.ngay))d.ngay=x.ngay;
       // phiếu chi gom từ đơn mua hàng còn Chưa TT: cô đổi được Quỹ chi (06/12/2026)
       if(x.src==='mua'&&x.loai==='chi'&&x.tt!=='da'&&T(x.quy))d.quy=T(x.quy);
@@ -19825,7 +19829,7 @@ function qyVThu(){const st=qyS(),dm=qyDm(),V=qyVouch();if(!dm||!V)return'<div cl
   const tb=`<section class="sheet qy-tb"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
     <button class="btn pri" data-qy="vAdd" data-k="thu"${dis(!ed,'Đang mở phiếu: Cất hoặc Hủy trước')}>+ Thêm</button>
     ${an?`<button class="btn ok" data-qy="vRestore" data-id="${esc(sel?.id||'')}"${dis(sel&&own&&!ed,why(sel))}>Khôi phục</button>`:`
-    <button class="btn" data-qy="vEdit" data-id="${esc(sel?.id||'')}"${dis(sel&&own&&!ed,ed?'Đang mở phiếu':why(sel))}>✏️ Sửa</button>
+    <button class="btn" data-qy="vEdit" data-id="${esc(sel?.id||'')}"${dis(sel&&qyCanEd(sel)&&!ed,ed?'Đang mở phiếu':!sel?noSel:qyNoEd(sel))}>✏️ Sửa</button>
     <button class="btn warn" data-qy="vDel" data-id="${esc(sel?.id||'')}"${dis(sel&&own&&!ed&&!['kc','hp'].includes(sel.src),sel&&['kc','hp'].includes(sel.src)?'Phiếu lấy từ Thu học phí, Kết chuyển quỹ: không xóa ở đây':ed?'Đang mở phiếu':why(sel))}>🗑 Xóa</button>
     `}
     <span class="qy-sep"></span><button class="btn" data-qy="vCancel"${dis(st.vf,'Chưa mở phiếu nào')}>${st.vf?.ro?'Đóng xem':'Hủy'}</button><button class="btn pri" data-qy="vSave"${dis(ed&&!st.busy,'Chưa mở phiếu nào')}>💾 Cất</button>
@@ -19890,7 +19894,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]'
   if(a==='attViewD'){const v=(qyOrders()||[]).find(o=>o.id===id),x=(v?.att||[]).find(z=>z.id===b.dataset.a);if(x)qyAttOpen(x);return}
   if(a==='kyClr'){[st.fa,st.fb]=qyKyDef(st.ym);st.ncc='';render();return}
   if(a==='attView'){const v=(qyVouch()||[]).find(o=>o.id===id),x=(v?.att||[]).find(z=>z.id===b.dataset.a);if(x)qyAttOpen(x);return}
-  if(a==='vEdit'||a==='vDel'||a==='vRestore'||a==='vHide'){const v=(qyVouch()||[]).find(o=>o.id===id);if(!v)return;if(!qyOwn(v)){toast(qyNoOwn(v));return}
+  if(a==='vEdit'||a==='vDel'||a==='vRestore'||a==='vHide'){const v=(qyVouch()||[]).find(o=>o.id===id);if(!v)return;if(a==='vEdit'?!qyCanEd(v):!qyOwn(v)){toast(a==='vEdit'?qyNoEd(v):qyNoOwn(v));return}
     if(a==='vEdit'){const x=JSON.parse(JSON.stringify(v));if(x.loai!=='thu')qyChiPre(x);st.vf={id,x};render.drop='qyV_';st.cv='';st.cf=null;st.msg='';render();scrollTo({top:0,behavior:'smooth'})}else qyVDel(v,a==='vRestore',a==='vHide');return}
   if(a==='vCancel'){st.vf=null;render();return}
   if(a==='vXn'||a==='vXnX'){const v=(qyVouch()||[]).find(o=>o.id===id);if(v)qyHpXn(v,a==='vXnX');return}
@@ -19979,7 +19983,7 @@ document.addEventListener('click',e=>{if(S.view!=='quy')return;const r=e.target.
   if(st.cv){st.cv=id;st.cf=null}
   if(st.vf?.ro){const v=(qyVouch()||[]).find(o=>o.id===id);if(v){st.vf={id:v.id,x:JSON.parse(JSON.stringify(v)),ro:1};render.drop='qyV_'}}
   // form Sửa đang mở thì cũng đổi theo dòng vừa chọn (cô yêu cầu 07/12/2026); phiếu không phải của cô thì mở chỉ xem. Form Thêm mới đang gõ thì giữ nguyên
-  else if(st.vf?.id&&st.vf.id!==id&&!st.busy){const v=(qyVouch()||[]).find(o=>o.id===id);if(v){const x=JSON.parse(JSON.stringify(v));if(qyOwn(v)){if(x.loai!=='thu')qyChiPre(x);st.vf={id,x};st.cv='';st.cf=null}else if(x.loai!=='thu'){st.vf=null;st.cv=id;st.cf=null}else st.vf={id,x,ro:1};render.drop='qyV_'}}
+  else if(st.vf?.id&&st.vf.id!==id&&!st.busy){const v=(qyVouch()||[]).find(o=>o.id===id);if(v){const x=JSON.parse(JSON.stringify(v));if(qyCanEd(v)){if(x.loai!=='thu')qyChiPre(x);st.vf={id,x};st.cv='';st.cf=null}else if(x.loai!=='thu'){st.vf=null;st.cv=id;st.cf=null}else st.vf={id,x,ro:1};render.drop='qyV_'}}
   render()});
 document.addEventListener('dblclick',e=>{if(S.view!=='quy')return;const r=e.target.closest('tr[data-qyrow]');if(!r||e.target.closest('input,button'))return;const st=qyS();if(st.vf&&!st.vf.ro)return;const v=(qyVouch()||[]).find(o=>o.id===r.dataset.qyrow);if(!v)return;
   st.tsel=v.id;if(v.loai==='chi'){st.cv=st.cv===v.id?'':v.id;st.cf=null;render();return}
