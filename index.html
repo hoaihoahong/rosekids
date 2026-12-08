@@ -17197,6 +17197,17 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-kbx]');if(
 const kpR3=x=>Math.round((+x||0)*1000)/1000;
 const kpMap=()=>{const d=kpDoc('map');if(d===undefined)return undefined;const c=kpMap.c;if(c&&c.src===d?.json)return c.v;let v={};try{v=JSON.parse(d?.json||'{}')}catch(e){}kpMap.c={src:d?.json,v};return v};
 const kpHdOf=iso=>hpGet('kphd_'+iso,db=>db.collection('kpHd').where('date','==',iso));
+// Thông báo tiền điện của Điện lực Tây Ninh (EVNSPC, cô gửi 3 mẫu 08/12/2026): không có bảng hàng, chỉ lấy dòng Tổng cộng tiền thanh toán;
+// Diễn giải theo Mã khách hàng + Kỳ hóa đơn: PB06040098748 Sunrise, PB06040065449 Hoa Hồng, PB06040065448 Bình Minh (vd "Sunrise Tháng 11/2026")
+const KP_DIEN_KH={'06040098748':'Sunrise','06040065449':'Hoa Hồng','06040065448':'Bình Minh'};
+function kpHdDien(all){const n=v=>hdNum(v||'0'),m=re=>all.match(re),tot=n((m(/Tổng cộng tiền thanh toán[^\d\n]*([\d.,]+)/i)||m(/Số tiền thanh toán\s*([\d.,]+)\s*đồng/i)||[])[1]);if(!(tot>0))return null;
+  const kh=((m(/\b(P?B\d{10,13})\b/)||[])[1]||'').trim(),ky=m(/Kỳ hóa đơn\s*:\s*Tháng\s*(\d{1,2})\s*\/\s*(\d{4})/i),kyT=ky?`Tháng ${+ky[1]}/${ky[2]}`:'';
+  const ten=KP_DIEN_KH[(kh.match(/\d{11}$/)||[''])[0]]||'',nd=[ten||('Tiền điện'+(kh?' '+kh:'')),kyT].filter(Boolean).join(' ');
+  const d=m(/Ngày ký\s*:\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/i),date=d?`${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`:ky?`${ky[2]}-${String(+ky[1]).padStart(2,'0')}-${String(new Date(+ky[2],+ky[1],0).getDate()).padStart(2,'0')}`:'';
+  const ct=n((m(/Tổng tiền điện chưa thuế[^\d\n]*([\d.,]+)/i)||[])[1]),vat=n((m(/Thuế GTGT\s*\(đồng\)\s*([\d.,]+)/i)||[])[1]),ts=+((m(/Thuế suất GTGT\s*(\d+)\s*%/i)||[])[1]||0),kwh=((m(/Tổng điện năng tiêu thụ\s*\(kWh\)\s*([\d.,]+)/i)||[])[1]||'');
+  const ok=ct>0&&Math.abs(ct+vat-tot)<=1,name=`Tiền điện ${ten||kh} ${kyT}${kwh?' ('+kwh+' kWh)':''}`.replace(/\s+/g,' ').trim();
+  return{sellerTax:((m(/MST\s*:\s*([\d-]+)/)||[])[1]||'').replace(/^-+|-+$/g,''),date,no:'',kh:'',seller:((m(/(CÔNG TY ĐIỆN LỰC(?: [^\s\d:]+)+)/)||[])[1]||'Công ty Điện lực').trim(),store:'',maKh:kh,ky:kyT,nd,dien:1,total:tot,
+    lines:[{code:'',name,unit:'Tháng',qty:1,price:ok?ct:tot,amt:ok?ct:tot,ck:0,tax:ok?ts:0,after:tot}]}}
 async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa tải được thư viện đọc PDF');
   const pdf=await pdfjsLib.getDocument({data:await file.arrayBuffer()}).promise,items=[];
   for(let pn=1;pn<=pdf.numPages;pn++){const pg=await pdf.getPage(pn),tc=await pg.getTextContent();tc.items.forEach(it=>{const s=it.str.trim();if(s)items.push({s,x:it.transform[4],w:+it.width||0,h:+it.height||Math.abs(it.transform[3])||8,y:it.transform[5]+(pdf.numPages-pn)*10000})})}
@@ -17204,6 +17215,7 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
   // hóa đơn EasyInvoice mới (Kim Vân Phát 04/12/2026): chữ bị tách từng mảnh sát nhau ("H" "ộ" "p", "Ký hi" "ệ" "u") → ghép mảnh liền kề (khoảng cách < 0,2 cỡ chữ) thành một ô
   const rows=L.map(l=>{const a=l.it.sort((p,q)=>p.x-q.x),o=[];for(const i of a){const p=o[o.length-1];if(p&&p.w>0&&i.x-(p.x+p.w)<Math.max(0.6,(i.h||8)*0.2)&&i.x>=p.x){p.s+=i.s;p.w=i.x+i.w-p.x}else o.push({...i})}return o.map(i=>i.s)});
   const all=rows.map(r=>r.join(' ')).join('\n'),g=re=>((all.match(re)||[])[1]||'').trim();
+  if(/THÔNG BÁO TIỀN ĐIỆN/i.test(all)){const D=kpHdDien(all);if(D)return D}
   const isN=s=>/^-?[\d.]+(,\d+)?$/.test(s),isT=s=>/^\d+([.,]\d+)?\s*%$/.test(s);
   const lines=[];let last=null,pend=[];
   for(const r of rows){
@@ -19255,7 +19267,7 @@ function qyHdApply(x,H,sup,dm){const ncc=sup?.name||String(H.seller||H.store||''
     x.lines=H.lines.map(l=>{const amt=Math.round(+l.amt||0),ck=Math.round(+l.ck||0),after=Math.round(+l.after||0)||amt-ck;return{ma:l.code||'',name:String(l.name||'').trim(),unit:l.unit||'',qty:+l.qty||0,qtyNhan:+l.qty||0,price:+l.price||0,amt,ck,vat:+l.tax||0,tienVat:after-amt+ck,hd:1}});
     x.ck=x.lines.reduce((s,l)=>s+l.ck,0);delete x.ckTx;delete x.tienTx;
     // Diễn giải (cô yêu cầu 08/12/2026): chỉ ghi Mua hàng {tên viết tắt NCC}; Quỹ chi theo Hình thức TT của NCC ở danh mục (qyNccFill)
-    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc].filter(Boolean).join(' ');return x}
+    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc].filter(Boolean).join(' ');if(H.nd)x.nd=H.nd;return x}
 /* NCC chưa có trong danh mục Nhà cung cấp (cô yêu cầu 07/12/2026): tự thêm mới từ thông tin người bán trên hóa đơn: tên, MST, địa chỉ, điện thoại, email,
    số TK, ngân hàng, Tên TK (tên người bán viết hoa không dấu); Trạng thái Đang GD, Hình thức TT CK HDB; Mã NCC tiếp theo; kèm file hóa đơn làm Mẫu hóa đơn.
    cache: các NCC vừa thêm trong cùng lượt tải (danh sách NCC chưa kịp cập nhật) */
@@ -19283,7 +19295,8 @@ async function qyHdMulti(files){const st=qyS(),dm=qyDm();if(!dm||st.busy||st.ed|
     try{const H=await kpHdPdf(f);if(!H.lines.length)throw new Error('không thấy dòng hàng nào trong file (mẫu hóa đơn này app chưa đọc được)');
       const tk=v=>String(v||'').replace(/\D/g,'');let sup=qyHdSup(H)||NS.find(o=>tk(H.sellerTax)&&tk(o.tax)===tk(H.sellerTax)||kpSupK(o.name)===kpSupK(H.seller||''));const x0=qyHdApply(qyBlank(),H,sup,dm);
       if(!sup&&!qyHdDup(H.no,x0.ncc,''))sup=await qyHdNewSup(H,f,NS);const x=sup?qyHdApply(qyBlank(),H,sup,dm):x0;
-      const dup=qyHdDup(H.no,x.ncc,'')||R.find(r=>r.ok&&r.no&&String(r.no).replace(/^0+/,'')===String(H.no).replace(/^0+/,'')&&qyK(r.ncc)===qyK(x.ncc));
+      // thông báo tiền điện không có số hóa đơn: coi là trùng khi đã có đơn cùng NCC, cùng Diễn giải (vd Sunrise Tháng 11/2026)
+      const dup=(H.dien?(qyOrders()||[]).find(o=>!o.an&&o.nd===x.nd&&qyK(o.ncc)===qyK(x.ncc))||R.find(r=>r.ok&&r.nd===x.nd):null)||qyHdDup(H.no,x.ncc,'')||R.find(r=>r.ok&&r.no&&String(r.no).replace(/^0+/,'')===String(H.no).replace(/^0+/,'')&&qyK(r.ncc)===qyK(x.ncc));
       if(dup){R.push({f:f.name,ncc:x.ncc,no:H.no,ngay:H.date,skip:1,msg:`Đã có ở đơn ${dup.so||''}, bỏ qua`});continue}
       if(!String(x.ncc||'').trim())throw new Error('không đọc được tên nhà cung cấp');
       x.pl=plOf(x.ncc);const ck=x.ck,tien=qyTot(x).tong;if(!(tien>0))throw new Error('tổng tiền bằng 0');
@@ -19292,7 +19305,7 @@ async function qyHdMulti(files){const st=qyS(),dm=qyDm();if(!dm||st.busy||st.ed|
       const d={src:'tay',ngay:x.ngay,so:qyNoNext('MH',x.ngay,used),tien,ck,lines:x.lines,tt:'chua',pc:'',...W,at,created:at};for(const k of QY_TXT)d[k]=String(x[k]??'').trim();if(!d.quy)d.quy='TM';
       d.att=await qyAttSave(e,ref.id);await ref.set(d);
       const sum=tien,note=[!sup?'Chưa có NCC này trong danh mục Nhà cung cấp':sup._new?`Đã thêm NCC mới ${sup.code}${sup.stk?' (TK '+sup.stk+(sup.bank?' '+sup.bank:'')+')':' (hóa đơn không ghi số TK)'}`:'',!d.pl?'Chưa có Phân loại chi':'',H.total&&Math.abs(sum-H.total)>2?`Cộng các dòng khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ`:''].filter(Boolean).join('; ');
-      R.push({f:f.name,id:ref.id,so:d.so,ncc:d.ncc,no:H.no,ngay:d.ngay,n:x.lines.length,tien,ok:1,msg:note})}
+      R.push({f:f.name,id:ref.id,so:d.so,ncc:d.ncc,nd:d.nd,no:H.no,ngay:d.ngay,n:x.lines.length,tien,ok:1,msg:note})}
     catch(er){console.warn(er);R.push({f:f.name,err:1,msg:'Chưa đọc được: '+(er?.message||er)})}}
   st.busy=false;st.hdProg='';const ok=R.filter(r=>r.ok).length;st.msg=`Đã tải ${ok}/${files.length} hóa đơn thành đơn mua hàng.${NS.length?` Đã thêm ${NS.length} nhà cung cấp mới vào danh mục Nhà cung cấp (Đang GD, CK HDB), cô kiểm tra lại thông tin.`:''}${R.some(r=>r.err)?' Có file chưa đọc được, cô xem bảng kết quả.':''}`;if(ok===1)st.msel=R.find(r=>r.ok).id;render()}
 function qyVHdRes(){const st=qyS(),R=st.hdRes;if(st.hdProg)return`<section class="sheet"><p class="qy-msg" style="margin:0">${esc(st.hdProg)}</p></section>`;if(!R?.length)return'';
