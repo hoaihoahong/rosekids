@@ -19044,6 +19044,8 @@ function qyOrders(){const dm=qyDm(),D=qyDonAll(),K=qyKpAll(),N=qyKhoAll();if(dm=
   return[...auto,...kho,...tay].sort((a,b)=>String(b.ngay).localeCompare(String(a.ngay))||String(b.soHd).localeCompare(String(a.soHd)))}
 // kỳ xem của Mua hàng (cô yêu cầu 06/12/2026): Tháng, rồi Từ ngày … Đến ngày (trong tháng đã chọn, hoặc bất kỳ khi chọn Tất cả các tháng), Nhà cung cấp
 const qyInKy=x=>{const st=qyS(),d=String(x.ngay||'');return(!st.ym||ymOf(d)===st.ym)&&(!st.fa||d>=st.fa)&&(!st.fb||d<=st.fb)&&(!st.ncc||qyK(x.ncc)===st.ncc)};
+// nhãn kỳ ngắn cho ô Tổng tiền mua: Tháng 12/2026 (01/12 – 08/12)
+const qyKyGon=()=>{const st=qyS(),d=v=>v?fmtD(v).slice(0,5):'…',r=st.fa||st.fb?d(st.fa)+' – '+d(st.fb):'';return st.ym?'Tháng '+ymLabel(st.ym)+(r?' ('+r+')':''):r?(st.fa?fmtD(st.fa):'…')+' – '+(st.fb?fmtD(st.fb):'…'):'Tất cả các tháng'};
 const qyKyLabel=()=>{const st=qyS(),r=st.fa||st.fb?`từ ngày ${st.fa?fmtD(st.fa):'…'} đến ngày ${st.fb?fmtD(st.fb):'…'}`:'';return(st.ym?'Tháng '+ymLabel(st.ym)+(r?', '+r:''):r?r[0].toUpperCase()+r.slice(1):'Tất cả các tháng')};
 function qyFilter(A){const st=qyS(),q=hpNorm(st.q);
   return A.filter(x=>(st.src==='an'?x.an:!x.an)&&qyInKy(x)&&(!st.src||st.src==='an'||x.src===st.src)&&(!st.pl||(st.pl==='_'?!x.pl:x.pl===st.pl))&&(!st.quy||x.quy===st.quy)&&(!st.tt||qyTt(x)===st.tt)
@@ -19059,6 +19061,9 @@ const QY_CSS=`<style>
 .qy-kpi{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px}@media (max-width:800px){.qy-kpi{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .qy-kpi>div{border:1px solid var(--line);border-left:6px solid var(--sky);border-radius:12px;padding:8px 12px;background:var(--sheet)}.qy-kpi span{display:block;font-weight:600}.qy-kpi b{display:block;font-size:1.5rem}
 .qy-kpi .tot{border-left-color:#c62828}.qy-kpi .tot b{color:#c62828}
+.qy-kpi.qy-kpi2{display:flex;gap:10px}.qy-kpi2>div{flex:1 0 auto}.qy-kpi2>div.tot{flex:1 1 auto;min-width:0}
+.qy-kpi2 span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:.92em}.qy-kpi2 b{white-space:nowrap;line-height:1.25}
+@media (max-width:800px){.qy-kpi.qy-kpi2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.qy-kpi2>div.tot{grid-column:1/-1}.qy-kpi2 span{white-space:normal}}
 .qy-pls{display:flex;flex-wrap:wrap;gap:6px}.qy-pls button{border:1px solid var(--line);background:var(--sheet);border-radius:999px;padding:4px 12px;cursor:pointer}.qy-pls button.on{background:var(--sky);border-color:var(--sky);color:#fff}.qy-pls i{font-style:normal;font-weight:700;margin-left:6px}
 .qy-t th,.qy-t td{white-space:nowrap}.qy-t td.w{white-space:normal;min-width:200px}.qy-t td.w2{white-space:normal;min-width:150px}
 .qy-t td.n,.qy-t th.n{text-align:right;white-space:nowrap}.qy-t td.c{text-align:center}.qy-t .act{display:flex;gap:4px;white-space:nowrap}
@@ -19145,7 +19150,8 @@ function qyVMua(){const st=qyS(),dm=qyDm(),A=qyOrders();if(!dm||!A)return'<div c
     <label>Tìm<input id="qyQ" data-qyflt="q" value="${esc(st.q)}" placeholder="Số HĐ, nhà cung cấp, tên hàng…"></label>
     ${(st.fa||'')!==qyKyDef(st.ym)[0]||(st.fb||'')!==qyKyDef(st.ym)[1]||st.ncc?'<button class="btn sm" data-qy="kyClr">Bỏ lọc ngày, nhà cung cấp</button>':''}</div></section>`;
   const M=A.filter(x=>!x.an&&qyInKy(x)),sum=L=>L.reduce((s,x)=>s+(+x.tien||0),0);
-  const kpi=`<div class="qy-kpi"><div class="tot"><span>Tổng tiền mua · ${esc(qyKyLabel())}</span><b>${hpMoney(sum(M))}</b></div><div><span>Số đơn hàng</span><b>${M.length}</b></div><div><span>Từ Thực đơn ngày, Nhập kho</span><b>${hpMoney(sum(M.filter(qyAuto)))}</b></div><div><span>Nhập tay</span><b>${hpMoney(sum(M.filter(x=>x.src==='tay')))}</b></div></div>`;
+  // 4 ô tổng gọn trong 2 dòng (cô yêu cầu 08/12/2026): dòng nhãn, dòng số; ô Tổng tiền mua rộng theo nhãn, các ô khác vừa đủ
+  const kpi=`<div class="qy-kpi qy-kpi2"><div class="tot"><span title="Tổng tiền mua · ${esc(qyKyLabel())}">Tổng tiền mua · ${esc(qyKyGon())}</span><b>${hpMoney(sum(M))}</b></div><div><span>Số đơn hàng</span><b>${M.length}</b></div><div><span>Từ Thực đơn ngày, Nhập kho</span><b>${hpMoney(sum(M.filter(qyAuto)))}</b></div><div><span>Nhập tay</span><b>${hpMoney(sum(M.filter(x=>x.src==='tay')))}</b></div></div>`;
   const byPl={};M.forEach(x=>{const k=x.pl||'_';byPl[k]=(byPl[k]||0)+(+x.tien||0)});
   const pls=`<div class="qy-pls">${Object.entries(byPl).sort((a,b)=>b[1]-a[1]).map(([k,v])=>`<button data-qy="plChip" data-pl="${esc(k)}" class="${st.pl===k?'on':''}">${esc(k==='_'?'(Chưa phân loại)':qyPlName(dm,k)||k)}<i>${hpMoney(v)}</i></button>`).join('')}</div>`;
   // thanh nút chung (cô yêu cầu 06/12/2026): Thêm, Sửa, Xóa cùng chỗ với Hủy, Cất, Xuất Excel; bấm vào dòng để chọn đơn, bấm đúp để xem (cô bỏ nút Xem 07/12/2026)
