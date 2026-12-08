@@ -19439,19 +19439,26 @@ async function qyChiSet(c,o,del){const st=qyS(),A=qyOrders()||[],W=tuWho(),at=ne
     await b.commit();st.err='';st.cf=null;st.cv='';st.msg=del?`Đã xóa phiếu chi ${c.so}, các đơn hàng trở về Chưa TT.`:o.tt==='da'?`Đã xác nhận phiếu chi ${c.so} Đã TT, các đơn hàng trong phiếu cũng thành Đã TT.`:`Đã đưa phiếu chi ${c.so} về Chưa TT.`}
   catch(e){console.warn(e);st.err=qyErr(e)}st.busy=false;render()}
 // danh sách phiếu chi theo bộ lọc (dùng chung cho bảng và Xuất Excel)
-function qyChiList(V){const st=qyS(),q=hpNorm(st.cqq||'');
+function qyChiList(V){const st=qyS(),q=hpNorm(st.cqq||''),A=qyOrders()||[];
   return V.filter(c=>c.loai==='chi'&&(st.ctt==='an'?c.an:!c.an)&&(!st.cym||ymOf(c.ngay)===st.cym)&&(!st.ctt||st.ctt==='an'||(c.tt==='da'?'da':'chua')===st.ctt)
-    &&(!q||hpNorm([c.so,c.tenDt,c.nguoi,gvAb(c.nguoi),c.lyDo,c.nd,(c.ncc||[]).join(' '),c.loaiPh].join(' ')).includes(q))).sort((a,b)=>String(b.ngay).localeCompare(String(a.ngay))||String(b.so).localeCompare(String(a.so)))}
+    &&(!q||hpNorm([c.so,c.tenDt,c.nguoi,gvAb(c.nguoi),c.lyDo,c.nd,(c.ncc||[]).join(' '),c.loaiPh,...qyChiHd(c,A).ns].join(' ')).includes(q))).sort((a,b)=>String(qyChiHd(b,A).max).localeCompare(String(qyChiHd(a,A).max))||String(b.ngay).localeCompare(String(a.ngay))||String(b.so).localeCompare(String(a.so)))}
 // Cột Người nhận (cô yêu cầu 07/12/2026): tên viết tắt của nhân viên (Danh mục GV, NV) hoặc của nhà cung cấp (cột Tên viết tắt ở Nhà cung cấp)
 const qyNccVt=n=>{const t=String(n||'').trim();if(!t)return'';const s=qySupOf(t);return(s&&String(s.vt||'').trim())||t};
 const qyChiNguoi=c=>{const p=String(c.nguoi||c.tenDt||'').trim();if(p){const g=gvAb(p);if(g!==p)return g;const s=qySupByCode(c.maDt);return(s&&String(s.vt||'').trim())||qyNccVt(p)}return[...new Set((c.ncc||[]).map(qyNccVt))].join(', ')};
+// Cột Ngày, Số hóa đơn ở danh sách phiếu chi (cô yêu cầu 08/12/2026): Ngày là ngày trên hóa đơn của các đơn mua hàng trong phiếu;
+// phiếu nhập tay không có hóa đơn thì Ngày là ngày hệ thống lúc tạo phiếu (created), phiếu cũ chưa có created thì lấy Ngày chi
+const qyLocD=iso=>{const d=new Date(iso);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+function qyChiHd(c,A){if(c.src==='mua'){const D=qyChiDons(c,A||[]).slice().sort((a,b)=>String(a.ngay).localeCompare(String(b.ngay)));
+    if(D.length){const ds=[...new Set(D.map(x=>x.ngay).filter(Boolean))],ns=[...new Set(D.flatMap(x=>String(x.soHd||'').split(/\s*,\s*/)).filter(Boolean))];
+      return{ds:ds.length?ds:[c.ngay],ns,max:ds.length?ds[ds.length-1]:c.ngay}}}
+  const d=c.src==='tay'&&c.created?qyLocD(c.created)||c.ngay:c.ngay;return{ds:[d].filter(Boolean),ns:[],max:d||''}}
 const qyChiSrc=c=>c.src==='mua'?(c.dons||[]).length+' đơn mua hàng':c.src==='kc'?'Kết chuyển quỹ':'Nhập tay';
 function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||!V)return'<div class="empty">Đang tải…</div>';const C=V.filter(v=>v.loai==='chi'),ed=!!st.vf;
   const L=qyChiList(V);
   const ms=[...new Set([hpToday().slice(0,7),...C.map(c=>ymOf(c.ngay))].filter(Boolean))].sort().reverse(),sum=X=>X.reduce((s,c)=>s+(+c.tien||0),0);
   const opt=(a,v)=>a.map(([k,l])=>`<option value="${esc(k)}"${k===v?' selected':''}>${esc(l)}</option>`).join('');
   const bar=`<section class="sheet stack"><div class="qy-bar"><label>Tháng<select data-qyflt="cym">${opt([['','Tất cả các tháng'],...ms.map(m=>[m,'Tháng '+(+m.slice(5))+'/'+m.slice(0,4)])],st.cym)}</select></label><label>Trạng thái<select data-qyflt="ctt">${opt([['','Tất cả'],['chua','Chưa TT'],['da','Đã TT'],['an','Đã ẩn']],st.ctt)}</select></label>
-    <label>Tìm<input id="qyCQ" data-qyflt="cqq" value="${esc(st.cqq||'')}" placeholder="Số phiếu, người nhận, lý do chi…"></label>
+    <label>Tìm<input id="qyCQ" data-qyflt="cqq" value="${esc(st.cqq||'')}" placeholder="Số phiếu, số hóa đơn, người nhận, lý do chi…"></label>
 </div></section>`;
   const kpi=`<div class="qy-kpi"><div class="tot"><span>Tổng phiếu chi</span><b>${hpMoney(sum(L))}</b></div><div><span>Số phiếu</span><b>${L.length}</b></div><div><span>Chưa TT</span><b style="color:#8a5a00">${hpMoney(sum(L.filter(c=>c.tt!=='da')))}</b></div><div><span>Đã TT</span><b style="color:#1b7a3d">${hpMoney(sum(L.filter(c=>c.tt==='da')))}</b></div></div>`;
   // thanh nút chung (cô yêu cầu 06/12/2026): Thêm, Xem, Sửa, Xóa, Ẩn, Xác nhận TT cùng chỗ với Hủy, Cất; chọn phiếu bằng cách bấm vào dòng; chỉ người tạo được Sửa, Xóa, Ẩn
@@ -19467,12 +19474,12 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
     <span class="qy-sep"></span><button class="btn" data-qy="vCancel"${dis(ed,'Chưa mở phiếu nào')}>Hủy</button><button class="btn pri" data-qy="vSave"${dis(ed&&!st.busy,'Chưa mở phiếu nào')}>💾 Cất</button>
     <span class="qy-sep"></span>${L.length?'<button class="btn" data-qy="vXls" data-k="chi">Xuất Excel</button>':''}
     <span class="small muted">${sel?`Đang chọn phiếu <b>${esc(sel.so||'')}</b> · ${hpMoney(sel.tien)} đ`:noSel}</span></div></section>`;
-  const tbl=`<section class="sheet stack"><h3 style="margin:0">Danh sách phiếu chi (${L.length})</h3>${!L.length?'<div class="empty">Chưa có phiếu chi nào theo bộ lọc này.</div>':`<div class="tablewrap"><table class="qy-t qy-pk"><thead><tr><th>STT</th><th>Ngày</th><th>Lý do chi</th><th class="n">Số tiền</th><th>Quỹ chi</th><th>Loại</th><th>Phân loại chi</th><th>Nguồn</th><th>Người nhận</th><th>Người tạo</th><th>Số phiếu</th><th>Thủ quỹ</th><th>Trạng thái</th></tr></thead><tbody>
-    ${L.map((c,i)=>`<tr data-qyrow="${esc(c.id)}" class="${c.id===st.tsel?'qy-pick':''}" title="Bấm để chọn, bấm đúp để xem; muốn sửa bấm nút Sửa"><td class="c">${i+1}</td><td class="c">${fmtD(c.ngay)}</td><td class="w">${esc(c.lyDo||c.nd||'')}</td><td class="n"><b style="color:#c62828">${hpMoney(c.tien)}</b></td>
+  const tbl=`<section class="sheet stack"><h3 style="margin:0">Danh sách phiếu chi (${L.length})</h3>${!L.length?'<div class="empty">Chưa có phiếu chi nào theo bộ lọc này.</div>':`<div class="tablewrap"><table class="qy-t qy-pk"><thead><tr><th>STT</th><th title="Ngày trên hóa đơn; phiếu nhập tay không có hóa đơn thì là ngày nhập phiếu">Ngày</th><th>Số hóa đơn</th><th>Lý do chi</th><th class="n">Số tiền</th><th>Quỹ chi</th><th>Loại</th><th>Phân loại chi</th><th>Nguồn</th><th>Người nhận</th><th>Người tạo</th><th>Số phiếu</th><th>Thủ quỹ</th><th>Trạng thái</th></tr></thead><tbody>
+    ${L.map((c,i)=>`<tr data-qyrow="${esc(c.id)}" class="${c.id===st.tsel?'qy-pick':''}" title="Bấm để chọn, bấm đúp để xem; muốn sửa bấm nút Sửa"><td class="c">${i+1}</td><td class="c">${(h=>h.ds.map(fmtD).join('<br>'))(qyChiHd(c,A))}</td><td>${qyChiHd(c,A).ns.map(esc).join('<br>')}</td><td class="w">${esc(c.lyDo||c.nd||'')}</td><td class="n"><b style="color:#c62828">${hpMoney(c.tien)}</b></td>
       <td class="c">${esc(c.quy||'')}</td><td>${esc(c.loaiPh||(c.src==='mua'?'Chi mua hàng':''))}</td><td>${esc(qyChiPl(dm,c,A))}</td><td class="c"><span class="qy-tg ${c.src==='tay'?'tay':'kp'}">${qyChiSrc(c)}</span></td>
       <td class="w2">${esc(qyChiNguoi(c))}</td><td class="small">${esc(gvAb(c.byName||''))}</td><td><b>${esc(c.so||'')}</b>${(c.att||[]).length?` <span title="${esc(c.att.map(a=>a.name).join(', '))}">📎${c.att.length}</span>`:''}</td><td>${esc(gvAb(c.thuQuy||c.byTT||''))}</td>
       <td class="c">${c.tt==='da'?`<span class="qy-tg kp">✔ Đã TT</span>${c.ngayTT&&c.ngayTT!==c.ngay?`<div class="small muted">${fmtD(c.ngayTT)}</div>`:''}`:'<span class="qy-tg cho">Chưa TT</span>'}</td></tr>`).join('')}
-    <tr style="background:var(--rose-soft)"><td colspan="3"><b>Tổng cộng</b></td><td class="n"><b>${hpMoney(sum(L))}</b></td><td colspan="9"></td></tr></tbody></table></div>`}</section>`;
+    <tr style="background:var(--rose-soft)"><td colspan="4"><b>Tổng cộng</b></td><td class="n"><b>${hpMoney(sum(L))}</b></td><td colspan="9"></td></tr></tbody></table></div>`}</section>`;
   // đang Xem, Sửa phiếu thì ẩn 4 ô tổng cho gọn (cô yêu cầu 07/12/2026); đóng phiếu thì hiện lại
   return tb+bar+qyVVForm(dm)+qyVChiOne(dm,A,C)+(st.vf||st.cv?'':kpi)+tbl}
 function qyVChiOne(dm,A,C){const st=qyS(),c=C.find(x=>x.id===st.cv);if(!c)return'';const D=qyChiDons(c,A),cf=st.cf&&st.cf.id===c.id?st.cf:null;
@@ -19796,12 +19803,12 @@ async function qyVXlsThu(){const st=qyS(),V=qyVouch();if(!V)return;const ym=st.t
   await rkXlsx([{name:'Phieu thu',rows,sty:[17,2,15,4,...L.map(()=>body),tot],merges:[[0,0,0,n-1],[1,0,1,n-1],[2,0,2,n-1],[rows.length-1,0,rows.length-1,2]],widths:[6,11,44,14,8,16,18,22,16,14,14,11],freeze:4,landscape:true,printRows:[3,3]}],`Phieu_thu_${ym?'T'+ym.slice(5)+'-'+ym.slice(0,4):'tat_ca'}.xlsx`)}
 // Xuất Excel phiếu chi (06/12/2026): cột theo đúng thứ tự danh sách
 async function qyVXls(kind){const st=qyS(),dm=qyDm(),V=qyVouch(),A=qyOrders();if(!dm||!V)return;if(kind==='thu')return qyVXlsThu();const ym=st.cym;
-  const L=qyChiList(V).filter(v=>!v.an).sort((a,b)=>String(a.ngay).localeCompare(String(b.ngay))||String(a.so).localeCompare(String(b.so)));
-  const sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',H=['STT','Ngày','Lý do chi','Số tiền','Quỹ chi','Loại','Phân loại chi','Nguồn','Người nhận','Người tạo','Số phiếu','Thủ quỹ','Trạng thái'];
-  const rows=[[sch],['DANH SÁCH PHIẾU CHI'],[ym?'Tháng '+ymLabel(ym):'Tất cả các tháng'],H,...L.map((c,i)=>[i+1,fmtD(c.ngay),c.lyDo||c.nd||'',+c.tien||0,c.quy||'',c.loaiPh||(c.src==='mua'?'Chi mua hàng':''),qyChiPl(dm,c,A),qyChiSrc(c),qyChiNguoi(c),gvAb(c.byName||''),c.so||'',gvAb(c.thuQuy||c.byTT||''),c.tt==='da'?'Đã TT'+(c.ngayTT&&c.ngayTT!==c.ngay?' '+fmtD(c.ngayTT):''):'Chưa TT']),
-    ['Tổng cộng','','',L.reduce((s,v)=>s+(+v.tien||0),0),'','','','','','','','','']];
-  const n=H.length,body=[7,7,8,10,7,8,8,7,8,8,8,8,7],tot=body.map((_,c)=>c===3?12:11);
-  await rkXlsx([{name:'Phieu chi',rows,sty:[17,2,15,4,...L.map(()=>body),tot],merges:[[0,0,0,n-1],[1,0,1,n-1],[2,0,2,n-1],[rows.length-1,0,rows.length-1,2]],widths:[6,11,44,14,8,18,18,16,24,16,14,14,12],freeze:4,landscape:true,printRows:[3,3]}],`Phieu_chi_${ym?'T'+ym.slice(5)+'-'+ym.slice(0,4):'tat_ca'}.xlsx`)}
+  const A0=A||[],L=qyChiList(V).filter(v=>!v.an).sort((a,b)=>String(qyChiHd(a,A0).max).localeCompare(String(qyChiHd(b,A0).max))||String(a.ngay).localeCompare(String(b.ngay))||String(a.so).localeCompare(String(b.so)));
+  const sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',H=['STT','Ngày','Số hóa đơn','Lý do chi','Số tiền','Quỹ chi','Loại','Phân loại chi','Nguồn','Người nhận','Người tạo','Số phiếu','Thủ quỹ','Trạng thái'];
+  const rows=[[sch],['DANH SÁCH PHIẾU CHI'],[ym?'Tháng '+ymLabel(ym):'Tất cả các tháng'],H,...L.map((c,i)=>{const h=qyChiHd(c,A0);return[i+1,h.ds.map(fmtD).join(', '),h.ns.join(', '),c.lyDo||c.nd||'',+c.tien||0,c.quy||'',c.loaiPh||(c.src==='mua'?'Chi mua hàng':''),qyChiPl(dm,c,A),qyChiSrc(c),qyChiNguoi(c),gvAb(c.byName||''),c.so||'',gvAb(c.thuQuy||c.byTT||''),c.tt==='da'?'Đã TT'+(c.ngayTT&&c.ngayTT!==c.ngay?' '+fmtD(c.ngayTT):''):'Chưa TT']}),
+    ['Tổng cộng','','','',L.reduce((s,v)=>s+(+v.tien||0),0),'','','','','','','','','']];
+  const n=H.length,body=[7,7,8,8,10,7,8,8,7,8,8,8,8,7],tot=body.map((_,c)=>c===4?12:11);
+  await rkXlsx([{name:'Phieu chi',rows,sty:[17,2,15,4,...L.map(()=>body),tot],merges:[[0,0,0,n-1],[1,0,1,n-1],[2,0,2,n-1],[rows.length-1,0,rows.length-1,3]],widths:[6,12,16,44,14,8,18,18,16,24,16,14,14,12],freeze:4,landscape:true,printRows:[3,3]}],`Phieu_chi_${ym?'T'+ym.slice(5)+'-'+ym.slice(0,4):'tat_ca'}.xlsx`)}
 
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]');if(!b||S.view!=='quy')return;const st=qyS(),a=b.dataset.qy,id=b.dataset.id;
   if(a==='tkMove'){const dm=qyDm();if(!dm||st.busy)return;const T=dm.nccTk||[],SL=kpSups()||[],done=new Set(),pick={};
