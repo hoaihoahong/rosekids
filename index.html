@@ -19597,7 +19597,8 @@ const qyEom=ym=>ym+'-'+String(new Date(+ym.slice(0,4),+ym.slice(5,7),0).getDate(
    Lấy như Sổ quỹ: phiếu thu (trừ phiếu học phí Chưa TT), phiếu chi Đã TT theo ngày thanh toán; không tính phiếu đã ẩn. */
 function qyTcRows(dm,a,b){const V=qyVouch(),A=qyOrders();if(!V||!A)return undefined;const Q=dm.quy.map(q=>q.code),out=[];
   // bỏ chi phí khách sạn: phiếu chi có Phân loại chi KS thì bỏ cả phiếu; phiếu chi mua hàng thì trừ các đơn có Phân loại chi KS
-  const ksTru=v=>v.loai==='thu'?0:v.pl?(qyPlKsId(dm,v.pl)?+v.tien||0:0):v.src==='mua'?qyChiDons(v,A).filter(x=>qyPlKsId(dm,x.pl)).reduce((s,x)=>s+(+x.tien||0),0):0;
+  // phiếu chi mua hàng: luôn xét Phân loại chi của từng đơn (phiếu có thể còn giữ phân loại cũ chép từ đơn trước khi cô sửa đơn)
+  const ksTru=v=>v.loai==='thu'?0:v.src!=='mua'&&v.pl?(qyPlKsId(dm,v.pl)?+v.tien||0:0):v.src==='mua'?qyChiDons(v,A).filter(x=>qyPlKsId(dm,x.pl)).reduce((s,x)=>s+(+x.tien||0),0):0;
   for(const v0 of V){if(v0.an)continue;const tr=ksTru(v0);if(tr&&tr>=(+v0.tien||0))continue;const v=tr?{...v0,tien:(+v0.tien||0)-tr}:v0;const quy=v.quy||'TM',nd=v.lyDo||v.nd||'',dt=v.loai==='thu'?(v.nguoi||v.tenDt||''):qyChiNguoi(v);
     if(v.loai==='thu'){if(v.tt==='chua')continue;const d=v.src==='hp'&&v.ngayTT||v.ngay;if(d>=a&&d<=b)out.push({d,so:v.so||'',nd,dt,quy,thu:+v.tien||0,chi:0})}
     else if(v.tt==='da'){const d=v.ngayTT||v.ngay;if(d>=a&&d<=b)out.push({d,so:v.so||'',nd,dt,quy,thu:0,chi:+v.tien||0})}}
@@ -19651,17 +19652,19 @@ function qyVRp(){const st=qyS(),L=QY_BC.filter(([k])=>canMenu('quy:'+k));if(!L.l
    - Chi: mọi phiếu chi (Đã TT theo ngày thanh toán, Chưa TT theo ngày lập) + đơn mua hàng chưa lên phiếu chi (theo ngày đơn).
    - Không trùng: đơn mua hàng đã đẩy sang phiếu chi chỉ tính một lần ở dòng phiếu chi đó (dù phiếu Chưa TT).
    - Bỏ phiếu ẩn, đơn đã xóa, các khoản chi phí KS (phiếu chi mua hàng trừ phần đơn KS). Lợi nhuận = Tổng thu − Tổng chi */
+// Báo cáo lợi nhuận không lấy khoản Giao tiền HP cho Hoài (cô yêu cầu 08/12/2026): Phân loại chi hoặc Loại phiếu chi có "giao … HP/học phí … Hoài"
+const qyGiaoHp=n=>{const t=hpNorm(n);return/giao/.test(t)&&/\bhp\b|hoc phi/.test(t)&&/hoai/.test(t)};
 function qyLnRows(dm,a,b){const V=qyVouch(),A=qyOrders();if(!V||!A)return undefined;const out=[],inR=d=>d&&d>=a&&d<=b,GT={},GC={};
   const gt=(k,v)=>{GT[k]=(GT[k]||0)+v},gc=(k,da,v)=>{k=k||'(Chưa phân loại)';const o=GC[k]=GC[k]||{da:0,chua:0};o[da?'da':'chua']+=v};
   for(const v of V){if(v.an)continue;const quy=v.quy||'TM',nd=v.lyDo||v.nd||'';
     if(v.loai==='thu'){if(v.tt==='chua')continue;const d=v.src==='hp'&&v.ngayTT||v.ngay;if(inR(d)){out.push({d,so:v.so||'',nd,dt:v.nguoi||v.tenDt||'',quy,ng:'Thu tiền',tt:'da',thu:+v.tien||0,chi:0});gt(v.loaiPh||(['hp','kc','hpck'].includes(v.src)?'Thu học phí':'Thu khác'),+v.tien||0)}continue}
-    const da=v.tt==='da',d=da?(v.ngayTT||v.ngay):v.ngay;if(!inR(d))continue;
-    let tien=+v.tien||0;if(v.pl){if(qyPlKsId(dm,v.pl))continue}else if(v.src==='mua')tien-=qyChiDons(v,A).filter(x=>qyPlKsId(dm,x.pl)).reduce((s,x)=>s+(+x.tien||0),0);
+    const da=v.tt==='da',d=da?(v.ngayTT||v.ngay):v.ngay;if(!inR(d))continue;if(qyGiaoHp(v.loaiPh)||v.src!=='mua'&&v.pl&&qyGiaoHp(qyPlNm(dm,v.pl)))continue;
+    let tien=+v.tien||0;if(v.src==='mua')tien-=qyChiDons(v,A).filter(x=>qyPlKsId(dm,x.pl)).reduce((s,x)=>s+(+x.tien||0),0);else if(v.pl&&qyPlKsId(dm,v.pl))continue;
     if(Math.round(tien)<=0)continue;const n=(v.dons||[]).length;
-    if(v.pl)gc(qyPlNm(dm,v.pl),da,tien);else if(v.src==='mua'){let r=tien;for(const x of qyChiDons(v,A))if(!qyPlKsId(dm,x.pl)){r-=+x.tien||0;gc(qyPlNm(dm,x.pl),da,+x.tien||0)}if(Math.round(r))gc('',da,r)}else gc(v.loaiPh,da,tien);
+    if(v.src!=='mua'&&v.pl)gc(qyPlNm(dm,v.pl),da,tien);else if(v.src==='mua'){let r=tien;for(const x of qyChiDons(v,A))if(!qyPlKsId(dm,x.pl)){r-=+x.tien||0;gc(qyPlNm(dm,x.pl),da,+x.tien||0)}if(Math.round(r))gc('',da,r)}else gc(v.loaiPh,da,tien);
     out.push({d,so:v.so||'',nd:nd+(n?` (${n} đơn mua hàng)`:''),dt:qyChiNguoi(v),quy,ng:'Chi tiền',tt:da?'da':'chua',thu:0,chi:tien})}
   const pcs=new Set(V.filter(v=>v.loai==='chi').map(v=>v.id));
-  for(const x of A){if(x.an||x.pc&&pcs.has(x.pc)||qyPlKsId(dm,x.pl)||!inR(x.ngay))continue;
+  for(const x of A){if(x.an||x.pc&&pcs.has(x.pc)||qyPlKsId(dm,x.pl)||qyGiaoHp(qyPlNm(dm,x.pl))||!inR(x.ngay))continue;
     out.push({d:x.ngay,so:x.so||'',nd:[x.nd,x.soHd?'HĐ '+x.soHd:''].filter(Boolean).join(' · '),dt:x.ncc||'',quy:x.quy||'TM',ng:'Mua hàng',tt:qyTt(x),thu:0,chi:+x.tien||0});gc(qyPlNm(dm,x.pl),qyTt(x)==='da',+x.tien||0)}
   out.sort((p,q)=>p.d.localeCompare(q.d)||(q.thu-p.thu)||String(p.so).localeCompare(String(q.so)));
   const S1=f=>out.filter(f).reduce((s,x)=>s+x.thu+x.chi,0),ck=x=>(x.quy||'TM')!=='TM';
@@ -19691,7 +19694,7 @@ function qyLnHtml(T,a,b){const sch=prm('tenTruong')||'Trường Mầm Non Hoa H�
 function qyVLn(){const st=qyS(),dm=qyDm();if(!dm)return'<div class="empty">Đang tải…</div>';const [a,b]=qyTcRange(st);
   const bar=`<section class="sheet stack"><div class="qy-bar"><label>Từ ngày<input type="date" id="qyTcA" data-qyflt="tcA" value="${esc(a)}"></label><label>Đến ngày<input type="date" id="qyTcB" data-qyflt="tcB" value="${esc(b)}"></label>
     <button class="btn pri" data-qy="lnPrint" title="Mở báo cáo ở trang riêng; trên trang đó có nút In khi cần in">🖨 In báo cáo</button><button class="btn" data-qy="lnXls">Xuất Excel</button></div>
-    <p class="small muted" style="margin:0">Thu lấy như Báo cáo thu chi. Chi gộp tab <a href="#" data-go="quy" data-arg="chitien">Chi tiền</a> (mọi phiếu chi, cả Chưa TT) và <a href="#" data-go="quy" data-arg="muahang">Mua hàng</a> (đơn chưa lên phiếu chi). Đơn mua hàng đã đẩy sang phiếu chi chỉ tính một lần ở dòng phiếu chi. Không tính phiếu ẩn, đơn đã xóa và chi phí KS.</p></section>`;
+    <p class="small muted" style="margin:0">Thu lấy như Báo cáo thu chi. Chi gộp tab <a href="#" data-go="quy" data-arg="chitien">Chi tiền</a> (mọi phiếu chi, cả Chưa TT) và <a href="#" data-go="quy" data-arg="muahang">Mua hàng</a> (đơn chưa lên phiếu chi). Đơn mua hàng đã đẩy sang phiếu chi chỉ tính một lần ở dòng phiếu chi. Không tính phiếu ẩn, đơn đã xóa, chi phí KS và khoản Giao tiền HP cho Hoài.</p></section>`;
   if(b<a)return bar+'<div class="empty">Từ ngày phải trước Đến ngày.</div>';const R=qyLnRows(dm,a,b);if(!R)return bar+'<div class="empty">Đang tải…</div>';
   return`<style>${QY_RP_CSS}</style>`+bar+qyLnHtml(R,a,b)}
 function qyLnPrint(){const st=qyS(),dm=qyDm();if(!dm)return;const [a,b]=qyTcRange(st);const R=qyLnRows(dm,a,b);if(!R){toast('Đang tải dữ liệu, cô thử lại sau giây lát.');return}
@@ -19748,7 +19751,7 @@ const QY_LOAI={thu:['Thu khác','Thu kết chuyển quỹ','Thu học phí','Thu
 const QY_LT='Chi lương, thưởng',QY_PL_LUONG=['Lương tháng','Thưởng T13','Thưởng Tết','Thưởng lễ','Thưởng khác','BHXH','BHYT','Phí CĐ'];
 const qyPlNm=(dm,pl)=>pl?((dm.pl||[]).find(p=>p.id===pl)?.name||pl):'';
 // tên phân loại chi của phiếu; phiếu gom từ đơn mua hàng chưa chọn thì lấy theo các đơn
-const qyChiPl=(dm,c,A)=>c.pl?qyPlNm(dm,c.pl):c.src==='mua'?[...new Set(qyChiDons(c,A||[]).map(x=>qyPlNm(dm,x.pl)).filter(Boolean))].join(', '):'';
+const qyChiPl=(dm,c,A)=>c.src!=='mua'&&c.pl?qyPlNm(dm,c.pl):c.src==='mua'?[...new Set(qyChiDons(c,A||[]).map(x=>qyPlNm(dm,x.pl)).filter(Boolean))].join(', '):'';
 const qyTkQ=code=>code==='TM'||!code?'1111':'1121';
 const qyKcId=x=>x.id||('h'+qyK([x.from,x.to,x.ngay,x.amt].join('|')).slice(0,40));
 // Thu học phí → phiếu thu quỹ (cô yêu cầu 06/12/2026). Mỗi người giữ tiền mặt: tiền đã chuyển đi trừ dần vào các khoản vào sớm nhất
@@ -19910,7 +19913,7 @@ function qyVVFormChi(dm){const st=qyS(),e=st.vf,x=e.x,auto=x.src!=='tay',lk=auto
 function qyChiPre(x){const dm=qyDm(),A=qyOrders()||[];if(!x.lyDo&&x.nd)x.lyDo=x.nd;if(x.ngay)x.ngayHt=x.ngay;
   if(!x.nguoi){const n=x.tenDt||[...new Set(x.ncc||[])].join(', ');if(n)x.nguoi=n}if(!x.tenDt&&x.nguoi)x.tenDt=x.nguoi;
   if(!x.maDt&&x.nguoi){const f=qyNnFill(x,'nguoi');if(f&&f.maDt)x.maDt=f.maDt}
-  if(!x.pl&&x.src==='mua'){const P=[...new Set(qyChiDons(x,A).map(d=>d.pl).filter(Boolean))];if(P.length===1)x.pl=P[0]}
+  if(x.src==='mua'){x.pl='';const P=[...new Set(qyChiDons(x,A).map(d=>d.pl).filter(Boolean))];if(P.length===1)x.pl=P[0]}
   if(!x.thuQuy)x.thuQuy=x.byTT?gvAb(x.byTT):qyTqDef(x.quy||'TM');return x}
 function qyVVForm(dm){const st=qyS(),e=st.vf;if(!e)return'';const h=e.x.loai==='thu'?qyVVFormThu(dm):qyVVFormChi(dm),L=qyLsHtml(e.x);return L?h.replace(/<\/section>\s*$/,L+'</section>'):h}
 const QY_VTXT=['loaiPh','maDt','tenDt','nguoi','diaChi','nv','lyDo','kemTheo','ngayHt','pl','thuQuy'];
