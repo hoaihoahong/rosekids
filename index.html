@@ -13487,9 +13487,9 @@ function ksStaffForm(e,R){const st=ksS(),ym=st.ym,gio=e.type==='gio';
     ${row('Tên nhân viên',txt('name','Họ và tên đầy đủ'))}${row('Mã NV',txt('code','BM01','120px'))}${row('Tên trên bảng chấm công',txt('ccName','Hòa, Dì Lan…'),'Để khớp tên khi nhập file chấm công.')}
     ${row('Chức vụ',txt('pos','Lễ tân, Tạp vụ…'))}${row('Khách sạn',sel('ks',KS_LIST))}${row('Trạng thái',sel('status',[['dang','Đang làm'],['nghi','Đã nghỉ']]))}
     ${sec('(1) Lương ngày công thực tế','#99CC00')}
-    ${row('Kiểu lương',sel('type',[['thang','Theo tháng (Lương HĐ ÷ số ngày/tháng)'],['gio','Theo giờ (đơn giá giờ × giờ làm)']]))}
+    ${row('Kiểu lương',`<select data-ksf="kieu">${[['thang','Theo tháng: Lương HĐ ÷ số ngày của tháng (CN tính như ngày thường)'],['trucn','Theo ngày làm việc: Lương HĐ ÷ (số ngày của tháng − số Chủ nhật)'],['gio','Theo giờ: đơn giá giờ × giờ làm']].map(([a,b])=>`<option value="${a}" ${(gio?'gio':e.chuan==='trucn'?'trucn':'thang')===a?'selected':''}>${b}</option>`).join('')}</select>`,gio?'':e.chuan==='trucn'?`Tháng ${ymLabel(ym)} có ${ymDays(ym)} ngày, ${ksCnCount(ym)} Chủ nhật → ${pv.info.chuan} ngày làm việc. Ngày CN đi làm trả × hệ số CN ở Quy chế lương.`:`Tháng ${ymLabel(ym)}: ${pv.info.chuan} ngày, Chủ nhật tính như ngày thường.`)}
     ${gio?`${row('Lương ca chính: đơn giá giờ',num('rate'),'Ví dụ 18.600 đ/giờ.')}${row('Số giờ ca chính / ngày',ksIn('data-ksf="gioCa" data-q="1"',hrD(e.gioCa),60)+' giờ',`Phiếu in: Lương ca ${hrD(e.gioCa)||12}h (${hrM(e.rate)}): số giờ = ngày làm × ${hrD(e.gioCa)||12}h.`)}`
-      :`${row('Lương HĐ',num('hd'))}${row('Số ngày/tháng (ngày công chuẩn)',sel('chuan',[['thang','Số ngày của tháng (CN tính như ngày thường)'],['trucn','Trừ Chủ nhật (ngày CN đi làm trả × hệ số CN)']]))}
+      :`${row('Lương HĐ',num('hd'))}
         ${row('Đơn giá ngày công chính thức',sel('tronNgay',[['false','Không làm tròn'],['true','Làm tròn lên hàng nghìn']]),`= Lương HĐ ÷ ${pv.info.chuan} ngày (tháng ${ymLabel(ym)}) = <b>${hrM(dg)}</b> đ/ngày`)}
         ${row('Số ngày thực tế','<span class="muted">Lấy từ Chấm công tháng</span>')}`}
     ${fixRows('1')}
@@ -13520,7 +13520,7 @@ function ksVStaff(R){const st=ksS(),k=st.ks,L=ksPeople(k,true),e=st.ed;
   const sel=(fld,opts)=>`<select data-ksf="${fld}">${opts.map(([a,b])=>`<option value="${a}" ${String(e?.[fld])===String(a)?'selected':''}>${b}</option>`).join('')}</select>`;
   const txt=(fld,ph='')=>`<input type="text" data-ksf="${fld}" value="${v(fld)}" placeholder="${esc(ph)}">`,num=fld=>`<input type="text" data-ksf="${fld}" data-n="1" value="${esc(e?.[fld]?hrM(e[fld]):'')}" style="text-align:right">`;
   const form=e?ksStaffForm(e,R):'';
-  const tl=x=>x.type==='gio'?`Theo giờ · ${hrM(x.rate)}/giờ × ${x.gioCa||12}h${(x.tiers||[]).length?` + ${x.tiers.length} mức giờ`:''}`:`Theo tháng · HĐ ${hrM(x.hd)} ÷ ${x.chuan==='trucn'?'ngày trừ CN':'ngày của tháng'}`;
+  const tl=x=>x.type==='gio'?`Theo giờ · ${hrM(x.rate)}/giờ × ${x.gioCa||12}h${(x.tiers||[]).length?` + ${x.tiers.length} mức giờ`:''}`:x.chuan==='trucn'?`Theo ngày làm việc · HĐ ${hrM(x.hd)} ÷ (ngày của tháng − CN)`:`Theo tháng · HĐ ${hrM(x.hd)} ÷ ngày của tháng`;
   return`${form}<section class="sheet stack"><div class="row" style="justify-content:space-between"><b>Nhân viên khách sạn ${esc(KS_NAME(k))} (${L.filter(x=>x.status!=='nghi').length} đang làm)</b><button class="btn sm pri" data-ks="staffNew" ${e?'disabled':''}>Thêm nhân viên</button></div>
     ${e?'':ksMsg(st)}<div class="small muted">Chuột phải vào một dòng → <b>Sao chép thành nhân viên mới</b> để tạo nhân viên có cùng cách tính lương.</div>
     ${L.length?`<div class="tablewrap"><table style="font-size:10.5pt;min-width:900px"><thead><tr><th>STT</th><th>Mã NV</th><th>Họ tên</th><th>Tên chấm công</th><th>Chức vụ</th><th>Cách tính lương</th><th>Phụ cấp, BH</th><th>Trả</th><th></th></tr></thead><tbody>
@@ -13708,6 +13708,7 @@ document.addEventListener('change',e=>{const t=e.target,st=S.ks;if(!st)return;
   if(t.id==='ksYm'){if(ksDirty(st)&&!confirm('Có thay đổi chưa ghi, vẫn đổi tháng?')){t.value=st.ym;return}st.ym=t.value;st.ts=null;st.pr=null;st.open=null;st.msg='';ksRender();return}
   if(t.id==='ksNgay'&&st.pr?.rows){st.pr.R={...st.pr.R,ngay:t.value};st.pr.dirty=true;ksRender();return}
   if(t.id==='ksImpCc'){const f=t.files[0];t.value='';if(f)ksImpCc(f);return}
+  if(t.dataset.ksf==='kieu'&&st.ed){const v=t.value;st.ed.type=v==='gio'?'gio':'thang';if(v!=='gio')st.ed.chuan=v;ksRender();return}
   if(t.dataset.ksf&&st.ed){const p=t.dataset.ksf.split('.');let o=st.ed;for(const k of p.slice(0,-1))o=o[k];const l=p[p.length-1];
     let v=t.value;if(t.dataset.n)v=hrN(v)??0;else if(t.dataset.q||l==='gioCa')v=hrQ(v)??0;else if(v==='true'||v==='false')v=v==='true';else v=v.trim();o[l]=v;ksRender();return}
   if(t.dataset.ksq){const R=st.rules=st.rules||{...ksRules(st.ks)};const f=t.dataset.ksq;R[f]=t.dataset.t?t.value.trim():f==='tron'?+t.value:t.dataset.q?hrQ(t.value)??0:hrN(t.value)??0;ksRender();return}
