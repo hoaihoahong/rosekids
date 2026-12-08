@@ -849,6 +849,12 @@ function askPick(msg,btns){return new Promise(res=>{const d=document.createEleme
   d.addEventListener('click',e=>{const v=e.target.closest('button')?.value;if(v!==undefined||e.target===d){d.close();d.remove();res(v||'')}});
   d.addEventListener('cancel',()=>{d.remove();res('')});document.body.appendChild(d);d.showModal();d.querySelector('[value=""]').focus()})}
 // Hộp chọn lý do (giữa màn hình): trả về chuỗi lý do, hoặc null nếu bấm Huỷ.
+// Hộp hỏi có ô ghi lý do bắt buộc (vd Hủy xác nhận phiếu chi); trả về chuỗi lý do hoặc null khi bấm Huỷ
+function askText(msg,lab,yes){return new Promise(res=>{const d=document.createElement('dialog');d.className='ask';
+  d.innerHTML=`<p style="margin:0 0 12px;white-space:pre-line">${esc(msg)}</p><label class="f">${esc(lab)} <b style="color:var(--rose)">*</b><textarea id="atTxt" rows="3" style="width:100%;min-width:320px"></textarea></label><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" value="0">Không đồng ý</button><button class="btn pri" value="1">${esc(yes)}</button></div>`;
+  const tx=d.querySelector('#atTxt'),done=v=>{d.close();d.remove();res(v)};
+  d.addEventListener('click',e=>{const v=e.target.closest('button')?.value;if(v==='0'||e.target===d)done(null);else if(v==='1'){const r=tx.value.trim();if(!r){tx.focus();toast('Cô ghi lý do giúp em');return}done(r)}});
+  d.addEventListener('cancel',()=>{d.remove();res(null)});document.body.appendChild(d);d.showModal();tx.focus()})}
 function askReason(msg,opts,yes){return new Promise(res=>{const d=document.createElement('dialog');d.className='ask';
   d.innerHTML=`<p style="margin:0 0 12px">${esc(msg)}</p><label class="f">Lý do<select id="arSel">${opts.map(o=>`<option>${esc(o)}</option>`).join('')}<option value="_k">Lý do khác…</option></select></label>
   <label class="f" id="arOw" style="margin-top:8px;display:none">Ghi lý do<input type="text" id="arTxt"></label><div class="row" style="justify-content:flex-end;margin-top:16px"><button class="btn" value="0">Huỷ</button><button class="btn pri" value="1">${esc(yes)}</button></div>`;
@@ -19479,7 +19485,7 @@ async function qyChiSet(c,o,del){const st=qyS(),A=qyOrders()||[],W=tuWho(),at=ne
   try{const b=S.db.batch(),ref=S.db.doc('quyChi/'+c.id);if(del)b.delete(ref);else b.set(ref,{...o,at},{merge:true});
     for(const id of c.dons||[]){const x=A.find(y=>y.id===id);const d=del?{pc:'',tt:'chua',ngayTT:''}:{tt:o.tt,ngayTT:o.tt==='da'?o.ngayTT:''};
       b.set(S.db.doc('quyDon/'+id),id.startsWith('kp_')?{src:'kp',kp:id.slice(3),...d}:id.startsWith('kn_')?{src:'kho',kp:id.slice(3),...d}:d,{merge:true})}
-    await b.commit();st.err='';st.cf=null;st.cv='';st.msg=del?`Đã xóa phiếu chi ${c.so}, các đơn hàng trở về Chưa TT.`:o.tt==='da'?`Đã xác nhận phiếu chi ${c.so} Đã TT, các đơn hàng trong phiếu cũng thành Đã TT.`:`Đã đưa phiếu chi ${c.so} về Chưa TT.`}
+    await b.commit();st.err='';st.cf=null;st.cv=!del&&o.tt==='chua'&&o.huyLs?c.id:'';st.msg=del?`Đã xóa phiếu chi ${c.so}, các đơn hàng trở về Chưa TT.`:o.tt==='da'?`Đã xác nhận phiếu chi ${c.so} Đã TT, các đơn hàng trong phiếu cũng thành Đã TT.`:`Đã đưa phiếu chi ${c.so} về Chưa TT.`}
   catch(e){console.warn(e);st.err=qyErr(e)}st.busy=false;render()}
 // danh sách phiếu chi theo bộ lọc (dùng chung cho bảng và Xuất Excel)
 function qyChiList(V){const st=qyS(),q=hpNorm(st.cqq||''),A=qyOrders()||[];
@@ -19536,6 +19542,7 @@ function qyVChiOne(dm,A,C){const st=qyS(),c=C.find(x=>x.id===st.cv);if(!c)return
   return`<section class="sheet stack" style="border:2px solid var(--sky)"><h3 style="margin:0">Phiếu chi ${esc(c.so||'')} · ${c.tt==='da'?'<span class="qy-tg kp">✔ Đã TT</span>':'<span class="qy-tg cho">Chưa TT</span>'}</h3>
   <div>Ngày lập ${fmtD(c.ngay)} · Người lập ${esc(gvAb(c.byName))} · Quỹ chi <b>${esc(quy)}</b> (${ck?'chuyển khoản':'tiền mặt'}${qyTq(dm,quy)?', thủ quỹ '+esc(gvAb(qyTq(dm,quy))):''}) · Số tiền <b style="color:#c62828">${hpMoney(c.tien)} đ</b>${c.tt==='da'?` · Đã TT ngày ${fmtD(c.ngayTT)}${c.byTT?' ('+esc(gvAb(c.byTT))+')':''}${c.noteTT?' · '+esc(c.noteTT):''}`:''}</div>
   <div>${c.loaiPh?'Loại: '+esc(c.loaiPh):''}${qyChiPl(dm,c,A)?' · Phân loại chi: '+esc(qyChiPl(dm,c,A)):''}${c.lyDo||c.nd?' · Lý do chi: '+esc(c.lyDo||c.nd):''}${qyChiNguoi(c)?' · Người nhận: '+esc((c.maDt?c.maDt+' · ':'')+qyChiNguoi(c)):''}${c.thuQuy?' · Thủ quỹ: '+esc(gvAb(c.thuQuy)):''}</div>
+  ${(c.huyLs||[]).length?`<div class="qy-err" style="display:block">${c.huyLs.map(h=>`<div><b>Hủy xác nhận</b> ngày ${(h.at?fmtD(new Date(h.at).toLocaleDateString('sv')):'')}${h.by?' ('+esc(gvAb(h.by))+')':''}${h.ngayTT?', trước đó Đã TT ngày '+fmtD(h.ngayTT):''} · Lý do: <b>${esc(h.r)}</b></div>`).join('')}</div>`:''}
   ${D.length?`<div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>Ngày</th><th>Số hóa đơn</th><th>Nhà cung cấp</th><th>Nội dung</th><th class="n">Số tiền</th></tr></thead><tbody>${D.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${fmtD(x.ngay)}</td><td>${esc(x.soHd||'')}</td><td>${esc(x.ncc)}</td><td>${esc(x.nd||'')}</td><td class="n">${hpMoney(x.tien)}</td></tr>`).join('')}</tbody></table></div>`
     :''}
   ${(c.att||[]).length?`<div class="qy-att">${c.att.map(a=>`<span class="qy-af">📎 ${esc(a.name)} <small class="muted">${qyAttSz(a.size||0)}</small><button class="btn sm" data-qy="attView" data-id="${esc(c.id)}" data-a="${esc(a.id)}">Xem</button></span>`).join('')}</div>`:''}
@@ -19914,7 +19921,10 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]'
   if(a==='cPay'&&c){st.cv=id;st.cf={id,ngayTT:hpToday(),quy:c.quy||'TM',note:''};render();return}
   if(a==='cPayX'){st.cf=null;render();return}
   if(a==='cPayOk'&&c&&st.cf){const f=st.cf;const dm=qyDm();if(dm&&!qyTqOk(dm,f.quy)){toast('Chỉ thủ quỹ '+qyTq(dm,f.quy)+' xác nhận được.');return}if(!f.ngayTT){toast('Cô chọn Ngày thanh toán.');return}qyChiSet(c,{tt:'da',ngayTT:f.ngayTT,quy:f.quy,noteTT:String(f.note||'').trim(),byTT:tuWho().byName});return}
-  if(a==='cUndo'&&c){if(!await askYes(`Đưa phiếu chi ${c.so} về Chưa TT? Các đơn hàng trong phiếu cũng về Chưa TT.`,'Hủy xác nhận'))return;qyChiSet(c,{tt:'chua',ngayTT:'',byTT:''});return}
+  // Hủy xác nhận phải ghi lý do (cô yêu cầu 08/12/2026); lý do hiện ở khung chi tiết phiếu chi, không hiện ở danh sách
+  if(a==='cUndo'&&c){const r=await askText(`Đưa phiếu chi ${c.so} về Chưa TT? Các đơn hàng trong phiếu cũng về Chưa TT.`,'Lý do hủy xác nhận','Hủy xác nhận');if(r===null)return;
+    const v=(qyVouch()||[]).find(o=>o.id===id)||c,h={r,by:tuWho().byName,at:new Date().toISOString(),ngayTT:c.ngayTT||'',byTT:c.byTT||''};
+    qyChiSet(c,{tt:'chua',ngayTT:'',byTT:'',huyLs:[...(v.huyLs||[]),h]});return}
   if(a==='cDel'&&c){const v=(qyVouch()||[]).find(o=>o.id===id);if(v&&!qyOwn(v)){toast(qyNoOwn(v));return}if(!await askYes(`Xóa phiếu chi ${c.so}? Các đơn hàng trong phiếu trở về Chưa TT, chọn lại được.`,'Xóa'))return;qyChiSet(c,null,true);return}
   if(a==='copy'){try{await navigator.clipboard.writeText(b.dataset.v);toast('Đã chép: '+b.dataset.v)}catch(er){toast(b.dataset.v)}return}
   if(a==='qrCopy'){qyQrCopy(b);return}});
