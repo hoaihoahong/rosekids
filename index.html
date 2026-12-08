@@ -13386,7 +13386,12 @@ const ksPeople=(k,all)=>(ksStaffAll()||[]).filter(x=>x.ks===k&&(all||x.status!==
 const ksSun=(ym,d)=>wdOf(ymDate(ym,d))===0;
 const ksCnCount=ym=>{let n=0;for(let d=1;d<=ymDays(ym);d++)if(ksSun(ym,d))n++;return n};
 async function ksLog(kind,ks,ym,note){if(!S.db)return;try{await S.db.collection('ksLogs').add({at:new Date().toISOString(),by:ksMe(),kind,ks,ym:ym||'',note:note||''})}catch(e){console.warn('ksLog',e)}}
-function ksRender(){setTimeout(()=>{const a=document.activeElement;const sel=a&&['ksf','ksq','kstc','ksi'].map(k=>a.dataset?.[k]!=null?`[data-${k}="${CSS.escape(a.dataset[k])}"]`:null).find(Boolean);
+// Vẽ lại khi đang giữ chuột thì nút dưới chuột bị thay mới, cú bấm bị mất (cô báo 08/12/2026: sửa một ô ở Chi tiết rồi bấm Đóng không ăn):
+// ô nhập đổi giá trị lúc nhấn chuột (mất focus) → chờ nhả chuột, cú bấm chạy xong rồi mới vẽ lại
+let ksDown=false,ksPend=false;
+document.addEventListener('pointerdown',()=>{ksDown=true},true);
+document.addEventListener('pointerup',()=>setTimeout(()=>{ksDown=false;if(ksPend){ksPend=false;ksRender()}},0),true);
+function ksRender(){if(ksDown){ksPend=true;return}setTimeout(()=>{const a=document.activeElement;const sel=a&&['ksf','ksq','kstc','ksi'].map(k=>a.dataset?.[k]!=null?`[data-${k}="${CSS.escape(a.dataset[k])}"]`:null).find(Boolean);
   const scr=[...document.querySelectorAll('#view .tablewrap')].map(e=>[e.scrollTop,e.scrollLeft]),y=scrollY;lastKey='';render();
   document.querySelectorAll('#view .tablewrap').forEach((e,i)=>{if(scr[i]){e.scrollTop=scr[i][0];e.scrollLeft=scr[i][1]}});scrollTo(scrollX,y);if(sel){const el=document.querySelector(sel);if(el){el.focus({preventScroll:true});try{el.select()}catch(_){}}}},0)}
 const ksDirty=st=>!!(st.ed||st.ts?.dirty||st.pr?.dirty||st.rules);
@@ -20639,7 +20644,9 @@ function rkSortHide(t,ths){
       body.sort((a,b)=>{const x=rkVal(a.cells[i]),y=rkVal(b.cells[i]);const ex=x.s==='',ey=y.s==='';if(ex||ey)return ex-ey;
         const r=x.n!=null&&y.n!=null?x.n-y.n:x.n!=null?-1:y.n!=null?1:rkColl.compare(x.s,y.s);return r*st.d||(+a.dataset.rko)-(+b.dataset.rko)})}
     else body.sort((a,b)=>(+a.dataset.rko)-(+b.dataset.rko));
-    [...body,...foot].forEach(r=>tb.appendChild(r))}
+    // chỉ chép lại dòng khi thứ tự thật sự đổi (cô báo 08/12/2026: bảng có dòng chứa bảng con như Chi tiết bảng lương khách sạn bị chép lại liên tục
+    // vì MutationObserver gọi rkTbl khi thấy dòng mới có bảng con → vòng lặp, nút Đóng trong bảng bấm không ăn)
+    const want=[...body,...foot],cur=[...tb.rows];if(want.some((r,i)=>cur[i]!==r))want.forEach(r=>tb.appendChild(r))}
   t.dataset.rkSort=okS?'1':'';
   // ẩn cột
   let hid=[];try{hid=JSON.parse(localStorage.getItem(rkHKey(t))||'[]')||[]}catch(e){}
