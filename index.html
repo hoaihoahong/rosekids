@@ -19023,6 +19023,12 @@ const qyTt=x=>x.tt==='da'?'da':'chua';
 const qyCanSel=x=>!x.an&&!x.pc&&qyTt(x)==='chua';
 const qyTtTag=(x,C)=>{const p=x.pc&&(C||[]).find(c=>c.id===x.pc);return qyTt(x)==='da'?'<span class="qy-tg kp">✔ Đã TT</span>':`<span class="qy-tg cho">Chưa TT</span>${p?`<div class="small muted">phiếu chi ${esc(p.so)}</div>`:''}`};
 const qyLnSum=L=>(L||[]).reduce((s,l)=>s+(+l.amt||0),0);
+// Phân loại chi, Nhân viên mua hàng mặc định theo nhà cung cấp (cô yêu cầu 08/12/2026); so tên viết tắt + tên NCC, bỏ dấu, bỏ khoảng trắng
+const QY_NCC_RULE=[[/dienluc|evn|vnpt|tantai|honglinh/,/dien.*nuoc|internet/,'hoai'],[/vyvy|nguyenphat/,/van phong pham/,'chau'],[/coop|kimvanphat|huethienphu|satori/,/thuc pham/,'chau'],
+  [/khangtri|thienhang/,/thuc pham/,'hoai'],[/longphutay/,/^rac\b|\brac\b/,'hoai'],[/dungphong/,/sua chua|bao tri/,'chau']];
+function qyNccRule(ncc,sup){const dm=qyDm();sup=sup||qySupByCode(ncc)||qySupOf(ncc);const k=hpNorm([sup?.vt,sup?.name,ncc].filter(Boolean).join(' ')).replace(/[^a-z0-9]/g,'');if(!k)return{};
+  const r=QY_NCC_RULE.find(([re])=>re.test(k));if(!r)return{};const pl=((dm?.pl||[]).find(p=>r[1].test(hpNorm(p.name)))||{}).id||'';
+  const nv=(S.staff||[]).filter(g=>g.name&&g.status!=='khoa').map(gvShortOf).find(n=>hpNorm(n)===r[2])||'';return{pl,nv}}
 const qyPlKp=dm=>(dm.pl.find(p=>/thuc pham/.test(hpNorm(p.name)))||{}).id||'';
 const qyPlName=(dm,id)=>(dm.pl.find(p=>p.id===id)||{}).name||'';
 const qyQuyName=(dm,c)=>{const q=dm.quy.find(x=>x.code===c);return q?q.code:c||''};
@@ -19046,13 +19052,13 @@ function qyOrders(){const dm=qyDm(),D=qyDonAll(),K=qyKpAll(),N=qyKhoAll();if(dm=
   const by=Object.fromEntries((D||[]).map(x=>[x.id,x]));
   const auto=(K||[]).filter(h=>qyNccHit(h,dm.ncc)).map(h=>{const o=by['kp_'+h.id]||{},b=qyFromKp(h,dm);const x={...b,id:'kp_'+h.id,src:'kp',kp:h.id,an:+o.an||0,byName:o.byName||'',at:o.at||''};
     x.soHd0=b.soHd||'';// Số hóa đơn sửa được ở Mua hàng (cô yêu cầu 08/12/2026): ghi đè quyDon.soHd, để trống thì lấy lại số từ hóa đơn gốc
-    for(const f of ['so','soHd','pl','quy','nd','note','tt','pc','ngayTT','lienHe','nvMua','dkTT','soNgayNo','tinh','diaDiem','dkKhac','att','by'])if(o[f]!=null&&o[f]!=='')x[f]=o[f];if(o.pc==='')x.pc='';
+    {const r=qyNccRule(x.ncc);if(r.pl)x.pl=r.pl;if(r.nv)x.nvMua=r.nv}for(const f of ['so','soHd','pl','quy','nd','note','tt','pc','ngayTT','lienHe','nvMua','dkTT','soNgayNo','tinh','diaDiem','dkKhac','att','by'])if(o[f]!=null&&o[f]!=='')x[f]=o[f];if(o.pc==='')x.pc='';
     if(/^Mua thực phẩm bếp \(\d+ mặt hàng\)$/.test(x.nd||''))x.nd='Mua thực phẩm';return x});
   // cô yêu cầu 06/12/2026: phiếu nhập kho có tải hóa đơn (Khẩu phần dinh dưỡng → Nhập kho) cũng tự thành đơn hàng, Quỹ chi theo Hình thức TT của nhà cung cấp;
   // hóa đơn đã có ở Thực đơn ngày thì không lấy lần nữa. Sửa, xóa ghi quyDon/kn_{id phiếu nhập} như đơn từ Thực đơn ngày
   const seen=new Set(auto.map(x=>qyK(x.ncc)+'|'+String(x.soHd0||'').replace(/^0+/,'')));
   const kho=(qyKhoAll()||[]).filter(p=>p.kind!=='dau'&&(p.hd||[]).length).map(p=>{const o=by['kn_'+p.id]||{},b=qyFromKho(p,dm);const x={...b,id:'kn_'+p.id,src:'kho',kp:p.id,an:+o.an||0,byName:o.byName||'',at:o.at||''};
-    x.soHd0=b.soHd||'';for(const f of ['so','soHd','pl','quy','nd','note','tt','pc','ngayTT','nvMua','tinh','att'])if(o[f]!=null&&o[f]!=='')x[f]=o[f];if(o.pc==='')x.pc='';return x})
+    x.soHd0=b.soHd||'';{const r=qyNccRule(x.ncc);if(r.pl)x.pl=r.pl;if(r.nv)x.nvMua=r.nv}for(const f of ['so','soHd','pl','quy','nd','note','tt','pc','ngayTT','nvMua','tinh','att'])if(o[f]!=null&&o[f]!=='')x[f]=o[f];if(o.pc==='')x.pc='';return x})
     .filter(x=>!String(x.soHd0||'').split(/\s*,\s*/).some(n=>n&&seen.has(qyK(x.ncc)+'|'+n.replace(/^0+/,''))));
   const tay=(D||[]).filter(x=>x.src!=='kp'&&x.src!=='kho').map(x=>({...x,src:'tay',tien:x.lines?.length?qyTot(x).tong:+x.tien||0}));
   return[...auto,...kho,...tay].sort((a,b)=>String(b.ngay).localeCompare(String(a.ngay))||String(b.soHd).localeCompare(String(a.soHd)))}
@@ -19268,7 +19274,7 @@ function qyHdApply(x,H,sup,dm){const ncc=sup?.name||String(H.seller||H.store||''
     x.lines=H.lines.map(l=>{const amt=Math.round(+l.amt||0),ck=Math.round(+l.ck||0),after=Math.round(+l.after||0)||amt-ck;return{ma:l.code||'',name:String(l.name||'').trim(),unit:l.unit||'',qty:+l.qty||0,qtyNhan:+l.qty||0,price:+l.price||0,amt,ck,vat:+l.tax||0,tienVat:after-amt+ck,hd:1}});
     x.ck=x.lines.reduce((s,l)=>s+l.ck,0);delete x.ckTx;delete x.tienTx;
     // Diễn giải (cô yêu cầu 08/12/2026): chỉ ghi Mua hàng {tên viết tắt NCC}; Quỹ chi theo Hình thức TT của NCC ở danh mục (qyNccFill)
-    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc].filter(Boolean).join(' ');if(H.nd)x.nd=H.nd;return x}
+    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc].filter(Boolean).join(' ');if(H.nd)x.nd=H.nd;{const r=qyNccRule(ncc,sup);if(r.pl)x.pl=r.pl;if(r.nv)x.nvMua=r.nv}return x}
 /* NCC chưa có trong danh mục Nhà cung cấp (cô yêu cầu 07/12/2026): tự thêm mới từ thông tin người bán trên hóa đơn: tên, MST, địa chỉ, điện thoại, email,
    số TK, ngân hàng, Tên TK (tên người bán viết hoa không dấu); Trạng thái Đang GD, Hình thức TT CK HDB; Mã NCC tiếp theo; kèm file hóa đơn làm Mẫu hóa đơn.
    cache: các NCC vừa thêm trong cùng lượt tải (danh sách NCC chưa kịp cập nhật) */
@@ -19300,7 +19306,7 @@ async function qyHdMulti(files){const st=qyS(),dm=qyDm();if(!dm||st.busy||st.ed|
       const dup=(H.dien?(qyOrders()||[]).find(o=>!o.an&&o.nd===x.nd&&qyK(o.ncc)===qyK(x.ncc))||R.find(r=>r.ok&&r.nd===x.nd):qyHdDup(H.no,x.ncc,'')||R.find(r=>r.ok&&r.no&&String(r.no).replace(/^0+/,'')===String(H.no).replace(/^0+/,'')&&qyK(r.ncc)===qyK(x.ncc)));
       if(dup){R.push({f:f.name,ncc:x.ncc,no:H.no,ngay:H.date,skip:1,msg:`Đã có ở đơn ${dup.so||''}, bỏ qua`});continue}
       if(!String(x.ncc||'').trim())throw new Error('không đọc được tên nhà cung cấp');
-      x.pl=plOf(x.ncc);const ck=x.ck,tien=qyTot(x).tong;if(!(tien>0))throw new Error('tổng tiền bằng 0');
+      x.pl=qyNccRule(x.ncc,sup).pl||plOf(x.ncc);const ck=x.ck,tien=qyTot(x).tong;if(!(tien>0))throw new Error('tổng tiền bằng 0');
       const e={x:{...x,att:[]},_new:[]};await qyAttRead([f],e);
       const ref=S.db.collection('quyDon').doc(),at=new Date().toISOString();
       const d={src:'tay',ngay:x.ngay,so:qyNoNext('MH',x.ngay,used),tien,ck,lines:x.lines,tt:'chua',pc:'',...W,at,created:at};for(const k of QY_TXT)d[k]=String(x[k]??'').trim();if(!d.quy)d.quy='TM';
@@ -19677,7 +19683,8 @@ async function qyAttSave(e,vid){const W=tuWho(),at=new Date().toISOString(),keep
 const qyAttSz=n=>n>=1024*1024?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 function qyVAtt(e,gon){const A=(e.x.att||[]).filter(a=>!(e._del||[]).includes(a.id)),N=e._new||[];
   // gon=2: nằm cùng hàng với Số đơn hàng, MST, Địa chỉ ở Thông tin khác (Mua hàng, cô yêu cầu 07/12/2026)
-  return`${gon>=2?'<label'+(gon===3?' class="w2"':'')+'><span>Đính kèm file</span><div class="qy-att" style="font-weight:400">':'<div class="qy-v2"><h4 style="margin:0 0 8px">Đính kèm file</h4><div class="qy-att">'}${A.map(a=>`<span class="qy-af">📎 ${esc(a.name)} <small class="muted">${qyAttSz(a.size||0)}</small><button class="btn sm" data-qy="attOpen" data-a="${esc(a.id)}">Xem</button>${e.ro?'':`<button class="btn sm warn" data-qy="attDel" data-a="${esc(a.id)}">Bỏ</button>`}</span>`).join('')}${e.ro&&!A.length?'<span class="small muted">Không có file đính kèm.</span>':''}
+  // khung Đính kèm file là <label> để giữ kiểu chữ: for trỏ tới id không có, để bấm vào chỗ trống không tự mở hộp chọn file (lỗi cô báo 08/12/2026); chỉ nút + Chọn file mới mở
+  return`${gon>=2?'<label for="qyAttNone"'+(gon===3?' class="w2"':'')+'><span>Đính kèm file</span><div class="qy-att" style="font-weight:400">':'<div class="qy-v2"><h4 style="margin:0 0 8px">Đính kèm file</h4><div class="qy-att">'}${A.map(a=>`<span class="qy-af">📎 ${esc(a.name)} <small class="muted">${qyAttSz(a.size||0)}</small><button class="btn sm" data-qy="attOpen" data-a="${esc(a.id)}">Xem</button>${e.ro?'':`<button class="btn sm warn" data-qy="attDel" data-a="${esc(a.id)}">Bỏ</button>`}</span>`).join('')}${e.ro&&!A.length?'<span class="small muted">Không có file đính kèm.</span>':''}
     ${N.map((a,i)=>`<span class="qy-af">📎 ${esc(a.name)} <small class="muted">${qyAttSz(a.size)} · chưa cất</small><button class="btn sm" data-qy="attOpenN" data-i="${i}">Xem</button><button class="btn sm warn" data-qy="attDelN" data-i="${i}">Bỏ</button></span>`).join('')}
     ${e.ro?'':'<label class="btn sm" style="cursor:pointer">+ Chọn file<input type="file" data-qyatt="1" multiple accept="image/*,.pdf,.xls,.xlsx,.doc,.docx,.xml" hidden></label>'}</div>
     ${e.ro||gon?'':'<p class="small muted" style="margin:6px 0 0">Ảnh, PDF, Excel, Word; mỗi tệp tối đa 700 KB (ảnh lớn tự nén). Tệp ghi khi cô bấm Cất.</p>'}${gon>=2?'</label>':'</div>'}`}
