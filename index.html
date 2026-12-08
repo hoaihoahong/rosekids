@@ -13422,9 +13422,10 @@ function ksCalc(x,t,R,ym){t=t||{};const D=ksDays(x,t,ym,R),it=[],add=(g,l,q,dg,a
     if(x.chuan==='trucn'&&D.cn)add('2',`Làm Chủ nhật (× ${hrD(+R.cnHs||2)})`,D.cn,ngay*(+R.cnHs||2),D.cn*ngay*(+R.cnHs||2),`${hrD(D.cn)} ngày CN`)}
   // các mức tăng ca khác (ví dụ tăng ca Hoa Hồng 26K/h): giờ nhập ở Chấm công tháng, cột Tăng ca khác
   (x.tcx||[]).forEach((m,i)=>{const r=+m.dg||0;tcAdd(`${m.l||'Tăng ca khác'} (${hrM(r)}/h)`,+(t.tcx||{})[i]||0,r,m.ngay)});
-  // đi làm ngày lễ (cô dặn 08/12/2026, áp dụng mọi NV 2 khách sạn): mỗi ngày lễ đi làm = tiền 1 ngày phép quy đổi × hệ số lễ (mặc định 2)
-  {const hs=+R.leHs||2;if(D.le&&hs>0){const pa=+x.phepAmt||ngay;
-    add('2',`Đi làm ngày lễ (ngày P quy đổi ${hrM(pa)} × ${hrD(hs)})`,D.le,pa*hs,D.le*pa*hs,`Ngày ${D.ld.map(d=>d+'/'+(+ym.slice(5))).join(', ')}`,' ngày')}}
+  // đi làm ngày lễ (cô dặn 08/12/2026, áp dụng mọi NV 2 khách sạn): ngày lễ đã có 1 công trong chấm công,
+  // cộng thêm (hệ số lễ − 1) × tiền 1 ngày phép quy đổi; hệ số mặc định 2 → cộng đúng 1 ngày phép quy đổi
+  {const hs=+R.leHs||2;if(D.le&&hs>1){const pa=(+x.phepAmt||ngay)*(hs-1);
+    add('2',`Đi làm ngày lễ (ngày P quy đổi${hs===2?'':' × '+hrD(hs-1)})`,D.le,pa,D.le*pa,`Ngày ${D.ld.map(d=>d+'/'+(+ym.slice(5))).join(', ')}`,' ngày')}}
   for(const f of x.fixed||[])if(+f.amt)add(f.g||'2',f.l||'Khoản cố định',null,null,+f.amt,f.note||'');
   const an=x.an||'cn';if(an!=='none'){const q=an==='all'?D.lam+(x.chuan==='trucn'?D.cn:0):D.cn;add('3',an==='all'?'Phụ cấp ăn trưa':'Phụ cấp ăn trưa ngày Chủ nhật',q,+R.an||0,q*(+R.an||0),'')}
   if(phong)add('3','Dọn phòng sau 10h đêm',phong,+R.phong||0,phong*(+R.phong||0),`${phong} phòng`);
@@ -13537,7 +13538,7 @@ function ksVRules(R0){const st=ksS(),R=st.rules||R0;
   <section class="sheet stack"><h3 style="margin:0">Quy chế lương khách sạn ${esc(KS_NAME(st.ks))}</h3><p class="small muted" style="margin:0">Mỗi khách sạn một quy chế. Bảng lương đã tính giữ nguyên số cũ, sửa ở đây áp dụng cho lần Tính lương sau.</p>
     <div class="hr-kc">${ni('cc','Thưởng chuyên cần')}${ni('ccNghi','Mất chuyên cần khi nghỉ từ (ngày)',1)}${ni('an','Phụ cấp ăn trưa / ngày')}${ni('phong','Dọn phòng sau 10h đêm / phòng')}${ni('tc','Tăng ca NV theo tháng / giờ')}${ni('tcHs','Hệ số tăng ca NV theo giờ',1)}${ni('cnHs','Hệ số ngày Chủ nhật (NV chia ngày trừ CN)',1)}${ni('bh','Trừ BHXH NLĐ (%)',1)}${ni('bhl','Mức đóng BH mặc định')}${ni('leHs','Hệ số đi làm ngày lễ',1)}
       <label>Làm tròn xuống tổng lương<select data-ksq="tron">${[[1,'Không làm tròn'],[1000,'Hàng nghìn'],[10000,'Hàng chục nghìn']].map(([a,b])=>`<option value="${a}" ${+R.tron===a?'selected':''}>${b}</option>`).join('')}</select></label></div></section>
-  <section class="sheet stack"><h3 style="margin:0">Ngày lễ</h3><p class="small muted" style="margin:0">Áp dụng cho mọi nhân viên 2 khách sạn: mỗi ngày lễ đi làm, bảng lương cộng dòng “Đi làm ngày lễ” = tiền 1 ngày phép quy đổi (cài ở tab Nhân viên, trống thì bằng lương 1 ngày) × ${hrD(+R.leHs||2)}. Ngày lễ tô đỏ ở Chấm công tháng.</p>
+  <section class="sheet stack"><h3 style="margin:0">Ngày lễ</h3><p class="small muted" style="margin:0">Áp dụng cho mọi nhân viên 2 khách sạn: mỗi ngày lễ đi làm, ngày lễ đã tính 1 công ở Chấm công, bảng lương cộng thêm dòng “Đi làm ngày lễ” = ${hrD((+R.leHs||2)-1)} × tiền 1 ngày phép quy đổi (cài ở tab Nhân viên, trống thì bằng lương 1 ngày). Tổng ngày lễ được × ${hrD(+R.leHs||2)}. Ngày lễ tô đỏ ở Chấm công tháng.</p>
     <div class="row" style="gap:6px">${[...(R.le||[])].sort().map(d=>`<span class="pill" style="background:#ffd6d6;color:#b00020">${esc(d.split('-').reverse().join('/'))} <button class="btn sm" data-ks="leDel" data-d="${esc(d)}" title="Bỏ ngày này" style="padding:0 6px;margin-left:4px">✕</button></span>`).join('')||'<span class="small muted">Chưa khai báo ngày lễ nào.</span>'}</div>
     <div class="row" style="gap:6px"><input type="date" id="ksLeNew"><button class="btn sm" data-ks="leAdd">+ Thêm ngày lễ</button><span class="small muted">Thêm xong bấm Ghi quy chế ở trên.</span></div></section>
   <section class="sheet stack"><h3 style="margin:0">In trên phiếu lương, bảng tổng hợp</h3><div class="grid2">${ti('ten','Tên khách sạn')}${ti('dc','Địa chỉ')}${ti('lap','Người lập')}${ti('duyet','Người ký duyệt (họ tên)')}${ti('kyChuc','Chức danh người ký (Giám đốc, Chủ KS…)')}${ti('noi','Nơi ký phiếu (vd Cần Giuộc)')}</div></section>`}
