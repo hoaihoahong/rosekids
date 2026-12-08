@@ -13371,7 +13371,7 @@ document.addEventListener('click',e=>{const t=e.target;if(!t.closest||t.closest(
 const KS_TABS=[['nhanvien','Nhân viên'],['quyche','Quy chế lương'],['chamcong','Chấm công tháng'],['bangluong','Bảng lương tháng'],['phieu','Phiếu lương'],['nhatky','Lịch sử thay đổi']];
 const KS_TAB_C={nhanvien:'hoso',quyche:'quyche',chamcong:'chamcong',bangluong:'bangluong',phieu:'siso',nhatky:'nhatky'};
 const KS_TAB_IC={nhanvien:'📁',quyche:'📜',chamcong:'🗓️',bangluong:'💰',phieu:'🧾',nhatky:'🕘'};
-const KS_DEF={ten:'',dc:'',noi:'',kyChuc:'Giám đốc',cc:200000,ccNghi:3,an:20000,phong:12000,tc:35000,tcHs:1.5,cnHs:2,bh:10.5,bhl:5310000,tron:1000,lap:'',duyet:''};
+const KS_DEF={ten:'',dc:'',noi:'',kyChuc:'Giám đốc',le:[],leHs:2,cc:200000,ccNghi:3,an:20000,phong:12000,tc:35000,tcHs:1.5,cnHs:2,bh:10.5,bhl:5310000,tron:1000,lap:'',duyet:''};
 const KS_DEF_TEN={BM:'BÌNH MINH HOTEL',SUN:'SUNRISE HOTEL'};
 const KS_GRP=[['1','Lương ngày công (1)'],['2','Tăng ca (2)'],['3','Phụ cấp (3)']];
 function ksS(){return S.ks=S.ks||{ks:'BM',ym:ymAdd(curYM(),-1),ed:null,ts:null,pr:null,rules:null,open:null,msg:''}}
@@ -13393,12 +13393,14 @@ const ksDirty=st=>!!(st.ed||st.ts?.dirty||st.pr?.dirty||st.rules);
 
 /* ---- tính lương một người ----
    x: nhân viên; t: chấm công tháng {d:[...], tc, phong, phep, note}; R: quy chế KS; ym */
-function ksDays(x,t,ym){const n=ymDays(ym),d=t?.d||[];let all=0,thuong=0,cn=0;
-  for(let i=1;i<=n;i++){const v=d[i-1]==null||d[i-1]===''?0:+d[i-1]||0;all+=v;if(ksSun(ym,i))cn+=v;else thuong+=v}
+// Ngày lễ khách sạn (cô dặn 08/12/2026): khai báo ở Quy chế lương (R.le: ['yyyy-mm-dd']), đi làm ngày lễ được trả × hệ số R.leHs (mặc định 2)
+const ksLeDay=(R,ym,d)=>(R?.le||[]).includes(`${ym}-${String(d).padStart(2,'0')}`);
+function ksDays(x,t,ym,R){const n=ymDays(ym),d=t?.d||[];let all=0,thuong=0,cn=0,le=0;const ld=[];
+  for(let i=1;i<=n;i++){const v=d[i-1]==null||d[i-1]===''?0:+d[i-1]||0;all+=v;if(ksSun(ym,i))cn+=v;else thuong+=v;if(v&&ksLeDay(R,ym,i)){le+=v;ld.push(i)}}
   const trucn=x.chuan==='trucn',chuan=trucn?n-ksCnCount(ym):n,lam=trucn?thuong:all;
-  return{n,all,thuong,cn,chuan,lam,nghi:Math.max(0,chuan-lam)}}
+  return{n,all,thuong,cn,chuan,lam,nghi:Math.max(0,chuan-lam),le,ld}}
 // Nhãn dòng theo mẫu phiếu lương của cô (sheet Hòa, Quỳnh): "Lương ca 12h (18.600): 360h"; u = đơn vị số lượng in sau nhãn
-function ksCalc(x,t,R,ym){t=t||{};const D=ksDays(x,t,ym),it=[],add=(g,l,q,dg,amt,note,u,o)=>{amt=Math.round(amt);if(amt)it.push({g,l,q:q??null,dg:dg??null,amt,note:note||'',...(u?{u}:{}),...(o||{})})};
+function ksCalc(x,t,R,ym){t=t||{};const D=ksDays(x,t,ym,R),it=[],add=(g,l,q,dg,amt,note,u,o)=>{amt=Math.round(amt);if(amt)it.push({g,l,q:q??null,dg:dg??null,amt,note:note||'',...(u?{u}:{}),...(o||{})})};
   const phep=x.phep===false?0:1,pd=Math.min(phep,Math.max(0,+t.phep||0)),tc=+t.tc||0,phong=+t.phong||0;
   let ngay=0;
   if(x.type==='gio'){const gc=+x.gioCa||12,dg=+x.rate||0,h=(D.lam+pd)*gc;ngay=gc*dg;
@@ -13411,6 +13413,9 @@ function ksCalc(x,t,R,ym){t=t||{};const D=ksDays(x,t,ym),it=[],add=(g,l,q,dg,amt
     if(x.chuan==='trucn'&&D.cn)add('2',`Làm Chủ nhật (× ${hrD(+R.cnHs||2)})`,D.cn,ngay*(+R.cnHs||2),D.cn*ngay*(+R.cnHs||2),`${hrD(D.cn)} ngày CN`)}
   // các mức tăng ca khác (ví dụ tăng ca Hoa Hồng 26K/h): giờ nhập ở Chấm công tháng, cột Tăng ca khác
   (x.tcx||[]).forEach((m,i)=>{const hh=+(t.tcx||{})[i]||0,r=+m.dg||0;if(hh)add('2',`${m.l||'Tăng ca khác'} (${hrM(r)}/h)`,hh,r,hh*r,`${hrD(hh)}h`,'h')});
+  // đi làm ngày lễ: lương ngày công đã tính 1 lần, cộng thêm (hệ số − 1) × lương 1 ngày (NV theo giờ: ca chính + các mức giờ thêm mỗi ngày)
+  {const hs=+R.leHs||2;if(D.le&&hs>1){const day=x.type==='gio'?(+x.gioCa||12)*(+x.rate||0)+(x.tiers||[]).reduce((a,tr)=>a+(+tr.gio||0)*(+tr.dg||0),0):ngay;
+    add('2',`Đi làm ngày lễ (× ${hrD(hs)})`,D.le,day*(hs-1),D.le*day*(hs-1),`Ngày ${D.ld.map(d=>d+'/'+(+ym.slice(5))).join(', ')}`,' ngày')}}
   for(const f of x.fixed||[])if(+f.amt)add(f.g||'2',f.l||'Khoản cố định',null,null,+f.amt,f.note||'');
   const an=x.an||'cn';if(an!=='none'){const q=an==='all'?D.lam+(x.chuan==='trucn'?D.cn:0):D.cn;add('3',an==='all'?'Phụ cấp ăn trưa':'Phụ cấp ăn trưa ngày Chủ nhật',q,+R.an||0,q*(+R.an||0),'')}
   if(phong)add('3','Dọn phòng sau 10h đêm',phong,+R.phong||0,phong*(+R.phong||0),`${phong} phòng`);
@@ -13520,8 +13525,11 @@ function ksVRules(R0){const st=ksS(),R=st.rules||R0;
   const ni=(k,l,t)=>`<label>${l}${ksIn(`data-ksq="${k}"${t?' data-q="1"':''}`,t?hrD(R[k]):hrM(R[k]),95)}</label>`,ti=(k,l)=>`<label class="f">${l}<input type="text" data-ksq="${k}" data-t="1" value="${esc(R[k]||'')}"></label>`;
   return`${st.rules?`<section class="sheet row" style="background:var(--sun-soft)"><b>Có thay đổi chưa ghi.</b><button class="btn pri" data-ks="rulesSave">Ghi quy chế</button><button class="btn" data-ks="rulesCancel">Huỷ</button></section>`:''}
   <section class="sheet stack"><h3 style="margin:0">Quy chế lương khách sạn ${esc(KS_NAME(st.ks))}</h3><p class="small muted" style="margin:0">Mỗi khách sạn một quy chế. Bảng lương đã tính giữ nguyên số cũ, sửa ở đây áp dụng cho lần Tính lương sau.</p>
-    <div class="hr-kc">${ni('cc','Thưởng chuyên cần')}${ni('ccNghi','Mất chuyên cần khi nghỉ từ (ngày)',1)}${ni('an','Phụ cấp ăn trưa / ngày')}${ni('phong','Dọn phòng sau 10h đêm / phòng')}${ni('tc','Tăng ca NV theo tháng / giờ')}${ni('tcHs','Hệ số tăng ca NV theo giờ',1)}${ni('cnHs','Hệ số ngày Chủ nhật (NV chia ngày trừ CN)',1)}${ni('bh','Trừ BHXH NLĐ (%)',1)}${ni('bhl','Mức đóng BH mặc định')}
+    <div class="hr-kc">${ni('cc','Thưởng chuyên cần')}${ni('ccNghi','Mất chuyên cần khi nghỉ từ (ngày)',1)}${ni('an','Phụ cấp ăn trưa / ngày')}${ni('phong','Dọn phòng sau 10h đêm / phòng')}${ni('tc','Tăng ca NV theo tháng / giờ')}${ni('tcHs','Hệ số tăng ca NV theo giờ',1)}${ni('cnHs','Hệ số ngày Chủ nhật (NV chia ngày trừ CN)',1)}${ni('bh','Trừ BHXH NLĐ (%)',1)}${ni('bhl','Mức đóng BH mặc định')}${ni('leHs','Hệ số đi làm ngày lễ',1)}
       <label>Làm tròn xuống tổng lương<select data-ksq="tron">${[[1,'Không làm tròn'],[1000,'Hàng nghìn'],[10000,'Hàng chục nghìn']].map(([a,b])=>`<option value="${a}" ${+R.tron===a?'selected':''}>${b}</option>`).join('')}</select></label></div></section>
+  <section class="sheet stack"><h3 style="margin:0">Ngày lễ</h3><p class="small muted" style="margin:0">Nhân viên đi làm ngày lễ được trả × ${hrD(+R.leHs||2)} lương ngày đó: bảng lương tự cộng dòng “Đi làm ngày lễ” (thêm ${hrD((+R.leHs||2)-1)} lần lương 1 ngày cho mỗi ngày lễ đi làm). Ngày lễ tô đỏ ở Chấm công tháng.</p>
+    <div class="row" style="gap:6px">${[...(R.le||[])].sort().map(d=>`<span class="pill" style="background:#ffd6d6;color:#b00020">${esc(d.split('-').reverse().join('/'))} <button class="btn sm" data-ks="leDel" data-d="${esc(d)}" title="Bỏ ngày này" style="padding:0 6px;margin-left:4px">✕</button></span>`).join('')||'<span class="small muted">Chưa khai báo ngày lễ nào.</span>'}</div>
+    <div class="row" style="gap:6px"><input type="date" id="ksLeNew"><button class="btn sm" data-ks="leAdd">+ Thêm ngày lễ</button><span class="small muted">Thêm xong bấm Ghi quy chế ở trên.</span></div></section>
   <section class="sheet stack"><h3 style="margin:0">In trên phiếu lương, bảng tổng hợp</h3><div class="grid2">${ti('ten','Tên khách sạn')}${ti('dc','Địa chỉ')}${ti('lap','Người lập')}${ti('duyet','Người ký duyệt (họ tên)')}${ti('kyChuc','Chức danh người ký (Giám đốc, Chủ KS…)')}${ti('noi','Nơi ký phiếu (vd Cần Giuộc)')}</div></section>`}
 
 /* Chấm công tháng */
@@ -13530,16 +13538,16 @@ function ksVRules(R0){const st=ksS(),R=st.rules||R0;
 const ksTcLines=x=>[['tc',x.tcL||'Tăng ca'],...(x.tcx||[]).map((m,i)=>['tcx.'+i,m.l||'Tăng ca khác'])];
 function ksVCc(R){const st=ksS(),k=st.ks,ym=st.ym,doc=ksSheet(k,ym);if(doc===undefined)return`<div class="empty">Đang tải…</div>`;
   if(!st.ts||st.ts.k!==k||st.ts.ym!==ym)st.ts={k,ym,rows:JSON.parse(JSON.stringify(doc?.rows||{})),dirty:false,src:doc?.src||''};
-  const T=st.ts,L=ksPeople(k),n=ymDays(ym),days=[...Array(n)].map((_,i)=>i+1);
-  const cell=(x,d)=>{const v=T.rows[x.id]?.d?.[d-1];const s=v==null||v===''?'':String(v).replace('.',',');const sun=ksSun(ym,d);
-    return`<td style="padding:0;text-align:center;${sun?'background:var(--sun-soft)':''}"><button class="ks-cc" data-ks="ccTap" data-id="${esc(x.id)}" data-d="${d}" style="width:30px;height:30px;border:0;background:${v===0||v==='0'?'var(--rose-soft)':'transparent'};cursor:pointer;font-weight:${v===1?'400':'700'}">${s}</button></td>`};
+  const T=st.ts,L=ksPeople(k),n=ymDays(ym),days=[...Array(n)].map((_,i)=>i+1),hasLe=days.some(d=>ksLeDay(R,ym,d));
+  const cell=(x,d)=>{const v=T.rows[x.id]?.d?.[d-1];const s=v==null||v===''?'':String(v).replace('.',',');const sun=ksSun(ym,d),le=ksLeDay(R,ym,d);
+    return`<td style="padding:0;text-align:center;${le?'background:#ffd6d6':sun?'background:var(--sun-soft)':''}"><button class="ks-cc" data-ks="ccTap" data-id="${esc(x.id)}" data-d="${d}" style="width:30px;height:30px;border:0;background:${v===0||v==='0'?'var(--rose-soft)':'transparent'};cursor:pointer;font-weight:${v===1?'400':'700'}">${s}</button></td>`};
   const num=(x,f,w=60)=>ksIn(`data-kstc="${esc(x.id)}|${f}"`,hrD(T.rows[x.id]?.[f]),w);
   return`<section class="sheet stack"><div class="row" style="justify-content:space-between">${hpYmPick('ksYm',ym)}
     <span class="row"><label class="btn sm c-imp" for="ksImpCc" tabindex="0">Nhập file chấm công (Excel)</label><input type="file" id="ksImpCc" accept=".xlsx,.xlsm,.xls" hidden><button class="btn sm" data-ks="ccFill">Điền đủ 1 cho ô trống</button><button class="btn sm pri" data-ks="ccSave" ${T.dirty?'':'disabled'}>Ghi</button></span></div>
-    <p class="small muted" style="margin:0">Bấm vào ô ngày để đổi: trống → 1 → 0,5 → 0 → trống. Cột vàng là Chủ nhật. <b>Nhập file</b>: chọn file Bảng chấm công tổng (mỗi tháng một sheet T1…T12, cột KS, tên, các ngày), app lấy sheet đúng tháng, dòng có KS = ${esc(k)}, khớp theo “Tên trên bảng chấm công”. <b>Phép dùng</b>: số ngày phép đã dùng để bù ngày nghỉ (0 hoặc 1).</p>
+    <p class="small muted" style="margin:0">Bấm vào ô ngày để đổi: trống → 1 → 0,5 → 0 → trống. Cột vàng là Chủ nhật, cột đỏ là ngày lễ (khai báo ở Quy chế lương). <b>Nhập file</b>: chọn file Bảng chấm công tổng (mỗi tháng một sheet T1…T12, cột KS, tên, các ngày), app lấy sheet đúng tháng, dòng có KS = ${esc(k)}, khớp theo “Tên trên bảng chấm công”. <b>Phép dùng</b>: số ngày phép đã dùng để bù ngày nghỉ (0 hoặc 1).</p>
     ${T.src?`<p class="small" style="margin:0">Nguồn: ${esc(T.src)}</p>`:''}${ksMsg(st)}
-    ${L.length?`<div class="tablewrap hr-stk"><table style="font-size:10pt;min-width:${420+n*32}px"><thead><tr><th>Mã NV</th><th>Họ tên</th>${days.map(d=>`<th style="padding:2px;min-width:30px;${ksSun(ym,d)?'background:var(--sun-soft)':''}">${d}${ksSun(ym,d)?'<div class="small">CN</div>':''}</th>`).join('')}<th>Tổng công</th><th>Ngày CN</th><th>Nghỉ</th><th>Tăng ca (giờ)</th><th>Phòng dọn sau 10h</th><th>Phép dùng</th><th>Ghi chú</th></tr></thead><tbody>
-    ${L.map(x=>{const D=ksDays(x,T.rows[x.id],ym);return`<tr><td>${esc(x.code)}</td><td style="white-space:nowrap"><b>${esc(x.name)}</b></td>${days.map(d=>cell(x,d)).join('')}<td style="text-align:center"><b>${hrD(D.all)||0}</b></td><td style="text-align:center">${hrD(D.cn)}</td><td style="text-align:center;color:${D.nghi?'#c62828':'inherit'}">${hrD(D.nghi)}</td><td class="small" style="min-width:230px">${ksTcLines(x).map(([f,l])=>`<label class="row" style="gap:4px;flex-wrap:nowrap;justify-content:space-between"><span>${esc(l)}</span>${f==='tc'?num(x,'tc',50):ksIn(`data-kstc="${esc(x.id)}|${f}"`,hrD((T.rows[x.id]?.tcx||{})[f.slice(4)]),50)}</label>`).join('')}</td><td>${num(x,'phong')}</td><td>${num(x,'phep',45)}</td><td><input type="text" data-kstc="${esc(x.id)}|note" value="${esc(T.rows[x.id]?.note||'')}" style="min-width:160px"></td></tr>`}).join('')}
+    ${L.length?`<div class="tablewrap hr-stk"><table style="font-size:10pt;min-width:${420+n*32}px"><thead><tr><th>Mã NV</th><th>Họ tên</th>${days.map(d=>`<th style="padding:2px;min-width:30px;${ksLeDay(R,ym,d)?'background:#ffd6d6;color:#b00020':ksSun(ym,d)?'background:var(--sun-soft)':''}">${d}${ksLeDay(R,ym,d)?'<div class="small">Lễ</div>':ksSun(ym,d)?'<div class="small">CN</div>':''}</th>`).join('')}<th>Tổng công</th><th>Ngày CN</th>${hasLe?'<th>Ngày lễ</th>':''}<th>Nghỉ</th><th>Tăng ca (giờ)</th><th>Phòng dọn sau 10h</th><th>Phép dùng</th><th>Ghi chú</th></tr></thead><tbody>
+    ${L.map(x=>{const D=ksDays(x,T.rows[x.id],ym,R);return`<tr><td>${esc(x.code)}</td><td style="white-space:nowrap"><b>${esc(x.name)}</b></td>${days.map(d=>cell(x,d)).join('')}<td style="text-align:center"><b>${hrD(D.all)||0}</b></td><td style="text-align:center">${hrD(D.cn)}</td>${hasLe?`<td style="text-align:center;color:#b00020">${hrD(D.le)}</td>`:''}<td style="text-align:center;color:${D.nghi?'#c62828':'inherit'}">${hrD(D.nghi)}</td><td class="small" style="min-width:230px">${ksTcLines(x).map(([f,l])=>`<label class="row" style="gap:4px;flex-wrap:nowrap;justify-content:space-between"><span>${esc(l)}</span>${f==='tc'?num(x,'tc',50):ksIn(`data-kstc="${esc(x.id)}|${f}"`,hrD((T.rows[x.id]?.tcx||{})[f.slice(4)]),50)}</label>`).join('')}</td><td>${num(x,'phong')}</td><td>${num(x,'phep',45)}</td><td><input type="text" data-kstc="${esc(x.id)}|note" value="${esc(T.rows[x.id]?.note||'')}" style="min-width:160px"></td></tr>`}).join('')}
     </tbody></table></div>`:`<div class="empty">Chưa có nhân viên đang làm của khách sạn ${esc(KS_NAME(k))}. Thêm ở tab Nhân viên, hoặc nhập file chấm công để tạo nhanh.</div>`}</section>`}
 async function ksImpCc(file){const st=ksS(),k=st.ks,ym=st.ym;if(!await needLib('xlsx'))return;
   try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}),m=+ym.slice(5,7);
@@ -13663,6 +13671,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-ks]'
     if(await hrGuard(()=>S.db.collection('ksStaff').doc(x.id).delete(),'Đã xoá nhân viên')){ksLog('nv',x.ks,'',`Xoá ${x.name}`);st.ed=null;ksRender()}return}
   if(a==='rulesSave'){const r=st.rules;if(await hrGuard(()=>S.db.doc('ksConfig/rules-'+k).set({r,updatedAt:new Date().toISOString(),by:ksMe()}),'Đã ghi quy chế')){ksLog('quyche',k,'','Sửa quy chế lương');st.rules=null;ksRender()}return}
   if(a==='rulesCancel'){st.rules=null;ksRender();return}
+  if(a==='leAdd'){const v=document.getElementById('ksLeNew')?.value;if(!v){toast('Chọn ngày lễ');return}const R=st.rules=st.rules||{...ksRules(k)};if(!(R.le||[]).includes(v))R.le=[...(R.le||[]),v].sort();ksRender();return}
+  if(a==='leDel'){const R=st.rules=st.rules||{...ksRules(k)};R.le=(R.le||[]).filter(d=>d!==b.dataset.d);ksRender();return}
   if(a==='ccTap'&&st.ts){const id=b.dataset.id,d=+b.dataset.d,n=ymDays(st.ym),r=st.ts.rows[id]=st.ts.rows[id]||{};const arr=r.d=(r.d||[]).slice();while(arr.length<n)arr.push(null);
     const v=arr[d-1];arr[d-1]=v==null||v===''?1:+v===1?0.5:+v===0.5?0:null;st.ts.dirty=true;ksRender();return}
   if(a==='ccFill'&&st.ts){const n=ymDays(st.ym);for(const x of ksPeople(k)){const r=st.ts.rows[x.id]=st.ts.rows[x.id]||{};const arr=r.d=(r.d||[]).slice();while(arr.length<n)arr.push(null);for(let i=0;i<n;i++)if(arr[i]==null||arr[i]==='')arr[i]=1}st.ts.dirty=true;ksRender();return}
