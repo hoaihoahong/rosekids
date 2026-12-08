@@ -19044,9 +19044,11 @@ const qyTtTag=(x,C)=>{const p=x.pc&&(C||[]).find(c=>c.id===x.pc);return qyTt(x)=
 const qyLnSum=L=>(L||[]).reduce((s,l)=>s+(+l.amt||0),0);
 // Phân loại chi, Nhân viên mua hàng mặc định theo nhà cung cấp (cô yêu cầu 08/12/2026); so tên viết tắt + tên NCC, bỏ dấu, bỏ khoảng trắng
 const QY_NCC_RULE=[[/dienluc|evn|vnpt|tantai|honglinh/,/dien.*nuoc|internet/,'hoai'],[/vyvy|nguyenphat/,/van phong pham/,'chau'],[/coop|kimvanphat|huethienphu|satori/,/thuc pham/,'chau'],
-  [/khangtri|thienhang/,/thuc pham/,'hoai'],[/longphutay/,/^rac\b|\brac\b/,'hoai'],[/dungphong/,/sua chua|bao tri/,'chau']];
+  [/khangtri|thienhang/,/thuc pham/,'hoai'],[/longphutay/,/^rac\b|\brac\b/,'hoai'],[/dungphong/,/sua chua|bao tri/,'chau'],
+  // cô yêu cầu 08/12/2026: Cửa hàng hải sản Thành Long (HAISAN), Cửa hàng Gạo An (THITGAO) → Thực phẩm
+  [/haisan|thanhlong|thitgao|gaoan/,/thuc pham/,'']];
 function qyNccRule(ncc,sup){const dm=qyDm();sup=sup||qySupByCode(ncc)||qySupOf(ncc);const k=hpNorm([sup?.vt,sup?.name,ncc].filter(Boolean).join(' ')).replace(/[^a-z0-9]/g,'');if(!k)return{};
-  const r=QY_NCC_RULE.find(([re])=>re.test(k));if(!r)return{};const pl=((dm?.pl||[]).find(p=>r[1].test(hpNorm(p.name)))||{}).id||'';
+  const r=QY_NCC_RULE.find(([re])=>re.test(k));if(!r)return{};const P=(dm?.pl||[]).filter(p=>r[1].test(hpNorm(p.name))),pl=(P.find(p=>hpNorm(p.name).trim()==='thuc pham')||P[0]||{}).id||'';
   const nv=(S.staff||[]).filter(g=>g.name&&g.status!=='khoa').map(gvShortOf).find(n=>hpNorm(n)===r[2])||'';return{pl,nv}}
 const qyPlKp=dm=>(dm.pl.find(p=>/thuc pham/.test(hpNorm(p.name)))||{}).id||'';
 const qyPlName=(dm,id)=>(dm.pl.find(p=>p.id===id)||{}).name||'';
@@ -20198,7 +20200,10 @@ document.addEventListener('change',e=>{const t=e.target;if(S.view!=='quy'||!t.da
   if(t.dataset.qyck&&st.ck){st.ck[t.dataset.qyck]=t.value;render();return}
   if(t.dataset.qysel){if(t.checked)st.sel[t.dataset.qysel]=1;else delete st.sel[t.dataset.qysel];render();return}
   if(t.dataset.qycf&&st.cf){st.cf[t.dataset.qycf]=t.value;if(t.tagName==='SELECT')render();return}
-  if((t.dataset.qyf==='ncc'||t.dataset.qyf==='maNcc')&&st.ed&&!qyAuto(st.ed.x)){const x=st.ed.x;x[t.dataset.qyf]=t.value;if(qyNccFill(x,t.dataset.qyf==='maNcc'?qySupByCode(t.value):null,qyDm())){const y=scrollY;lastKey='';render();scrollTo(scrollX,y)}return}
+  if((t.dataset.qyf==='ncc'||t.dataset.qyf==='maNcc')&&st.ed&&!qyAuto(st.ed.x)){const x=st.ed.x;x[t.dataset.qyf]=t.value;const fill=qyNccFill(x,t.dataset.qyf==='maNcc'?qySupByCode(t.value):null,qyDm());
+    // thêm mới bằng tay: chọn nhà cung cấp có quy tắc thì Phân loại chi tự theo (cô đổi lại được)
+    const r=qyNccRule(x.ncc);const pl=r.pl||qyNccRule(x.maNcc).pl;const chg=!!pl&&x.pl!==pl;if(chg)x.pl=pl;
+    if(fill||chg){const y=scrollY;lastKey='';render();scrollTo(scrollX,y)}return}
   if(t.dataset.qyf&&st.ed&&t.tagName==='SELECT')st.ed.x[t.dataset.qyf]=t.value;
   if(t.dataset.qyv&&st.vf&&t.tagName==='SELECT'){const x=st.vf.x,f=t.dataset.qyv,old=x[f];x[f]=t.value;
     if(f==='loaiPh'&&x.loai==='chi'&&((t.value===QY_LT)!==(old===QY_LT)))x.pl='';
