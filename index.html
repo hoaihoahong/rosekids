@@ -9713,7 +9713,7 @@ function vMyPay(email){const C=S.ci;
   if(C.payErr)return`<section class="sheet"><div class="empty">${C.payErr==='permission-denied'?'Firebase chưa cho đọc phiếu lương (permission-denied). Ban giám hiệu cần đăng bản firestore.rules mới.':'Chưa đọc được bảng lương, kiểm tra mạng rồi mở lại.'}</div></section>`;
   if(!C.pay.length)return`<section class="sheet"><div class="empty">Chưa có bảng lương nào. Phiếu lương hiện ở đây sau khi kế toán chốt bảng lương tháng.</div></section>`;
   const d=C.pay.find(x=>x.ym===C.payYm)||C.pay[0],R=hrRDec(d.R);let html='';
-  try{html=hrPhieuHtml({ym:d.ym,rows:{[email]:d.row},R,duyet:d.duyet},email)}catch(e){console.warn(e);html='<p>Không hiển thị được phiếu lương tháng này.</p>'}
+  try{html=hrPhieuHtml({ym:d.ym,rows:{[email]:d.row},R,duyet:d.duyet===true?{}:d.duyet,status:'chot',lockedAt:d.at,lockedBy:d.by},email)}catch(e){console.warn(e);html='<p>Không hiển thị được phiếu lương tháng này.</p>'}
   const doc=`<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><style>${HR_PL_CSS}body{background:#fff}.pl{padding:10mm 0}@media screen and (max-width:640px){.pl{width:auto;max-width:none;padding:10px 8px}.pl-tr{font-size:11pt!important;white-space:nowrap}body{font-size:12pt}h2{font-size:clamp(11px,4.6vw,14pt);white-space:nowrap}th,td{padding:4px 6px}table:not(.ky) td:last-child{white-space:nowrap;text-align:right}.ky td{padding:4px 2px;font-size:10.5pt;white-space:nowrap}}</style></head><body>${html}</body></html>`;
   return`<section class="sheet stack"><div class="row" style="gap:10px;align-items:center"><label class="f" style="margin:0">Tháng<select id="ciPayYm">${C.pay.map(x=>`<option value="${esc(x.ym)}"${x.ym===d.ym?' selected':''}>${esc(ymLabel(x.ym))}</option>`).join('')}</select></label>
     <button class="btn sm c-pdf" data-act="ciPayPrint">In / Lưu PDF</button></div>
@@ -12762,7 +12762,15 @@ function hrLockInfo(pr){const H=(pr.history||[]).slice().sort((a,b)=>String(b.at
    TM mỗi người 1 phiếu "TT lương tháng m năm y TM - tên viết tắt GV" (Quỹ TM, thủ quỹ Trâm, số tiền tổng tiền mặt của người đó: lương TM + chi TM nghỉ BHXH).
    Bỏ duyệt: chỉ Hiệu trưởng, khi các phiếu chi sinh ra còn Chưa TT (xoá các phiếu đó). Đang duyệt thì không Mở chốt được. */
 const hrDy=pr=>!!pr?.duyet;
-const HR_DY_STAMP='<div class="pl-dy">ĐÃ DUYỆT</div>';
+// Dấu Đã chốt (khoá đỏ) và Đã duyệt TT (con dấu APPROVED) dưới tên trường trên phiếu lương, file Excel bảng lương (cô yêu cầu 09/12/2026)
+const hrDT2=t=>hrDT(t).replace(' ',' ngày ');
+function hrStamps(pr){const L=[];if(!pr)return L;
+  if(['chot','khoa'].includes(pr.status)&&pr.lockedAt)L.push({k:'chot',t:`Đã chốt lúc ${hrDT2(pr.lockedAt)}${pr.lockedBy?' bởi '+hrWho(pr.lockedBy):''}`});
+  const d=pr.duyet;if(d)L.push({k:'duyet',t:d.at?`Đã duyệt TT lúc ${hrDT2(d.at)}${d.by?' bởi '+hrWho(d.by):''}`:'Đã duyệt TT'});return L}
+const HR_IC_LOCK='<svg width="30" height="30" viewBox="0 0 30 30"><circle cx="15" cy="15" r="15" fill="#d32f2f"/><path d="M11 14v-3a4 4 0 0 1 8 0v3" stroke="#fff" stroke-width="2.4" fill="none"/><rect x="9" y="13.5" width="12" height="9" rx="2" fill="#fff"/><circle cx="15" cy="17.2" r="1.4" fill="#d32f2f"/><rect x="14.4" y="17.5" width="1.2" height="3" fill="#d32f2f"/></svg>';
+const HR_IC_OK='<svg width="58" height="40" viewBox="0 0 58 40"><g transform="rotate(-8 29 20)"><circle cx="29" cy="20" r="18" fill="none" stroke="#d32f2f" stroke-width="2.2"/><circle cx="29" cy="20" r="14.5" fill="none" stroke="#d32f2f" stroke-width="1"/><rect x="2" y="14" width="54" height="12" rx="1.5" fill="#d32f2f"/><text x="29" y="23.2" text-anchor="middle" font-family="Arial,sans-serif" font-size="8.2" font-weight="700" fill="#fff">ĐÃ DUYỆT</text><text x="29" y="10.5" text-anchor="middle" font-size="5" fill="#d32f2f">★ ★ ★</text><text x="29" y="33.5" text-anchor="middle" font-size="5" fill="#d32f2f">★ ★ ★</text></g></svg>';
+const hrStampXl=pr=>hrStamps(pr).map(x=>(x.k==='chot'?'🔒 ':'✅ ')+x.t).join('      ');
+const hrStampHtml=pr=>{const L=hrStamps(pr);return L.length?`<div class="pl-st">${L.map(x=>`<div class="pl-si">${x.k==='chot'?HR_IC_LOCK:HR_IC_OK}<span>${esc(x.t)}</span></div>`).join('')}</div>`:''};
 function hrDyInfo(pr){const d=pr.duyet;return`<div class="small" style="margin:0;color:#d00000">Duyệt thanh toán bởi <b>${esc(hrWho(d.by))}</b> lúc ${esc(hrDT(d.at))}, đã sinh ${(d.pc||[]).length} phiếu chi ở Quản lý quỹ → Chi tiền.</div>`}
 function hrDyBtn(pr){if(hrDy(pr))return`<span class="pill" style="background:#d00000;color:#fff;font-weight:700">✔ Đã duyệt thanh toán</span>${isHT()?`<button class="btn sm" data-hr="prBoDuyet" style="${S.confirm==='hrprBoDuyet'?'background:#d00000;color:#fff':'background:#fff;color:#d00000'};border-color:#d00000" title="Chỉ Hiệu trưởng. Xoá các phiếu chi lương còn Chưa TT đã sinh khi duyệt.">${S.confirm==='hrprBoDuyet'?'Bấm lần nữa để bỏ duyệt':'Bỏ duyệt'}</button>`:''}`;
   return`<button class="btn sm" data-hr="prDuyet" style="background:${S.confirm==='hrprDuyet'?'#8b0000':'#d00000'};border-color:#d00000;color:#fff;font-weight:700" title="Đánh dấu bảng lương tháng này Đã duyệt và sinh phiếu chi lương (Chưa TT) ở Quản lý quỹ → Chi tiền">${S.confirm==='hrprDuyet'?'Bấm lần nữa để duyệt':'✔ Duyệt thanh toán'}</button>`}
@@ -12874,7 +12882,7 @@ function hrXlsxSheet(o){
   const half=Math.max(2,Math.ceil(N/2));
   if(o.hdr)o.hdr.forEach((t,i)=>{put(i+1,1,t,i?2:1);mg(i+1,1,N)});else{put(1,1,(prm('tenTruong')||'Trường Mầm Non Hoa Hồng').toUpperCase(),1);mg(1,1,half);
   if(prm('diaChi')){put(2,1,'Địa chỉ: '+prm('diaChi'),2);mg(2,1,half)}
-  if(o.duyet){const a=Math.max(half+1,N-2);put(1,a,'ĐÃ DUYỆT',16);mg(1,a,N);H[1]=26}}
+  if(o.stamp){put(3,1,o.stamp,16);mg(3,1,N);H[3]=22}}
   put(4,1,o.title,3);mg(4,1,N);H[4]=26;if(o.sub){put(5,1,o.sub,4);mg(5,1,N)}
   const HR=7;o.head.forEach((h,i)=>put(HR,i+1,h,5));H[HR]=Math.max(48,...o.head.map((h,i)=>{const w=Math.max(4,((o.W||[])[i]||13)-1.5);return String(h).split(/\s+/).reduce((a,wd)=>{const l=a[a.length-1];if(l&&(l+' '+wd).length*1.15<=w)a[a.length-1]=l+' '+wd;else a.push(wd);return a},[]).length*16+8}));
   const sty=(t,v,tot)=>t==='n'?(tot?10:7):t==='q'?(tot?11:8):(tot?9:6);
@@ -12883,7 +12891,7 @@ function hrXlsxSheet(o){
   if(o.tot){last++;o.tot.forEach((v,j)=>put(last,j+1,v,sty(o.types[j]||'t',v,1)))}
   const sg=(o.signers||[]).filter(Boolean),k=sg.length||1,dR=last+2;
   const grp=sg.map((_,i)=>[Math.floor(i*N/k)+1,Math.floor((i+1)*N/k)]);
-  const nx=o.ym?ymAdd(o.ym,1):'';put(dR,grp.length?grp[grp.length-1][0]:1,`Long Hậu, ngày ...... tháng ${nx?String(+nx.slice(5,7)).padStart(2,'0'):'......'} năm ${nx?nx.slice(0,4):'......'}`,12);mg(dR,grp.length?grp[grp.length-1][0]:1,N);
+  const nx=o.ym?ymAdd(o.ym,1):'';if(!o.noFoot)put(dR,grp.length?grp[grp.length-1][0]:1,`Long Hậu, ngày ...... tháng ${nx?String(+nx.slice(5,7)).padStart(2,'0'):'......'} năm ${nx?nx.slice(0,4):'......'}`,12);mg(dR,grp.length?grp[grp.length-1][0]:1,N);
   sg.forEach(([t,n],i)=>{const [a,b]=grp[i];put(dR+1,a,t.toUpperCase(),13);mg(dR+1,a,b);put(dR+2,a,'(Ký, ghi rõ họ tên)',4);mg(dR+2,a,b);put(dR+7,a,n||'',13);mg(dR+7,a,b)});
   const cell=(r,c,v,st)=>typeof v==='number'?`<c r="${cn(c)}${r}" s="${st}"><v>${Math.round(v*100)/100}</v></c>`:`<c r="${cn(c)}${r}" s="${st}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`;
   // độ rộng cột: không nhỏ hơn mức đặt sẵn, đủ chỗ cho số dài nhất (kể cả dòng Tổng cộng chữ đậm)
@@ -13001,8 +13009,8 @@ async function hrXlsxBook(file,L,nosig){
   const xf=(f,b,al,nf=0,fill=0)=>`<xf numFmtId="${nf}" fontId="${f}" fillId="${fill}" borderId="${b}" xfId="0" applyFont="1" applyBorder="1"${nf?' applyNumberFormat="1"':''}${fill?' applyFill="1"':''}${al?` applyAlignment="1"><alignment ${al}/></xf>`:'/>'}`;
   const fnt=(o2,sz)=>`<font>${o2}<sz val="${sz}"/><name val="Times New Roman"/><family val="1"/></font>`;
   const C='horizontal="center" vertical="center" wrapText="1"';
-  const X=[xf(0,0),xf(1,0,'vertical="center"'),xf(2,0,'vertical="center"'),xf(3,0,C),xf(2,0,C),xf(1,1,C,0,2),xf(0,1,'vertical="center" wrapText="1" indent="1"'),xf(0,1,'horizontal="right" vertical="center"',164),xf(0,1,C),xf(1,1,'vertical="center" indent="1"',0,3),xf(1,1,'horizontal="right" vertical="center"',164,3),xf(1,1,C,0,3),xf(2,0,C),xf(4,0,C),xf(1,0,'vertical="center" wrapText="1"'),xf(0,0,'vertical="center" wrapText="1"'),xf(5,0,C)];
-  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0;-#,##0;&quot;&quot;"/></numFmts><fonts count="6">${fnt('',11)}${fnt('<b/>',11)}${fnt('<i/>',11)}${fnt('<b/>',16)}${fnt('<b/>',12)}<font><b/><sz val="16"/><color rgb="FFD00000"/><name val="Times New Roman"/><family val="1"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF8E3E9"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF4D6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${B}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${X.length}">${X.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
+  const X=[xf(0,0),xf(1,0,'vertical="center"'),xf(2,0,'vertical="center"'),xf(3,0,C),xf(2,0,C),xf(1,1,C,0,2),xf(0,1,'vertical="center" wrapText="1" indent="1"'),xf(0,1,'horizontal="right" vertical="center"',164),xf(0,1,C),xf(1,1,'vertical="center" indent="1"',0,3),xf(1,1,'horizontal="right" vertical="center"',164,3),xf(1,1,C,0,3),xf(2,0,C),xf(4,0,C),xf(1,0,'vertical="center" wrapText="1"'),xf(0,0,'vertical="center" wrapText="1"'),xf(5,0,'vertical="center"')];
+  const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><numFmts count="1"><numFmt numFmtId="164" formatCode="#,##0;-#,##0;&quot;&quot;"/></numFmts><fonts count="6">${fnt('',11)}${fnt('<b/>',11)}${fnt('<i/>',11)}${fnt('<b/>',16)}${fnt('<b/>',12)}<font><b/><sz val="12"/><color rgb="FFD00000"/><name val="Times New Roman"/><family val="1"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFF8E3E9"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFF4D6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${B}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${X.length}">${X.join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
   const z=new JSZip();const N=S.length,ids=S.map((_,i)=>i+1);
   z.file('[Content_Types].xml',`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${ids.map(i=>`<Override PartName="/xl/worksheets/sheet${i}.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`).join('')}<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>`);
   z.file('_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>');
@@ -13020,7 +13028,7 @@ function hrXLuong(pr){const ids=hrIds(pr),V=ids.map(id=>hrRowVals(pr.rows[id],pr
   const s=k=>V.reduce((a,v)=>a+(+v[k]||0),0);
   const tot=['','','','Tổng cộng',Math.round(s('F')),s('G'),s('H'),s('I'),s('J'),s('K'),Math.round(s('L')),s('M'),s('N'),Math.round(s('O')),s('P'),s('Q'),s('R1'),s('S1'),s('T1'),s('U'),s('V1'),s('X'),Math.round(s('BHC')),'',''];
   hrXlsxOut({file:`HH_Bang luong_${pr.ym.replace('-','.')}.xlsx`,sheet:'Luong',title:`BẢNG TÍNH - THANH TOÁN TIỀN LƯƠNG ${hrYmTxt(pr.ym)}`,sub:`Ngày công chuẩn: ${pr.chuan} ngày`,head,types,rows,tot,ym:pr.ym,land:1,
-    W:[5,9,9,24,10,8,11,10,9,10,10,10,10,11,10,12,10,9,9,11,9,12,12,8,11],signers:hrSigners(pr.R),duyet:hrDy(pr)})}
+    W:[5,9,9,24,10,8,11,10,9,10,10,10,10,11,10,12,10,9,9,11,9,12,12,8,11],signers:[],noFoot:1,nosig:1,stamp:hrStampXl(pr)})}// bỏ phần ký Giám đốc, Kế toán trưởng (cô yêu cầu 09/12/2026)
 function hrXBank(pr){const ids=hrIds(pr).filter(id=>pr.rows[id].pay==='CK');const R=pr.R,m=pr.ym.slice(5,7),y=pr.ym.slice(0,4);const nd=String(R.bank.nd||'').replace('{m}',m).replace('{y}',y);
   const bad=ids.filter(id=>!pr.rows[id].stk);if(bad.length){toast('Chưa có số tài khoản: '+bad.map(id=>pr.rows[id].name).join(', '));return}
   const aoa=[['Tài khoản nguồn (*)','Số tiền chuyển (*)','Tài khoản thụ hưởng (*)','Tên tài khoản thụ hưởng (*)','Ngày tháng thực hiện (*)','Nội dung chuyển khoản'],[],...ids.map(id=>{const r=pr.rows[id];return[String(R.bank.src),Math.round(hrRowVals(r,R).X),String(r.stk),hrNoAcc(r.tk||r.name).slice(0,35),'',nd]})];
@@ -13036,10 +13044,10 @@ const hrTmSigners=R=>[hrSigners(R)[0],['Thủ quỹ',R.ky?.tq||'Nguyễn Thị B
 function hrXBankList(pr){const L=hrBankRows(pr);if(!L.length){toast('Không có ai nhận chuyển khoản');return}
   hrXlsxOut({file:`HDB_Bang luong chuyen khoan T${pr.ym.slice(5,7)}.${pr.ym.slice(0,4)}.xlsx`,sheet:'HDB',title:`BẢNG LƯƠNG ${hrYmTxt(pr.ym)} - CHUYỂN KHOẢN HDBANK`,
     head:['STT','Mã NV','Họ và tên','Số tài khoản','Số CCCD','Số tiền lương chi trả','Ký tên'],types:'qttttnt',
-    rows:L,tot:['','','Tổng số tiền','','',L.reduce((a,x)=>a+x[5],0),''],W:[6,13,28,20,16,16,14],ym:pr.ym,signers:[['Ngân hàng HDBank',''],...hrSigners(pr.R)],duyet:hrDy(pr)})}
+    rows:L,tot:['','','Tổng số tiền','','',L.reduce((a,x)=>a+x[5],0),''],W:[6,13,28,20,16,16,14],ym:pr.ym,signers:[['Ngân hàng HDBank',''],...hrSigners(pr.R)],stamp:hrStampXl(pr)})}
 function hrXTm(pr){const R=pr.R,L=hrTmRows(pr).map(x=>x.slice(1,5));if(!L.length){toast('Không có ai nhận tiền mặt');return}
   hrXlsxOut({file:`Chi tien mat luong T${pr.ym.slice(5,7)}.${pr.ym.slice(0,4)}.xlsx`,sheet:'TM-NB',title:`BẢNG LƯƠNG ${hrYmTxt(pr.ym)} - CHI TIỀN MẶT`,head:['STT','Họ và tên','Chức vụ','Số tiền','Ghi chú','Ký nhận'],types:'qttntt',
-    rows:L.map((x,i)=>[i+1,...x,'']),tot:['','Tổng cộng','',L.reduce((a,x)=>a+x[2],0),'',''],W:[6,26,16,15,32,14],ym:pr.ym,signers:hrTmSigners(R),duyet:hrDy(pr)})}
+    rows:L.map((x,i)=>[i+1,...x,'']),tot:['','Tổng cộng','',L.reduce((a,x)=>a+x[2],0),'',''],W:[6,26,16,15,32,14],ym:pr.ym,signers:hrTmSigners(R),stamp:hrStampXl(pr)})}
 function hrXCc(ym){const st=hrS(),T=st.ts?.ym===ym?st.ts:null;const doc=T||hrSheet(ym);if(!doc){toast('Tháng này chưa có chấm công');return}
   const full=hrFull(),pm=full?hrProfMap(hrProfFor(ym)?.P||[]):{};const ids=hrPeople().filter(x=>+pm[x.id]?.hd||doc.rows?.[x.id]);const R=(full&&hrRules())||HR_DEF;
   const head=['STT','Mã NV','Họ và tên',...HR_TS_F.map(f=>f[1]),'Đi làm','Phép dư','Phép chuyển tháng sau','Ngày tính lương','Ký tên'];
@@ -13059,7 +13067,7 @@ function hrXCc(ym){const st=hrS(),T=st.ts?.ym===ym?st.ts:null;const doc=T||hrShe
 function hrPhieuHtml(pr,id){const r=pr.rows[id],R=pr.R,v=hrRowVals(r,R),m=+pr.ym.slice(5,7),y=+pr.ym.slice(0,4);const nx=ymAdd(pr.ym,1);
   const tr=(l,val,b)=>`<tr><td${b?' style="font-weight:700"':''}>${l}</td><td style="text-align:right${b?';font-weight:700':''}">${val}</td></tr>`;const mo=x=>Math.round(+x||0)?hrM(x):'-';const tz=(l,x,b)=>Math.round(+x||0)?tr(l,hrM(x),b):'';// dòng số tiền = 0 thì không in (cô dặn 08/12/2026)
   const sum2=['H','I','J','K','L','M','N','O','P'].reduce((a,k)=>a+(+v[k]||0),0);
-  return`<div class="pl">${pr.duyet?HR_DY_STAMP:''}<p class="pl-tr" style="margin:0;font-size:14pt;font-weight:700">Trường Mầm Non Hoa Hồng</p><h2>BẢNG LƯƠNG ${hrYmTxt(pr.ym)}</h2><p class="pl-nv" style="text-align:left;margin:0 0 8px">Họ tên: <b>${esc(r.name)}</b>${r.code?`<br>Mã số: <b>${esc(r.code)}</b>`:''}</p><table>
+  return`<div class="pl"><p class="pl-tr" style="margin:0;font-size:14pt;font-weight:700">Trường Mầm Non Hoa Hồng</p>${hrStampHtml(pr)}<h2>BẢNG LƯƠNG ${hrYmTxt(pr.ym)}</h2><p class="pl-nv" style="text-align:left;margin:0 0 8px">Họ tên: <b>${esc(r.name)}</b>${r.code?`<br>Mã số: <b>${esc(r.code)}</b>`:''}</p><table>
   <tr><th>Các khoản thu nhập</th><th>Số tiền</th></tr>${tr('Lương hợp đồng',hrM(r.hd))}${tr('Số ngày tính lương',hrD(v.G))}${tr('Mức lương/ngày',hrM(v.F))}${tr('Lương theo ngày công thực tế (1)',hrM(v.F*v.G),1)}
   ${tz('Phụ cấp trách nhiệm',v.H)}${tz('Thưởng chuyên cần',v.I)}${tz('Sinh nhật',v.J)}${tz('Thưởng vượt sĩ số',v.K)}${tz('Tăng/giảm (h)',v.L)}${tz('Hỗ trợ công việc',v.M)}${tz('Làm 1 mình ở lớp',v.N)}${tz('Hoa Hồng Năng Khiếu',v.O)}${tz('Phụ cấp khác',v.P)}
   ${tr('Tổng thưởng, phụ cấp (2)',hrM(sum2),1)}${tr('Tổng lương + thưởng + PC (1+2)',hrM(v.F*v.G+sum2),1)}${v.R1>0?tr('Mức đóng BH',hrM(r.bhl)):''}
@@ -13068,7 +13076,7 @@ function hrPhieuHtml(pr,id){const r=pr.rows[id],R=pr.R,v=hrRowVals(r,R),m=+pr.ym
   <table class="ky"><tr><td><b>KẾ TOÁN TRƯỞNG</b><br><i>(Ký, ghi rõ họ tên)</i></td><td><b>GIÁM ĐỐC</b><br><i>(Ký, ghi rõ họ tên)</i></td></tr><tr><td style="height:70px"></td><td></td></tr><tr><td style="vertical-align:bottom"><b>${esc(R.ky.ktt||'Võ Thị Bích Phương')}</b></td><td style="vertical-align:bottom"><b>${esc(R.ky.duyet||prm('hieuTruong')||'')}</b></td></tr></table></div>`}
 function hrXPhieu(pr,only){const ids=only?[only]:hrIds(pr);const w=window.open('','_blank');if(!w){toast('Trình duyệt chặn cửa sổ mới, cô cho phép popup rồi bấm lại');return}
   w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Phieu luong ${pr.ym}${only?' '+hrNoAcc(pr.rows[only].name):''}</title><style>${HR_PL_CSS}.pl-bar{position:sticky;top:0;z-index:9;display:flex;gap:12px;align-items:center;justify-content:center;padding:8px;background:#fbe9ee;border-bottom:1px solid #e0b4bf;font-family:Arial,sans-serif;font-size:11pt}.pl-bar button{font-size:12pt;font-weight:700;padding:6px 18px;border:0;border-radius:6px;background:#c2185b;color:#fff;cursor:pointer}@media print{.pl-bar{display:none}}</style></head><body><div class="pl-bar"><button onclick="print()">🖨 In phiếu lương</button><span>${ids.length} phiếu</span></div>${ids.map(id=>hrPhieuHtml(pr,id)).join('')}</body></html>`);w.document.close()}
-const HR_PL_CSS=`body{font-family:'Times New Roman',serif;font-size:12pt;margin:0}.pl{position:relative;width:160mm;margin:0 auto;padding:12mm 0 0;box-sizing:border-box;page-break-after:always;break-inside:avoid;page-break-inside:avoid}p{margin:6px 0}.pl:last-child{page-break-after:auto}h2{text-align:center;font-size:15pt;margin:10px 0}table{width:100%;border-collapse:collapse}th,td{border:1px solid #666;padding:2px 6px;line-height:1.25}th{background:#f3d6dc}table:not(.ky) th:first-child{width:66%}.ky td{border:0;text-align:center;vertical-align:top;width:50%}@page{size:A4 portrait;margin:0}.pl-dy{position:absolute;top:9mm;right:2mm;border:3px solid #d00000;color:#d00000;font:700 15pt Arial,sans-serif;padding:3px 12px;border-radius:6px;transform:rotate(-8deg);letter-spacing:1px;background:#fff;-webkit-print-color-adjust:exact;print-color-adjust:exact}`;
+const HR_PL_CSS=`body{font-family:'Times New Roman',serif;font-size:12pt;margin:0}.pl{position:relative;width:160mm;margin:0 auto;padding:12mm 0 0;box-sizing:border-box;page-break-after:always;break-inside:avoid;page-break-inside:avoid}p{margin:6px 0}.pl:last-child{page-break-after:auto}h2{text-align:center;font-size:15pt;margin:10px 0}table{width:100%;border-collapse:collapse}th,td{border:1px solid #666;padding:2px 6px;line-height:1.25}th{background:#f3d6dc}table:not(.ky) th:first-child{width:66%}.ky td{border:0;text-align:center;vertical-align:top;width:50%}@page{size:A4 portrait;margin:0}.pl-st{margin:4px 0 0;display:flex;flex-direction:column;gap:3px}.pl-si{display:flex;align-items:center;gap:8px;color:#d32f2f;font-weight:700;font-size:11pt;font-family:Arial,sans-serif}.pl-si svg{flex:none}`;
 // Tên file phiếu lương: 01_HH001_Dang_Thi_Thu_Hoai_PHIEU_LUONG_10-2026.pdf
 const hrPlName=(i,r,ym)=>`${String(i+1).padStart(2,'0')}_${String(r.code||'').replace(/[^\w-]/g,'')}_${String(r.name||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/g,'d').replace(/Đ/g,'D').replace(/[^A-Za-z0-9 ]/g,' ').trim().split(/\s+/).filter(Boolean).map(w=>w[0].toUpperCase()+w.slice(1).toLowerCase()).join('_')}_PHIEU_LUONG_${ym.slice(5,7)}-${ym.slice(0,4)}.pdf`;
 // Chép bảng tổng dạng ảnh PNG vào clipboard để dán vào Zalo; trình duyệt không cho chép ảnh thì chép chữ (cột cách tab).
@@ -13087,7 +13095,7 @@ async function hrXPhieuPdf(pr){const ids=hrIds(pr);if(!ids.length)return;
   if(!await needLib('h2c')||!await needLib('jspdf')||!window.jspdf){toast('Chưa tải được thư viện PDF, kiểm tra mạng rồi thử lại');return}
   if(!dir&&!await needLib('jszip'))return;
   const f=document.createElement('iframe');f.style.cssText='position:fixed;left:-10000px;top:0;width:800px;height:1200px;border:0';document.body.appendChild(f);
-  const d=f.contentDocument;d.open();d.write(`<!doctype html><html><head><meta charset="utf-8"><style>${HR_PL_CSS}.pl{width:210mm;height:297mm;margin:0;padding:12mm 25mm 0;overflow:hidden;background:#fff}.pl-dy{right:27mm}</style></head><body></body></html>`);d.close();
+  const d=f.contentDocument;d.open();d.write(`<!doctype html><html><head><meta charset="utf-8"><style>${HR_PL_CSS}.pl{width:210mm;height:297mm;margin:0;padding:12mm 25mm 0;overflow:hidden;background:#fff}</style></head><body></body></html>`);d.close();
   const zip=dir?null:new JSZip();let n=0;
   try{for(let i=0;i<ids.length;i++){const id=ids[i],r=pr.rows[id];toast(`Đang tạo phiếu ${i+1}/${ids.length}…`);
     d.body.innerHTML=hrPhieuHtml(pr,id);const el=d.body.firstElementChild;
@@ -13111,6 +13119,12 @@ function hrDiff(a,b){const A=hrFlat(a||{}),B=hrFlat(b||{}),ch=[];const nv=v=>v==
   return ch.sort((p,q)=>p.k.localeCompare(q.k))}
 // số liệu bảng lương để so: các cột hiển thị của từng người + số liệu tháng
 const hrPrSnap=pr=>pr&&pr.rows?{chuan:pr.chuan,M:pr.M,rows:Object.fromEntries(Object.entries(pr.rows).map(([id,r])=>{const v=hrRowVals(r,hrRDec(pr.R));return[id,{pay:r.pay,...Object.fromEntries(HR_COLS.map(([k])=>[k,typeof v[k]==='number'?Math.round(v[k]*100)/100:v[k]]))}]}))}:null;
+/* Bản lưu bảng lương mỗi lần Chốt, Duyệt TT (cô yêu cầu 09/12/2026): ghi vào hrLogs (chỉ thêm, không sửa, không xoá) kind 'snap',
+   act 'chot'|'duyet', pay = toàn bộ bảng lương tại thời điểm đó. Tab Lịch sử thay đổi → mục Bản lưu để tìm lại, tải Excel, in phiếu. */
+function hrSnapDoc(act,ym,pay,me,now){const P=JSON.parse(JSON.stringify(pay||{}));delete P.dirty;if(P.R)P.R=hrREnc(hrRDec(P.R));
+  return{at:now,by:me,kind:'snap',act,ym,note:(act==='duyet'?'Bản lưu khi Duyệt TT':'Bản lưu khi Chốt'),n:0,ch:[],pay:P}}
+const hrSnaps=()=>hpGet('hr_snaps',db=>db.collection('hrLogs').where('kind','==','snap'));
+const hrSnapPr=x=>({...x.pay,R:hrRDec(x.pay.R)});
 async function hrLog(kind,ym,before,after,note){if(!S.db)return;const ch=before==null&&after!=null&&!note?[]:hrDiff(before,after);
   const doc={at:new Date().toISOString(),by:(S.fbUser?.email||'').toLowerCase(),kind,ym:ym||'',note:note||(before==null?'Tạo mới':''),n:ch.length,ch:ch.slice(0,600)};
   if(!doc.note&&!ch.length)return;
@@ -13285,10 +13299,22 @@ async function hrImpLt(f){const st=hrS(),lt=st.lt,V=st.ltView;if(!lt||!V)return;
   each('chi tiết thưởng',(o,r)=>{if(r[3]==null&&r[4]==null)return;o.thMuc=+r[3]||null;const p=+r[4]||0;o.thPct=p<=1.5?Math.round(p*1000)/10:p;got.th++});
   if(!got.dt&&!got.xe&&!got.th){toast('Không thấy sheet ĐIỆN THOẠI, XĂNG XE, CHI TIẾT THƯỞNG có tên khớp trong file');return}
   toast(`Đã nhập: điện thoại ${got.dt} người, xăng xe ${got.xe} người, thưởng ${got.th} người${miss.size?`. Không khớp tên (chưa có trong bảng lương đóng BH): ${[...miss].slice(0,8).join(', ')}${miss.size>8?'…':''}`:''}`);lt.dirty=true;hrRender();hrLtSave(`nhập file ${f.name}`)}
+// mục Bản lưu: mỗi lần Chốt, Duyệt TT một dòng; lọc theo tháng lương, người, từ ngày, đến ngày (dùng chung bộ lọc ở trên)
+function hrVSnaps(who,fa,fb){const st=hrS(),A=hrSnaps();if(A===undefined)return'<div class="small muted">Đang tải bản lưu…</div>';if(A===null)return'';
+  const dk=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+  const ms=[...new Set(A.map(x=>x.ym))].sort().reverse(),sm=st.snapYm||'';
+  const L=A.filter(x=>(!sm||x.ym===sm)&&(!who||x.by===who)&&(!fa||dk(x.at)>=fa)&&(!fb||dk(x.at)<=fb)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  const tot=x=>{try{const pr=hrSnapPr(x);return Object.values(pr.rows||{}).reduce((a,r)=>a+(+hrRowVals(r,pr.R).X||0),0)}catch(e){return 0}};
+  const bt=(k,l,id)=>`<button class="btn sm ${k==='sXls'?'c-xls':k==='sPhieu'?'c-pdf':k==='sTm'?'c-tm':'c-bank'}" data-hr="${k}" data-id="${esc(id)}">${l}</button>`;
+  return`<details class="sheet" open style="padding:8px 12px;border:1px solid #d32f2f33"><summary><b>📁 Bản lưu bảng lương khi Chốt, Duyệt TT (${L.length})</b></summary>
+    <div class="row small" style="gap:10px;margin:6px 0;align-items:center"><label class="row small">Tháng lương <select id="hrSnapYm"><option value="">Tất cả</option>${ms.map(m=>`<option value="${m}" ${m===sm?'selected':''}>${ymLabel(m)}</option>`).join('')}</select></label><span class="muted">Mỗi lần Chốt hoặc Duyệt TT app tự lưu nguyên bảng lương lúc đó, không sửa, không xoá được. Lọc Người thay đổi, Từ ngày, Đến ngày ở trên cũng áp dụng cho bản lưu.</span></div>
+    ${L.length?`<div class="tablewrap hr-stk" style="max-height:360px"><table style="font-size:10pt;width:auto" data-cw="hr-snap"><thead><tr><th class="hr-fix">Thời điểm</th><th>Tháng lương</th><th>Loại</th><th>Người thực hiện</th><th>Số người</th><th style="text-align:right">Tổng thực lĩnh</th><th>Tải lại file</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td class="hr-fix" style="white-space:nowrap">${esc(hrDT2(x.at))}</td><td>${esc(ymLabel(x.ym))}</td><td>${x.act==='duyet'?'<b style="color:#d32f2f">✅ Duyệt TT</b>':'<b style="color:#d32f2f">🔒 Chốt</b>'}</td><td>${esc(hrWho(x.by))}</td><td style="text-align:center">${Object.keys(x.pay?.rows||{}).length}</td><td style="text-align:right;font-weight:700">${hrM(tot(x))}</td>
+      <td style="white-space:nowrap">${bt('sXls','Bảng lương Excel',x.id)}${bt('sBank','HDB (mẫu in, ký)',x.id)}${bt('sTm','Chi tiền mặt',x.id)}${bt('sPhieu','Phiếu lương (in)',x.id)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Chưa có bản lưu nào. Từ nay mỗi lần Chốt hoặc Duyệt TT app sẽ tự lưu.</div>'}</details>`}
 function hrVLog(){const st=hrS(),L=hrLogs();if(L===undefined)return`<div class="empty">Đang tải…</div>`;
   // lọc theo người thay đổi, từ ngày, đến ngày; nút Mở tất cả / Thu gọn tất cả (cô yêu cầu 09/12/2026)
   const f=st.logK||'',who=st.logBy||'',fa=st.logFa||'',fb=st.logFb||'',dk=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-  const list=(L||[]).filter(x=>(!f||x.kind===f)&&(!who||x.by===who)&&(!fa||dk(x.at)>=fa)&&(!fb||dk(x.at)<=fb));
+  const list=(L||[]).filter(x=>x.kind!=='snap'&&(!f||x.kind===f)&&(!who||x.by===who)&&(!fa||dk(x.at)>=fa)&&(!fb||dk(x.at)<=fb));
   const P=[...new Set((L||[]).map(x=>x.by).filter(Boolean))].map(e=>[e,hrWho(e)]).sort((a,b)=>a[1].localeCompare(b[1],'vi'));
   const op=st.logOpen?' open':'';
   return`<section class="sheet stack"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><b>Lịch sử thay đổi dữ liệu Nhân sự, Tiền lương</b><span class="row small" style="gap:10px;flex-wrap:wrap;align-items:center">
@@ -13297,6 +13323,7 @@ function hrVLog(){const st=hrS(),L=hrLogs();if(L===undefined)return`<div class="
       <label class="row small">Từ ngày <input type="date" id="hrLogFa" value="${esc(fa)}"></label><label class="row small">Đến ngày <input type="date" id="hrLogFb" value="${esc(fb)}"></label>
       ${f||who||fa||fb?'<button class="btn sm" data-hr="logClr">Bỏ lọc</button>':''}
       <button class="btn sm" data-hr="logOpen" data-v="${st.logOpen?0:1}">${st.logOpen?'▲ Thu gọn tất cả':'▼ Mở tất cả'}</button></span></div>
+    ${hrVSnaps(who,fa,fb)}
     <p class="small muted" style="margin:0">Mỗi lần ai bấm Ghi, Chốt hoặc Mở chốt, app lưu lại người làm, thời gian và từng ô thay đổi (trước → sau). Lịch sử không sửa, không xoá được. Hiện ${list.length} lần${f||who||fa||fb?' theo bộ lọc':' gần nhất'} (app đọc tối đa 1.000 lần gần nhất).</p>
     ${L===null?'<div class="empty">Chưa đọc được lịch sử (cô kiểm tra đã đăng firestore.rules mới chưa).</div>':list.length?list.map(x=>`<details class="sheet" style="padding:8px 12px"${op}><summary><b>${hrDT(x.at)}</b> · ${esc(hrWho(x.by))} · ${HR_LOG_K[x.kind]||esc(x.kind)}${x.ym?' tháng '+ymLabel(x.ym):''} · ${x.note?esc(x.note)+(x.n?', ':''):''}${x.n?`${x.n} ô thay đổi`:''}</summary>
       ${x.ch?.length?`<div class="tablewrap"><table style="font-size:10pt;margin-top:6px;width:auto" data-cw="hr-log"><thead><tr><th style="width:360px">Nội dung</th><th style="width:150px">Trước</th><th style="width:150px">Sau</th></tr></thead><tbody>${x.ch.map(c=>`<tr><td>${hrLogLbl(x.kind,c.k)}</td><td style="text-align:right">${hrLogV(c.a)}</td><td style="text-align:right;font-weight:600">${hrLogV(c.b)}</td></tr>`).join('')}</tbody></table></div>${x.n>x.ch.length?`<p class="small muted">… còn ${x.n-x.ch.length} ô nữa</p>`:''}`:''}</details>`).join(''):'<div class="empty">Chưa có thay đổi nào.</div>'}</section>`}
@@ -13368,7 +13395,8 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hr]'
             loaiPh:QY_LT,pl:'Lương tháng',maDt:t.maDt,tenDt:t.nguoi,nguoi:t.nguoi,diaChi:'',nv:'',kemTheo:'',thuQuy:t.thuQuy,tt:'chua',so,hrYm:ym,...W,at:now,created:now,
             ls:[qyLsE('Thêm',`Sinh từ Duyệt thanh toán bảng lương tháng ${mo}: phiếu chi ${so} · ${t.nguoi} · ${hpMoney(t.tien)} đ`)]})}
         b.set(ref,{duyet:{at:now,by:me,pc},history:FV.arrayUnion({act:'duyet',by:me,at:now})},{merge:true});
-        for(const id of Object.keys(pr.rows||{}))if(id.includes('@'))b.set(S.db.doc(`payslips/${id}/months/${ym}`),{duyet:true},{merge:true});
+        {const {history,...cd}=cur.data();b.set(S.db.collection('hrLogs').doc(),hrSnapDoc('duyet',ym,{...cd,duyet:{at:now,by:me,pc}},me,now))}
+        for(const id of Object.keys(pr.rows||{}))if(id.includes('@'))b.set(S.db.doc(`payslips/${id}/months/${ym}`),{duyet:{at:now,by:me}},{merge:true});
         await b.commit();hrLog('duyet',ym,null,null,`Duyệt thanh toán, sinh ${pc.length} phiếu chi lương ở Quản lý quỹ`)},`Đã duyệt thanh toán bảng lương tháng ${mo}, sinh ${T.length} phiếu chi (Chưa TT) ở Quản lý quỹ → Chi tiền`)){st.pr=null;hrRender()}return}
     if(await hrGuard(async()=>{const ref=S.db.doc('hrPayrolls/'+ym),cur=await ref.get(),d=cur.exists?cur.data().duyet:null;if(!d)throw new Error('Bảng lương tháng này chưa duyệt');
       const pcs=await Promise.all((d.pc||[]).map(id=>S.db.doc('quyChi/'+id).get())),da=pcs.filter(x=>x.exists&&x.data().tt==='da');
@@ -13385,16 +13413,20 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hr]'
     if(await hrGuard(async()=>{const b=S.db.batch(),FV=firebase.firestore.FieldValue;
       b.set(S.db.doc('hrPayrolls/'+st.ym),{status:lk?'chot':'nhap',lockedAt:now,lockedBy:me,history:FV.arrayUnion({act:lk?'chot':'mo',by:me,at:now})},{merge:true});
       if(pr){const Renc=hrREnc(pr.R);for(const id of Object.keys(pr.rows||{})){if(!id.includes('@'))continue;const ref=S.db.doc(`payslips/${id}/months/${st.ym}`);
-        if(lk)b.set(ref,{ym:st.ym,email:id,row:pr.rows[id],R:Renc,at:now,by:me});else b.delete(ref)}}
+        if(lk)b.set(ref,{ym:st.ym,email:id,row:pr.rows[id],R:Renc,at:now,by:me});else b.delete(ref)}
+        if(lk)b.set(S.db.collection('hrLogs').doc(),hrSnapDoc('chot',st.ym,{...pr,R:Renc,status:'chot',lockedAt:now,lockedBy:me},me,now))}
       await b.commit();hrLog(lk?'chot':'mochot',st.ym,null,null,lk?`Chốt, gửi phiếu lương ${Object.keys(pr?.rows||{}).filter(id=>id.includes('@')).length} người`:'Mở chốt, thu hồi phiếu lương')},lk?'Đã chốt bảng lương và gửi phiếu lương về Thông tin cá nhân của từng người':'Đã mở chốt, phiếu lương tháng này tạm thu hồi')){st.pr=null;hrRender()}return}
   if(a==='prLv'){st.lv=b.dataset.lv;hrRender();return}
   if(a==='logOpen'){st.logOpen=b.dataset.v==='1';hrRender();return}
+  if(['sXls','sBank','sTm','sPhieu'].includes(a)){const x=(hrSnaps()||[]).find(y=>y.id===b.dataset.id);if(!x){toast('Không tìm thấy bản lưu');return}const sp=hrSnapPr(x);
+    if(a==='sXls')hrXLuong(sp);else if(a==='sBank')hrXBankList(sp);else if(a==='sTm')hrXTm(sp);else hrXPhieu(sp);return}
   if(a==='logClr'){st.logK=st.logBy=st.logFa=st.logFb='';hrRender();return}
   const pr=st.pr;if(!pr)return;
   if(a==='xBank'&&!await needLib('xlsx'))return;
   if(a==='cpDg')hrCopyDg();else if(a==='xLuong')hrXLuong(pr);else if(a==='xBank')hrXBank(pr);else if(a==='xBankL')hrXBankList(pr);else if(a==='xTm')hrXTm(pr);else if(a==='xPhieu')hrXPhieu(pr);else if(a==='xPhieuPdf')hrXPhieuPdf(pr);else if(a==='xPhieu1')hrXPhieu(pr,b.dataset.id);else if(a==='xCc')hrXCc(st.ym)});
 document.addEventListener('change',e=>{const t=e.target,st=S.hr;if(!st)return;
   if(t.id==='hrLogK'){st.logK=t.value;hrRender();return}
+  if(t.id==='hrSnapYm'){st.snapYm=t.value;hrRender();return}
   if(t.id==='hrLogBy'||t.id==='hrLogFa'||t.id==='hrLogFb'){st[{hrLogBy:'logBy',hrLogFa:'logFa',hrLogFb:'logFb'}[t.id]]=t.value;hrRender();return}
   if(t.id==='hrYm'){if(st.ts?.dirty||st.pr?.dirty||Object.keys(st.prof||{}).length){if(!confirm('Có thay đổi chưa ghi, vẫn đổi tháng?')){t.value=st.ym;return}}st.ym=t.value;st.ts=null;st.pr=null;st.prof={};st.impMsg2='';hrRender();return}
   if(t.id==='hrImpLuong'){const fs=[...t.files];t.value='';if(fs.length)hrImpLuong(fs);return}
