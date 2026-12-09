@@ -13119,6 +13119,12 @@ function hrDiff(a,b){const A=hrFlat(a||{}),B=hrFlat(b||{}),ch=[];const nv=v=>v==
   return ch.sort((p,q)=>p.k.localeCompare(q.k))}
 // số liệu bảng lương để so: các cột hiển thị của từng người + số liệu tháng
 const hrPrSnap=pr=>pr&&pr.rows?{chuan:pr.chuan,M:pr.M,rows:Object.fromEntries(Object.entries(pr.rows).map(([id,r])=>{const v=hrRowVals(r,hrRDec(pr.R));return[id,{pay:r.pay,...Object.fromEntries(HR_COLS.map(([k])=>[k,typeof v[k]==='number'?Math.round(v[k]*100)/100:v[k]]))}]}))}:null;
+/* Bản lưu bảng lương mỗi lần Chốt, Duyệt TT (cô yêu cầu 09/12/2026): ghi vào hrLogs (chỉ thêm, không sửa, không xoá) kind 'snap',
+   act 'chot'|'duyet', pay = toàn bộ bảng lương tại thời điểm đó. Tab Lịch sử thay đổi → mục Bản lưu để tìm lại, tải Excel, in phiếu. */
+function hrSnapDoc(act,ym,pay,me,now){const P=JSON.parse(JSON.stringify(pay||{}));delete P.dirty;if(P.R)P.R=hrREnc(hrRDec(P.R));
+  return{at:now,by:me,kind:'snap',act,ym,note:(act==='duyet'?'Bản lưu khi Duyệt TT':'Bản lưu khi Chốt'),n:0,ch:[],pay:P}}
+const hrSnaps=()=>hpGet('hr_snaps',db=>db.collection('hrLogs').where('kind','==','snap'));
+const hrSnapPr=x=>({...x.pay,R:hrRDec(x.pay.R)});
 async function hrLog(kind,ym,before,after,note){if(!S.db)return;const ch=before==null&&after!=null&&!note?[]:hrDiff(before,after);
   const doc={at:new Date().toISOString(),by:(S.fbUser?.email||'').toLowerCase(),kind,ym:ym||'',note:note||(before==null?'Tạo mới':''),n:ch.length,ch:ch.slice(0,600)};
   if(!doc.note&&!ch.length)return;
@@ -13293,10 +13299,22 @@ async function hrImpLt(f){const st=hrS(),lt=st.lt,V=st.ltView;if(!lt||!V)return;
   each('chi tiết thưởng',(o,r)=>{if(r[3]==null&&r[4]==null)return;o.thMuc=+r[3]||null;const p=+r[4]||0;o.thPct=p<=1.5?Math.round(p*1000)/10:p;got.th++});
   if(!got.dt&&!got.xe&&!got.th){toast('Không thấy sheet ĐIỆN THOẠI, XĂNG XE, CHI TIẾT THƯỞNG có tên khớp trong file');return}
   toast(`Đã nhập: điện thoại ${got.dt} người, xăng xe ${got.xe} người, thưởng ${got.th} người${miss.size?`. Không khớp tên (chưa có trong bảng lương đóng BH): ${[...miss].slice(0,8).join(', ')}${miss.size>8?'…':''}`:''}`);lt.dirty=true;hrRender();hrLtSave(`nhập file ${f.name}`)}
+// mục Bản lưu: mỗi lần Chốt, Duyệt TT một dòng; lọc theo tháng lương, người, từ ngày, đến ngày (dùng chung bộ lọc ở trên)
+function hrVSnaps(who,fa,fb){const st=hrS(),A=hrSnaps();if(A===undefined)return'<div class="small muted">Đang tải bản lưu…</div>';if(A===null)return'';
+  const dk=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+  const ms=[...new Set(A.map(x=>x.ym))].sort().reverse(),sm=st.snapYm||'';
+  const L=A.filter(x=>(!sm||x.ym===sm)&&(!who||x.by===who)&&(!fa||dk(x.at)>=fa)&&(!fb||dk(x.at)<=fb)).sort((a,b)=>String(b.at).localeCompare(String(a.at)));
+  const tot=x=>{try{const pr=hrSnapPr(x);return Object.values(pr.rows||{}).reduce((a,r)=>a+(+hrRowVals(r,pr.R).X||0),0)}catch(e){return 0}};
+  const bt=(k,l,id)=>`<button class="btn sm ${k==='sXls'?'c-xls':k==='sPhieu'?'c-pdf':k==='sTm'?'c-tm':'c-bank'}" data-hr="${k}" data-id="${esc(id)}">${l}</button>`;
+  return`<details class="sheet" open style="padding:8px 12px;border:1px solid #d32f2f33"><summary><b>📁 Bản lưu bảng lương khi Chốt, Duyệt TT (${L.length})</b></summary>
+    <div class="row small" style="gap:10px;margin:6px 0;align-items:center"><label class="row small">Tháng lương <select id="hrSnapYm"><option value="">Tất cả</option>${ms.map(m=>`<option value="${m}" ${m===sm?'selected':''}>${ymLabel(m)}</option>`).join('')}</select></label><span class="muted">Mỗi lần Chốt hoặc Duyệt TT app tự lưu nguyên bảng lương lúc đó, không sửa, không xoá được. Lọc Người thay đổi, Từ ngày, Đến ngày ở trên cũng áp dụng cho bản lưu.</span></div>
+    ${L.length?`<div class="tablewrap hr-stk" style="max-height:360px"><table style="font-size:10pt;width:auto" data-cw="hr-snap"><thead><tr><th class="hr-fix">Thời điểm</th><th>Tháng lương</th><th>Loại</th><th>Người thực hiện</th><th>Số người</th><th style="text-align:right">Tổng thực lĩnh</th><th>Tải lại file</th></tr></thead><tbody>
+    ${L.map(x=>`<tr><td class="hr-fix" style="white-space:nowrap">${esc(hrDT2(x.at))}</td><td>${esc(ymLabel(x.ym))}</td><td>${x.act==='duyet'?'<b style="color:#d32f2f">✅ Duyệt TT</b>':'<b style="color:#d32f2f">🔒 Chốt</b>'}</td><td>${esc(hrWho(x.by))}</td><td style="text-align:center">${Object.keys(x.pay?.rows||{}).length}</td><td style="text-align:right;font-weight:700">${hrM(tot(x))}</td>
+      <td style="white-space:nowrap">${bt('sXls','Bảng lương Excel',x.id)}${bt('sBank','HDB (mẫu in, ký)',x.id)}${bt('sTm','Chi tiền mặt',x.id)}${bt('sPhieu','Phiếu lương (in)',x.id)}</td></tr>`).join('')}</tbody></table></div>`:'<div class="empty">Chưa có bản lưu nào. Từ nay mỗi lần Chốt hoặc Duyệt TT app sẽ tự lưu.</div>'}</details>`}
 function hrVLog(){const st=hrS(),L=hrLogs();if(L===undefined)return`<div class="empty">Đang tải…</div>`;
   // lọc theo người thay đổi, từ ngày, đến ngày; nút Mở tất cả / Thu gọn tất cả (cô yêu cầu 09/12/2026)
   const f=st.logK||'',who=st.logBy||'',fa=st.logFa||'',fb=st.logFb||'',dk=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
-  const list=(L||[]).filter(x=>(!f||x.kind===f)&&(!who||x.by===who)&&(!fa||dk(x.at)>=fa)&&(!fb||dk(x.at)<=fb));
+  const list=(L||[]).filter(x=>x.kind!=='snap'&&(!f||x.kind===f)&&(!who||x.by===who)&&(!fa||dk(x.at)>=fa)&&(!fb||dk(x.at)<=fb));
   const P=[...new Set((L||[]).map(x=>x.by).filter(Boolean))].map(e=>[e,hrWho(e)]).sort((a,b)=>a[1].localeCompare(b[1],'vi'));
   const op=st.logOpen?' open':'';
   return`<section class="sheet stack"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><b>Lịch sử thay đổi dữ liệu Nhân sự, Tiền lương</b><span class="row small" style="gap:10px;flex-wrap:wrap;align-items:center">
@@ -13305,6 +13323,7 @@ function hrVLog(){const st=hrS(),L=hrLogs();if(L===undefined)return`<div class="
       <label class="row small">Từ ngày <input type="date" id="hrLogFa" value="${esc(fa)}"></label><label class="row small">Đến ngày <input type="date" id="hrLogFb" value="${esc(fb)}"></label>
       ${f||who||fa||fb?'<button class="btn sm" data-hr="logClr">Bỏ lọc</button>':''}
       <button class="btn sm" data-hr="logOpen" data-v="${st.logOpen?0:1}">${st.logOpen?'▲ Thu gọn tất cả':'▼ Mở tất cả'}</button></span></div>
+    ${hrVSnaps(who,fa,fb)}
     <p class="small muted" style="margin:0">Mỗi lần ai bấm Ghi, Chốt hoặc Mở chốt, app lưu lại người làm, thời gian và từng ô thay đổi (trước → sau). Lịch sử không sửa, không xoá được. Hiện ${list.length} lần${f||who||fa||fb?' theo bộ lọc':' gần nhất'} (app đọc tối đa 1.000 lần gần nhất).</p>
     ${L===null?'<div class="empty">Chưa đọc được lịch sử (cô kiểm tra đã đăng firestore.rules mới chưa).</div>':list.length?list.map(x=>`<details class="sheet" style="padding:8px 12px"${op}><summary><b>${hrDT(x.at)}</b> · ${esc(hrWho(x.by))} · ${HR_LOG_K[x.kind]||esc(x.kind)}${x.ym?' tháng '+ymLabel(x.ym):''} · ${x.note?esc(x.note)+(x.n?', ':''):''}${x.n?`${x.n} ô thay đổi`:''}</summary>
       ${x.ch?.length?`<div class="tablewrap"><table style="font-size:10pt;margin-top:6px;width:auto" data-cw="hr-log"><thead><tr><th style="width:360px">Nội dung</th><th style="width:150px">Trước</th><th style="width:150px">Sau</th></tr></thead><tbody>${x.ch.map(c=>`<tr><td>${hrLogLbl(x.kind,c.k)}</td><td style="text-align:right">${hrLogV(c.a)}</td><td style="text-align:right;font-weight:600">${hrLogV(c.b)}</td></tr>`).join('')}</tbody></table></div>${x.n>x.ch.length?`<p class="small muted">… còn ${x.n-x.ch.length} ô nữa</p>`:''}`:''}</details>`).join(''):'<div class="empty">Chưa có thay đổi nào.</div>'}</section>`}
@@ -13376,6 +13395,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hr]'
             loaiPh:QY_LT,pl:'Lương tháng',maDt:t.maDt,tenDt:t.nguoi,nguoi:t.nguoi,diaChi:'',nv:'',kemTheo:'',thuQuy:t.thuQuy,tt:'chua',so,hrYm:ym,...W,at:now,created:now,
             ls:[qyLsE('Thêm',`Sinh từ Duyệt thanh toán bảng lương tháng ${mo}: phiếu chi ${so} · ${t.nguoi} · ${hpMoney(t.tien)} đ`)]})}
         b.set(ref,{duyet:{at:now,by:me,pc},history:FV.arrayUnion({act:'duyet',by:me,at:now})},{merge:true});
+        {const {history,...cd}=cur.data();b.set(S.db.collection('hrLogs').doc(),hrSnapDoc('duyet',ym,{...cd,duyet:{at:now,by:me,pc}},me,now))}
         for(const id of Object.keys(pr.rows||{}))if(id.includes('@'))b.set(S.db.doc(`payslips/${id}/months/${ym}`),{duyet:{at:now,by:me}},{merge:true});
         await b.commit();hrLog('duyet',ym,null,null,`Duyệt thanh toán, sinh ${pc.length} phiếu chi lương ở Quản lý quỹ`)},`Đã duyệt thanh toán bảng lương tháng ${mo}, sinh ${T.length} phiếu chi (Chưa TT) ở Quản lý quỹ → Chi tiền`)){st.pr=null;hrRender()}return}
     if(await hrGuard(async()=>{const ref=S.db.doc('hrPayrolls/'+ym),cur=await ref.get(),d=cur.exists?cur.data().duyet:null;if(!d)throw new Error('Bảng lương tháng này chưa duyệt');
@@ -13393,16 +13413,20 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hr]'
     if(await hrGuard(async()=>{const b=S.db.batch(),FV=firebase.firestore.FieldValue;
       b.set(S.db.doc('hrPayrolls/'+st.ym),{status:lk?'chot':'nhap',lockedAt:now,lockedBy:me,history:FV.arrayUnion({act:lk?'chot':'mo',by:me,at:now})},{merge:true});
       if(pr){const Renc=hrREnc(pr.R);for(const id of Object.keys(pr.rows||{})){if(!id.includes('@'))continue;const ref=S.db.doc(`payslips/${id}/months/${st.ym}`);
-        if(lk)b.set(ref,{ym:st.ym,email:id,row:pr.rows[id],R:Renc,at:now,by:me});else b.delete(ref)}}
+        if(lk)b.set(ref,{ym:st.ym,email:id,row:pr.rows[id],R:Renc,at:now,by:me});else b.delete(ref)}
+        if(lk)b.set(S.db.collection('hrLogs').doc(),hrSnapDoc('chot',st.ym,{...pr,R:Renc,status:'chot',lockedAt:now,lockedBy:me},me,now))}
       await b.commit();hrLog(lk?'chot':'mochot',st.ym,null,null,lk?`Chốt, gửi phiếu lương ${Object.keys(pr?.rows||{}).filter(id=>id.includes('@')).length} người`:'Mở chốt, thu hồi phiếu lương')},lk?'Đã chốt bảng lương và gửi phiếu lương về Thông tin cá nhân của từng người':'Đã mở chốt, phiếu lương tháng này tạm thu hồi')){st.pr=null;hrRender()}return}
   if(a==='prLv'){st.lv=b.dataset.lv;hrRender();return}
   if(a==='logOpen'){st.logOpen=b.dataset.v==='1';hrRender();return}
+  if(['sXls','sBank','sTm','sPhieu'].includes(a)){const x=(hrSnaps()||[]).find(y=>y.id===b.dataset.id);if(!x){toast('Không tìm thấy bản lưu');return}const sp=hrSnapPr(x);
+    if(a==='sXls')hrXLuong(sp);else if(a==='sBank')hrXBankList(sp);else if(a==='sTm')hrXTm(sp);else hrXPhieu(sp);return}
   if(a==='logClr'){st.logK=st.logBy=st.logFa=st.logFb='';hrRender();return}
   const pr=st.pr;if(!pr)return;
   if(a==='xBank'&&!await needLib('xlsx'))return;
   if(a==='cpDg')hrCopyDg();else if(a==='xLuong')hrXLuong(pr);else if(a==='xBank')hrXBank(pr);else if(a==='xBankL')hrXBankList(pr);else if(a==='xTm')hrXTm(pr);else if(a==='xPhieu')hrXPhieu(pr);else if(a==='xPhieuPdf')hrXPhieuPdf(pr);else if(a==='xPhieu1')hrXPhieu(pr,b.dataset.id);else if(a==='xCc')hrXCc(st.ym)});
 document.addEventListener('change',e=>{const t=e.target,st=S.hr;if(!st)return;
   if(t.id==='hrLogK'){st.logK=t.value;hrRender();return}
+  if(t.id==='hrSnapYm'){st.snapYm=t.value;hrRender();return}
   if(t.id==='hrLogBy'||t.id==='hrLogFa'||t.id==='hrLogFb'){st[{hrLogBy:'logBy',hrLogFa:'logFa',hrLogFb:'logFb'}[t.id]]=t.value;hrRender();return}
   if(t.id==='hrYm'){if(st.ts?.dirty||st.pr?.dirty||Object.keys(st.prof||{}).length){if(!confirm('Có thay đổi chưa ghi, vẫn đổi tháng?')){t.value=st.ym;return}}st.ym=t.value;st.ts=null;st.pr=null;st.prof={};st.impMsg2='';hrRender();return}
   if(t.id==='hrImpLuong'){const fs=[...t.files];t.value='';if(fs.length)hrImpLuong(fs);return}
