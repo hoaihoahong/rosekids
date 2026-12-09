@@ -20130,6 +20130,7 @@ async function qyGmail(){const st=qyS(),dm=qyDm(),c0=qyGmCfg();if(!dm||st.busy||
         if(!await needLib('jszip'))continue;const z=await JSZip.loadAsync(u);
         for(const e of Object.values(z.files))if(!e.dir&&/\.pdf$/i.test(e.name))F.push(new File([await e.async('uint8array')],e.name.split('/').pop(),{type:'application/pdf'}))}
       for(let k=0;k<F.length;k++){const f=F[k],key=`${id}_${k}`;let H=null,err='';try{H=await kpHdPdf(f)}catch(er){err='Chưa đọc được file: '+(er?.message||er)}
+        if(H&&!H.no&&!(+H.total>0))continue; // không phải hóa đơn (bảng kê, thông báo cước…): bỏ qua, không cất (cô dặn 09/12/2026)
         const big=f.size>QY_ATTMAX;if(big){nBig++;err=(err?err+'; ':'')+'File lớn hơn 700 KB, không cất được'}
         if(!big){const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(f)});
           await S.db.doc('quyDm/gmf_'+key).set({name:f.name,type:'application/pdf',size:f.size,b64,at:new Date().toISOString()})}
@@ -20146,14 +20147,14 @@ async function qyGmail(){const st=qyS(),dm=qyDm(),c0=qyGmCfg();if(!dm||st.busy||
 const qyGmAll=()=>hpGet('quy_gmhd',db=>db.collection('quyDm').where('kind','==','gmhd'));
 const QY_GM_CTY={'1101341512':'Công ty TNHH Đầu tư Bình Minh Long An','1101341512002':'Trường MN Hoa Hồng','1101341512004':'Chi nhánh -004 (KS)','0309170991':'XDGT Bình Minh'};
 const qyGmKey=x=>String(x.mst||'').replace(/\D/g,'')||'_';
-// file không phải hóa đơn (cô báo 09/12/2026: VNPT gửi kèm bảng Tổng hợp thông báo cước): không đọc được số hóa đơn và tổng tiền → không cho chọn nhập
+// file không phải hóa đơn (cô báo 09/12/2026: VNPT gửi kèm bảng Tổng hợp thông báo cước): không có số hóa đơn và tổng tiền → ẩn hẳn, lần lấy sau không cất
 const qyGmNotHd=x=>!x.err?.startsWith('Chưa đọc')&&!x.no&&!(+x.total>0);
 function qyGmCty(k,L){if(k==='_')return'Chưa đọc được MST người mua';const nm=QY_GM_CTY[k]||(L||[]).map(x=>x.buyer).find(Boolean)||'';const m=k.length>10?k.slice(0,10)+'-'+k.slice(10):k;return(nm?nm+' · ':'')+'MST '+m}
 const QY_GM_ST=[['cho','Chờ kiểm tra'],['nhap','Đã nhập'],['bo','Đã bỏ'],['','Tất cả']];
 function qyVGm(){const st=qyS();if(!st.gmOpen)return'';const A=qyGmAll();
   if(A===undefined)return'<section class="sheet"><p class="muted" style="margin:0">Đang tải hóa đơn Gmail…</p></section>';
   if(A===null)return'<section class="sheet"><p class="qy-err" style="margin:0">Chưa đọc được khu hóa đơn Gmail (Firebase chưa cho đọc). Cô báo em kiểm tra quyền.</p></section>';
-  const byS=A.filter(x=>!st.gmSt||x.st===st.gmSt),G={};for(const x of byS)(G[qyGmKey(x)]=G[qyGmKey(x)]||[]).push(x);
+  const byS=A.filter(x=>(!st.gmSt||x.st===st.gmSt)&&!qyGmNotHd(x)),G={};for(const x of byS)(G[qyGmKey(x)]=G[qyGmKey(x)]||[]).push(x);
   const keys=Object.keys(G).sort((a,b)=>a==='_'?1:b==='_'?-1:a.localeCompare(b));if(!keys.includes(st.gmTab))st.gmTab=keys[0]||'';
   const L=(G[st.gmTab]||[]).sort((a,b)=>String(b.hdDate||b.mDate).localeCompare(String(a.hdDate||a.mDate))),sel=st.gmSel=st.gmSel||{},nSel=L.filter(x=>sel[x.id]&&x.st==='cho'&&!qyGmNotHd(x)).length,tot=L.reduce((s,x)=>s+(+x.total||0),0);
   const stTag=x=>x.st==='nhap'?`<span class="qy-tg kp">✔ Đã nhập${x.donSo?' · '+esc(x.donSo):''}</span>`:x.st==='bo'?'<span class="qy-tg">Đã bỏ</span>':'<span class="qy-tg cho">Chờ kiểm tra</span>';
@@ -20163,8 +20164,8 @@ function qyVGm(){const st=qyS();if(!st.gmOpen)return'';const A=qyGmAll();
     <button class="btn" data-qy="gmBo"${L.some(x=>sel[x.id]&&x.st==='cho')&&!st.busy?'':' disabled'}>Bỏ HĐ đã chọn</button><button class="btn" data-qy="gmZip"${A.length&&!st.busy?'':' disabled'} title="Tải các file đang hiện (theo Trạng thái) về máy thành một file ZIP, mỗi công ty một thư mục">Tải file về máy (ZIP)</button><button class="btn sm" data-qy="gmX">Đóng</button></div></div>
     ${keys.length?`<div class="row" style="gap:6px;flex-wrap:wrap">${keys.map(k=>`<button class="btn sm${k===st.gmTab?' pri':''}" data-qy="gmTab" data-k="${esc(k)}">${esc(qyGmCty(k,G[k]))} (${G[k].length})</button>`).join('')}</div>`:''}
     ${!L.length?'<div class="empty">Không có hóa đơn nào ở trạng thái này. Bấm 📧 Lấy thư mới để lấy hóa đơn từ Gmail.</div>':`<div class="tablewrap"><table class="qy-t"><thead><tr><th class="c">${(()=>{const C=L.filter(x=>x.st==='cho');return C.length?`<input type="checkbox" class="qy-ck" data-qygmall="1"${C.every(x=>sel[x.id])?' checked':''}> Chọn`:'Chọn'})()}</th><th>STT</th><th>Ngày HĐ</th><th>Số HĐ</th><th>Người bán</th><th>MST người bán</th><th>Người mua</th><th>MST người mua</th><th class="n">Tổng tiền</th><th>File</th><th>Thư</th><th>Trạng thái</th></tr></thead><tbody>
-    ${L.map((x,i)=>`<tr${qyGmNotHd(x)?' style="color:#888"':''}><td class="c">${x.st==='cho'?`<input type="checkbox" class="qy-ck" data-qygmsel="${esc(x.id)}"${sel[x.id]?' checked':''}>`:''}</td><td class="c">${i+1}</td><td class="c">${x.hdDate?fmtD(x.hdDate):''}</td><td>${esc(x.no||'')}</td><td>${qyGmNotHd(x)?'':esc(x.seller||'')}</td><td>${qyGmNotHd(x)?'':esc(x.sellerTax||'')}</td><td>${esc(x.buyer||'')}</td><td>${esc(x.mst||'')}</td><td class="n">${x.total?hpMoney(x.total):''}</td>
-      <td>${x.fid?`<button class="btn sm" data-qy="gmView" data-f="${esc(x.fid)}">Xem</button> `:''}<span class="small">${esc(x.fname||'')}</span></td><td class="small">${esc(x.subj||'')}<div class="muted">${esc(x.from||'')}${x.mDate?' · '+fmtD(x.mDate.slice(0,10)):''}</div></td><td>${stTag(x)}${qyGmNotHd(x)?'<div class="small" style="color:#c62828">Không phải hóa đơn (bảng kê, thông báo cước…), không nhập vào Mua hàng. Cô bấm Xem để kiểm tra, rồi có thể Bỏ.</div>':''}${x.err?`<div class="small" style="color:#c62828">${esc(x.err)}</div>`:''}</td></tr>`).join('')}
+    ${L.map((x,i)=>`<tr><td class="c">${x.st==='cho'?`<input type="checkbox" class="qy-ck" data-qygmsel="${esc(x.id)}"${sel[x.id]?' checked':''}>`:''}</td><td class="c">${i+1}</td><td class="c">${x.hdDate?fmtD(x.hdDate):''}</td><td>${esc(x.no||'')}</td><td>${esc(x.seller||'')}</td><td>${esc(x.sellerTax||'')}</td><td>${esc(x.buyer||'')}</td><td>${esc(x.mst||'')}</td><td class="n">${x.total?hpMoney(x.total):''}</td>
+      <td>${x.fid?`<button class="btn sm" data-qy="gmView" data-f="${esc(x.fid)}">Xem</button> `:''}<span class="small">${esc(x.fname||'')}</span></td><td class="small">${esc(x.subj||'')}<div class="muted">${esc(x.from||'')}${x.mDate?' · '+fmtD(x.mDate.slice(0,10)):''}</div></td><td>${stTag(x)}${x.err?`<div class="small" style="color:#c62828">${esc(x.err)}</div>`:''}</td></tr>`).join('')}
     <tr><td></td><td></td><td colspan="6"><b>Tổng cộng (${L.length} hóa đơn)</b></td><td class="n"><b>${hpMoney(tot)}</b></td><td></td><td></td><td></td></tr></tbody></table></div>`}</section>`}
 async function qyGmFile(fid){const g=await S.db.doc('quyDm/'+fid).get(),d=g.exists?g.data():null;if(!d?.b64)throw new Error('không tìm thấy file');return d}
 async function qyGmNhap(){const st=qyS(),A=qyGmAll()||[],L=A.filter(x=>st.gmSel?.[x.id]&&x.st==='cho'&&x.fid&&!qyGmNotHd(x));if(!L.length||st.busy)return;
@@ -20179,7 +20180,7 @@ async function qyGmNhap(){const st=qyS(),A=qyGmAll()||[],L=A.filter(x=>st.gmSel?
 async function qyGmBo(){const st=qyS(),L=(qyGmAll()||[]).filter(x=>st.gmSel?.[x.id]&&x.st==='cho');if(!L.length)return;
   if(!await askYes(`Bỏ ${L.length} hóa đơn đã chọn (không nhập vào Mua hàng)? Muốn lấy lại thì chọn Trạng thái Đã bỏ.`,'Bỏ'))return;
   for(const x of L){await S.db.doc('quyDm/'+x.id).set({st:'bo',...tuWho()},{merge:true});delete st.gmSel[x.id]}st.msg=`Đã bỏ ${L.length} hóa đơn.`;render()}
-async function qyGmZip(){const st=qyS(),L=(qyGmAll()||[]).filter(x=>(!st.gmSt||x.st===st.gmSt)&&x.fid);if(!L.length||st.busy)return;if(!await needLib('jszip'))return;
+async function qyGmZip(){const st=qyS(),L=(qyGmAll()||[]).filter(x=>(!st.gmSt||x.st===st.gmSt)&&x.fid&&!qyGmNotHd(x));if(!L.length||st.busy)return;if(!await needLib('jszip'))return;
   st.busy=true;st.hdProg=`Đang gom ${L.length} file hóa đơn…`;render();
   try{const z=new JSZip(),G={};for(const x of L)(G[qyGmKey(x)]=G[qyGmKey(x)]||[]).push(x);const safe=t=>String(t).replace(/[\\/:*?"<>|]+/g,' ').replace(/\s+/g,' ').trim().slice(0,90);
     for(const [k,X] of Object.entries(G)){const dir=z.folder(safe(qyGmCty(k,X))),used=new Set();
