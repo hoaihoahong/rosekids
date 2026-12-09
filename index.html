@@ -17871,7 +17871,7 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
   // hóa đơn EasyInvoice mới (Kim Vân Phát 04/12/2026): chữ bị tách từng mảnh sát nhau ("H" "ộ" "p", "Ký hi" "ệ" "u") → ghép mảnh liền kề (khoảng cách < 0,2 cỡ chữ) thành một ô
   const rows=L.map(l=>{const a=l.it.sort((p,q)=>p.x-q.x),o=[];for(const i of a){const p=o[o.length-1];if(p&&p.w>0&&i.x-(p.x+p.w)<Math.max(0.6,(i.h||8)*0.2)&&i.x>=p.x){p.s+=i.s;p.w=i.x+i.w-p.x}else o.push({...i})}return o.map(i=>i.s)});
   const all=rows.map(r=>r.join(' ')).join('\n'),g=re=>((all.match(re)||[])[1]||'').trim();
-  if(/THÔNG BÁO TIỀN ĐIỆN/i.test(all)){const D=kpHdDien(all);if(D)return{...D,msts:kpHdMsts(all)}}
+  if(/THÔNG BÁO TIỀN ĐIỆN/i.test(all)){const D=kpHdDien(all);if(D)return{...D,msts:kpHdMsts(all),buyerMst:kpHdBuyerMst(all)}}
   const isN=s=>/^-?[\d.]+(,\d+)?$/.test(s),isT=s=>/^\d+([.,]\d+)?\s*%$/.test(s);
   const lines=[];let last=null,pend=[];
   for(const r of rows){
@@ -17919,8 +17919,13 @@ async function kpHdPdf(file){if(!await needLib('pdf'))throw new Error('chưa t�
   const mst=(all2.match(/(?:Mã số thuế|MST)\s*:\s*([\d][\d\s-]*)/i)||[])[1]||''; // dòng Mã số thuế đầu tiên là của người bán ("0 3 1 3 5 3 3 0 8 4")
   return{sellerTax:mst.replace(/[^\d-]/g,'').replace(/^-+|-+$/g,''),date:d?`${d[3]}-${d[2].padStart(2,'0')}-${d[1].padStart(2,'0')}`:'',no:g2(/(?:^|\n)Số\s*:\s*0*(\d+)/)||g2(/(?:^|\s)Số\s*:\s*0*(\d+)/),kh:g2(/Ký hiệu\s*:\s*(\S+)/i),
     seller:sel!==sel0?sel:(/HÓA ĐƠN|Ký hiệu/i.test(rows[0]?.join(' ')||'')&&sel)||rows[0]?.join(' ')||'',store:g(/Xuất tại\s*:\s*([^\n]+)/i),...sx,maTc:g2(/Mã tra cứu\s*:\s*(\S+)/i),
-    total:tot?hdNum(tot[3]):tot1?hdNum(tot1[1]):lines.reduce((a,l)=>a+l.after,0),lines,msts:kpHdMsts(all)}}
+    total:tot?hdNum(tot[3]):tot1?hdNum(tot1[1]):lines.reduce((a,l)=>a+l.after,0),lines,msts:kpHdMsts(all),buyerMst:kpHdBuyerMst(all)}}
 // mọi số Mã số thuế ghi trên hóa đơn (người bán, người mua): dòng có nhãn MST / Mã số thuế / Tax code, bỏ khoảng trắng giữa các chữ số ("1 1 0 1 3 4 1 5 1 2"); nhãn đứng riêng thì lấy dòng dưới
+/* MST người mua (cô yêu cầu 09/12/2026): dòng Mã số thuế / MST / Tax code đầu tiên nằm sau dòng Tên người mua (Buyer), Đơn vị mua, Họ tên người mua…;
+   dùng để nhận hóa đơn xuất cho khách sạn (MST 1101341512, 1101341512-004) dù hóa đơn thiếu MST người bán. Không thấy nhãn người mua thì trả '' */
+function kpHdBuyerMst(all){const A=String(all||'').split('\n');const i=A.findIndex(x=>/(tên người mua|người mua hàng\s*\(|họ tên người mua|đơn vị mua|tên đơn vị\s*\(|\bbuyer\b|customer\s*name)/i.test(x)&&!/^\s*\(?buyer\)?\s*$/i.test(x)&&!/ký|sign/i.test(x));if(i<0)return'';
+  for(let j=i;j<Math.min(A.length,i+8);j++){const x=A[j];if(!/mã số thuế|\bMST\b|tax\s*code/i.test(x))continue;let v=x.replace(/^.*?(mã số thuế|\bMST\b|tax\s*code)\)?\s*:?/i,'').replace(/[^\d-]/g,'').replace(/^-+|-+$/g,'');
+    if(v.replace(/\D/g,'').length<10)v=(A[j+1]||'').replace(/[^\d-]/g,'').replace(/^-+|-+$/g,'');if(v.replace(/\D/g,'').length>=10)return v.slice(0,18)}return''}
 function kpHdMsts(all){const A=String(all||'').split('\n'),o=new Set();A.forEach((x,i)=>{if(!/mã số thuế|\bMST\b|tax\s*code/i.test(x))return;const v=x.replace(/^.*?(mã số thuế|\bMST\b|tax\s*code)/i,'').replace(/\D/g,'');if(v.length>=10)o.add(v.slice(0,14));else{const n=(A[i+1]||'').replace(/\D/g,'');if(n.length>=10&&n.length<=14)o.add(n)}});return[...o]}
 /* thông tin người bán trên hóa đơn (cô yêu cầu 07/12/2026, để tự thêm NCC mới): chỉ đọc phần đầu, trước thông tin người mua.
    Địa chỉ, điện thoại, email, số tài khoản và ngân hàng (mẫu: "Số tài khoản: 0181… - Ngân hàng TMCP Ngoại thương VN (VCB)", "STK: 0602… tại Ngân Hàng Sacombank",
@@ -19679,7 +19684,11 @@ const qyPlKsId=(dm,id)=>!!id&&qyPlIsKs(qyPlNm(dm,id));
    Báo cáo Lợi nhuận, Thu chi đã bỏ mọi Phân loại chi có chữ "KS" (Chi phí KS, Chi phí điện KS) qua qyPlKsId. */
 const QY_KS_MST='1101341512',QY_PL_KS={id:'pl_ks',name:'Chi phí KS'};
 const qyPlIsChiKs=n=>/^chi phi ks$/.test(hpNorm(n).trim());
-const qyHdKsMua=H=>(H?.msts||[]).some(v=>v.startsWith(QY_KS_MST))&&!String(H?.sellerTax||'').replace(/\D/g,'').startsWith(QY_KS_MST);
+const qyMstKs=v=>String(v||'').replace(/\D/g,'').startsWith(QY_KS_MST);
+// MST người mua (đọc theo nhãn) hoặc bất kỳ MST nào trên hóa đơn khác MST người bán bắt đầu 1101341512
+const qyHdKsMua=H=>!!H&&!qyMstKs(H.sellerTax)&&(qyMstKs(H.buyerMst)||(H.msts||[]).some(qyMstKs));
+// đơn đã biết là hóa đơn xuất cho khách sạn (MST người mua lưu ở đơn khi tải hóa đơn)
+const qyDonKs=x=>qyMstKs(x?.mstMua);
 const qyHdKsPl=(H,dm)=>qyHdKsMua(H)?((dm.pl.find(p=>qyPlIsChiKs(p.name))||QY_PL_KS).id):'';
 const qyDienKsPl=(H,dm)=>qyHdKsPl(H,dm)||(H?.dien&&QY_DIEN_KS.includes(String(H.maKh||'').trim().toUpperCase())?((dm.pl.find(p=>qyPlIsDienKs(p.name))||QY_PL_DIENKS).id):'');
 function qyDm(){const d=hpGet('quy_dm',db=>db.doc('quyDm/main'));if(d===undefined)return undefined;
@@ -19880,7 +19889,7 @@ function qyVMua(){const st=qyS(),dm=qyDm(),A=qyOrders();if(!dm||!A)return'<div c
   const dis=(ok,why)=>ok?'':` disabled title="${esc(why)}"`,lk=sel&&sel.pc&&!qySup()?'Đơn đã lên phiếu chi: xóa phiếu chi ở tab Chi tiền rồi mới sửa, xóa được':'',wy=!sel?noSel:ed?'Đang mở đơn: Cất hoặc Hủy trước':lk;
   const tb=`<section class="sheet qy-tb"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
     <button class="btn pri" data-qy="add"${dis(!ed,'Đang mở đơn: Cất hoặc Hủy trước')}>+ Thêm</button>
-    ${arch?'':`<label class="btn${ed||st.busy?' dis':''}" style="cursor:pointer${ed||st.busy?';opacity:.5;pointer-events:none':''}" title="Chọn một hoặc nhiều file PDF hóa đơn của các nhà cung cấp (CO.OP, MISA meInvoice, EasyInvoice…): mỗi file app tự đọc và cất thành một đơn mua hàng, kèm file hóa đơn">📥 Tải hóa đơn<input type="file" multiple accept="application/pdf,.pdf" data-qyhdm="1" hidden></label><button class="btn" data-qy="ksScan"${dis(!ed&&!st.busy,'Đang mở đơn hoặc đang xử lý')} title="Đọc lại file hóa đơn PDF đã đính kèm ở các đơn mua hàng: hóa đơn xuất cho MST 1101341512 hoặc 1101341512-004 thì đổi Phân loại chi thành Chi phí KS">🔎 Phân loại CP</button>`}
+    ${arch?'':`<label class="btn${ed||st.busy?' dis':''}" style="cursor:pointer${ed||st.busy?';opacity:.5;pointer-events:none':''}" title="Chọn một hoặc nhiều file PDF hóa đơn của các nhà cung cấp (CO.OP, MISA meInvoice, EasyInvoice…): mỗi file app tự đọc và cất thành một đơn mua hàng, kèm file hóa đơn">📥 Tải hóa đơn<input type="file" multiple accept="application/pdf,.pdf" data-qyhdm="1" hidden></label><button class="btn" data-qy="ksScan"${dis(!ed&&!st.busy,'Đang mở đơn hoặc đang xử lý')} title="Rà soát các đơn mua hàng: hóa đơn có MST người mua (dòng dưới Tên người mua) là 1101341512 hoặc 1101341512-004 thì đổi Phân loại chi thành Chi phí KS. Đơn đã lưu MST người mua thì đổi ngay, đơn chưa có thì đọc lại file hóa đơn PDF đính kèm">🔎 Phân loại CP</button>`}
     ${arch?`<button class="btn ok" data-qy="restore" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed,wy)}>Khôi phục</button>`:`<button class="btn" data-qy="edit" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed&&!lk,wy)}>✏️ Sửa</button><button class="btn warn" data-qy="del" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed&&!lk,wy)}>🗑 Xóa</button>`}
     <span class="qy-sep"></span>${ed&&!st.ed.id?`<button class="btn" data-qy="saveNext"${st.busy?' disabled':''}>💾 Cất và thêm</button>`:''}<button class="btn pri" data-qy="save"${dis(ed&&!st.busy,'Chưa mở đơn nào')}>💾 Cất</button><button class="btn" data-qy="cancel"${dis(ed,'Chưa mở đơn nào')}>Thoát</button>
     <span class="qy-sep"></span>${F.length?'<button class="btn" data-qy="xls">Xuất Excel</button>':''}
@@ -19963,7 +19972,7 @@ function qyHdApply(x,H,sup,dm){const ncc=sup?.name||String(H.seller||H.store||''
     x.lines=H.lines.map(l=>{const amt=Math.round(+l.amt||0),ck=Math.round(+l.ck||0),after=Math.round(+l.after||0)||amt-ck;return{ma:l.code||'',name:String(l.name||'').trim(),unit:l.unit||'',qty:+l.qty||0,qtyNhan:+l.qty||0,price:+l.price||0,amt,ck,vat:+l.tax||0,tienVat:after-amt+ck,hd:1}});
     x.ck=x.lines.reduce((s,l)=>s+l.ck,0);delete x.ckTx;delete x.tienTx;
     // Diễn giải (cô yêu cầu 08/12/2026): chỉ ghi Mua hàng {tên viết tắt NCC}; Quỹ chi theo Hình thức TT của NCC ở danh mục (qyNccFill)
-    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc].filter(Boolean).join(' ');if(H.nd)x.nd=H.nd;{const r=qyNccRule(ncc,sup);if(r.pl)x.pl=r.pl;if(r.nv)x.nvMua=r.nv}{const k=qyDienKsPl(H,dm);if(k)x.pl=k}return x}
+    x.nd=['Mua hàng',String(sup?.vt||'').trim()||ncc].filter(Boolean).join(' ');if(H.nd)x.nd=H.nd;{const r=qyNccRule(ncc,sup);if(r.pl)x.pl=r.pl;if(r.nv)x.nvMua=r.nv}x.mstMua=qyHdKsMua(H)?String(H.buyerMst||(H.msts||[]).find(qyMstKs)||QY_KS_MST):(H.buyerMst||'');{const k=qyDienKsPl(H,dm);if(k)x.pl=k}return x}
 /* NCC chưa có trong danh mục Nhà cung cấp (cô yêu cầu 07/12/2026): tự thêm mới từ thông tin người bán trên hóa đơn: tên, MST, địa chỉ, điện thoại, email,
    số TK, ngân hàng, Tên TK (tên người bán viết hoa không dấu); Trạng thái Đang GD, Hình thức TT CK HDB; Mã NCC tiếp theo; kèm file hóa đơn làm Mẫu hóa đơn.
    cache: các NCC vừa thêm trong cùng lượt tải (danh sách NCC chưa kịp cập nhật) */
@@ -20000,7 +20009,7 @@ async function qyHdMulti(files){const st=qyS(),dm=qyDm();if(!dm||st.busy||st.ed|
       const ref=S.db.collection('quyDon').doc(),at=new Date().toISOString();
       const d={src:'tay',ngay:x.ngay,so:qyNoNext('MH',x.ngay,used),tien,ck,lines:x.lines,tt:'chua',pc:'',...W,at,created:at};for(const k of QY_TXT)d[k]=String(x[k]??'').trim();if(!d.quy)d.quy='TM';
       d.att=await qyAttSave(e,ref.id);await ref.set(d);
-      const sum=tien,note=[!sup?'Chưa có NCC này trong danh mục Nhà cung cấp':sup._new?`Đã thêm NCC mới ${sup.code}${sup.stk?' (TK '+sup.stk+(sup.bank?' '+sup.bank:'')+')':' (hóa đơn không ghi số TK)'}`:'',!d.pl?'Chưa có Phân loại chi':'',H.total&&Math.abs(sum-H.total)>2?`Cộng các dòng khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ`:''].filter(Boolean).join('; ');
+      const sum=tien,note=[!sup?'Chưa có NCC này trong danh mục Nhà cung cấp':sup._new?`Đã thêm NCC mới ${sup.code}${sup.stk?' (TK '+sup.stk+(sup.bank?' '+sup.bank:'')+')':' (hóa đơn không ghi số TK)'}`:'',!d.pl?'Chưa có Phân loại chi':'',qyHdKsMua(H)?`Hóa đơn xuất cho KS (MST người mua ${d.mstMua}) → Chi phí KS`:'',H.total&&Math.abs(sum-H.total)>2?`Cộng các dòng khác tổng hóa đơn ${hpMoney(Math.round(H.total))} đ`:''].filter(Boolean).join('; ');
       R.push({f:f.name,id:ref.id,so:d.so,ncc:d.ncc,nd:d.nd,no:H.no,ngay:d.ngay,n:x.lines.length,tien,ok:1,msg:note})}
     catch(er){console.warn(er);R.push({f:f.name,err:1,msg:'Chưa đọc được: '+(er?.message||er)})}}
   st.busy=false;st.hdProg='';const ok=R.filter(r=>r.ok).length;st.msg=`Đã tải ${ok}/${files.length} hóa đơn thành đơn mua hàng.${NS.length?` Đã thêm ${NS.length} nhà cung cấp mới vào danh mục Nhà cung cấp (Đang GD, CK HDB), cô kiểm tra lại thông tin.`:''}${R.some(r=>r.err)?' Có file chưa đọc được, cô xem bảng kết quả.':''}`;if(ok===1)st.msel=R.find(r=>r.ok).id;render()}
@@ -20033,7 +20042,7 @@ const qyBlank=()=>{const st=qyS(),t=hpToday();return{src:'tay',ngay:st.ym&&st.ym
 // chọn mã hoặc tên thì điền tên, mã, mã số thuế, địa chỉ; Quỹ chi đổi theo Hình thức TT của nhà cung cấp (cô đổi lại được)
 function qyNccFill(x,s,dm){s=s||(kpSups()||[]).find(o=>qyK(o.name)===qyK(x.ncc));if(!s)return false;x.ncc=s.name;x.maNcc=String(s.code||'').trim();x.mst=s.tax||x.mst||'';x.diaChi=s.addr||x.diaChi||'';if(!x.lienHe)x.lienHe=s.owner||'';
   const q=dm&&qyQuyNcc(dm,'',s);if(q)x.quy=q;return true}
-const QY_TXT=['maNcc','ncc','mst','diaChi','lienHe','nd','nvMua','dkTT','soNgayNo','soHd','tinh','pl','quy','diaDiem','dkKhac','note'];
+const QY_TXT=['maNcc','ncc','mst','mstMua','diaChi','lienHe','nd','nvMua','dkTT','soNgayNo','soHd','tinh','pl','quy','diaDiem','dkKhac','note'];
 async function qySave(next){const st=qyS(),e=st.ed;if(!e)return;const x=e.x,W=tuWho(),at=new Date().toISOString();const T=v=>String(v??'').trim();
   const old=e.id?(e.j0?JSON.parse(e.j0):(qyOrders()||[]).find(o=>o.id===e.id)):null;
   if(!T(x.pl)){e.err='Cô chọn Phân loại chi.';render();setTimeout(()=>document.getElementById('qyF_pl')?.focus(),50);return}
@@ -20069,18 +20078,20 @@ async function qyDel(id,restore){const st=qyS(),x=(qyOrders()||[]).find(o=>o.id=
 /* Rà soát hóa đơn đã tải (cô yêu cầu 08/12/2026): đọc lại file PDF đính kèm của mọi đơn mua hàng chưa xóa, Phân loại chi chưa phải Chi phí KS;
    người mua MST 1101341512 hoặc 1101341512-004 thì đổi Phân loại chi thành Chi phí KS và ghi vào lịch sử đơn. Hiện kết quả ở bảng Kết quả tải hóa đơn */
 async function qyKsScan(){const st=qyS(),dm=qyDm(),A=qyOrders();if(!dm||!A||st.busy||st.ed)return;const ks=(dm.pl.find(p=>qyPlIsChiKs(p.name))||QY_PL_KS).id;
-  const L=A.filter(x=>!x.an&&x.pl!==ks&&(x.att||[]).some(a=>/pdf/i.test(a.type||'')||/\.pdf$/i.test(a.name||'')));
-  if(!L.length){st.msg='Không có đơn mua hàng nào có file hóa đơn PDF cần rà soát.';render();return}
+  // (cô báo 09/12/2026) đơn đã lưu MST người mua KS thì đổi ngay, không cần đọc lại file; đơn chưa lưu thì đọc file PDF đính kèm
+  const isPdf=a=>/pdf/i.test(a.type||'')||/\.pdf$/i.test(a.name||''),L=A.filter(x=>!x.an&&x.pl!==ks&&(qyDonKs(x)||(x.att||[]).some(isPdf)));
+  if(!L.length){st.msg='Không có đơn mua hàng nào có file hóa đơn PDF cần rà soát (các đơn hóa đơn KS đều đã là Chi phí KS).';render();return}
   st.busy=true;st.err='';st.msg='';st.hdKs=1;const R=st.hdRes=[];let nDoc=0;
   for(let i=0;i<L.length;i++){const x=L[i];st.hdProg=`Đang rà soát hóa đơn ${i+1}/${L.length}: đơn ${x.so||''} · ${x.ncc||''}…`;render();
-    try{let hit=false;for(const a of (x.att||[]).filter(a=>/pdf/i.test(a.type||'')||/\.pdf$/i.test(a.name||''))){const g=await S.db.doc('quyDm/'+a.id).get(),d=g.exists?g.data():null;if(!d?.b64)continue;nDoc++;
-        const H=await kpHdPdf(kpSupAttBlob(d));if(qyHdKsMua(H)){hit=true;break}}
-      if(!hit)continue;const old=qyPlNm(dm,x.pl)||'(Chưa phân loại)';
-      await S.db.doc('quyDon/'+x.id).set({pl:ks,...qyLsFV(qyLsE('Sửa',`Rà soát HĐ KS: Phân loại chi ${old} → Chi phí KS`))},{merge:true});
-      R.push({f:(x.att||[]).map(a=>a.name).join(', '),id:x.id,so:x.so,ncc:x.ncc,no:x.soHd,ngay:x.ngay,tien:+x.tien||0,ok:1,msg:`${old} → Chi phí KS`})}
+    try{let mua=qyDonKs(x)?x.mstMua:'',kq='';if(!mua)for(const a of (x.att||[]).filter(isPdf)){const g=await S.db.doc('quyDm/'+a.id).get(),d=g.exists?g.data():null;if(!d?.b64)continue;nDoc++;
+        const H=await kpHdPdf(kpSupAttBlob(d));if(qyHdKsMua(H)){mua=String(H.buyerMst||(H.msts||[]).find(qyMstKs)||QY_KS_MST);break}if(!kq)kq=H.buyerMst||''}
+      if(!mua){if(kq&&kq!==x.mstMua)await S.db.doc('quyDon/'+x.id).set({mstMua:kq},{merge:true});continue}
+      const old=qyPlNm(dm,x.pl)||'(Chưa phân loại)';
+      await S.db.doc('quyDon/'+x.id).set({pl:ks,mstMua:mua,...qyLsFV(qyLsE('Sửa',`Rà soát HĐ KS (MST người mua ${mua}): Phân loại chi ${old} → Chi phí KS`))},{merge:true});
+      R.push({f:(x.att||[]).map(a=>a.name).join(', '),id:x.id,so:x.so,ncc:x.ncc,no:x.soHd,ngay:x.ngay,tien:+x.tien||0,ok:1,msg:`MST người mua ${mua}: ${old} → Chi phí KS`})}
     catch(er){console.warn(er);R.push({f:(x.att||[]).map(a=>a.name).join(', '),so:x.so,ncc:x.ncc,no:x.soHd,ngay:x.ngay,err:1,msg:'Chưa đọc được: '+(er?.message||er)})}}
   st.busy=false;st.hdProg='';const ok=R.filter(r=>r.ok).length;
-  st.msg=`Đã rà soát ${L.length} đơn có file hóa đơn PDF: ${ok?`đổi ${ok} đơn sang Phân loại chi Chi phí KS (không tính vào Báo cáo lợi nhuận).`:'không có hóa đơn nào xuất cho MST 1101341512 / 1101341512-004.'}${R.some(r=>r.err)?' Có file chưa đọc được, cô xem bảng kết quả.':''}`;if(!R.length)st.hdRes=null;render()}
+  st.msg=`Đã rà soát ${L.length} đơn (đọc ${nDoc} file hóa đơn PDF): ${ok?`đổi ${ok} đơn sang Phân loại chi Chi phí KS (không tính vào Báo cáo lợi nhuận).`:'không có hóa đơn nào xuất cho MST 1101341512 / 1101341512-004.'}${R.some(r=>r.err)?' Có file chưa đọc được, cô xem bảng kết quả.':''}`;if(!R.length)st.hdRes=null;render()}
 // Xóa nhiều đơn đã tick một lần (cô yêu cầu 08/12/2026): đơn nhập tay xóa hẳn và ghi Nhật ký xóa; đơn từ Thực đơn ngày, Nhập kho chỉ ẩn khỏi Mua hàng (khôi phục được)
 async function qyDelSel(){const st=qyS(),L=(qyOrders()||[]).filter(x=>st.sel[x.id]&&qyCanSel(x));if(!L.length)return;
   const nA=L.filter(qyAuto).length,tot=L.reduce((s,x)=>s+(+x.tien||0),0);
@@ -21006,7 +21017,7 @@ document.addEventListener('change',e=>{const t=e.target;if(S.view!=='quy'||!t.da
   if(t.dataset.qycf&&st.cf){st.cf[t.dataset.qycf]=t.value;if(t.tagName==='SELECT')render();return}
   if((t.dataset.qyf==='ncc'||t.dataset.qyf==='maNcc')&&st.ed&&!qyAuto(st.ed.x)){const x=st.ed.x;x[t.dataset.qyf]=t.value;const fill=qyNccFill(x,t.dataset.qyf==='maNcc'?qySupByCode(t.value):null,qyDm());
     // thêm mới bằng tay: chọn nhà cung cấp có quy tắc thì Phân loại chi tự theo (cô đổi lại được)
-    const r=qyNccRule(x.ncc);const pl=r.pl||qyNccRule(x.maNcc).pl;const chg=!!pl&&x.pl!==pl;if(chg)x.pl=pl;
+    const r=qyNccRule(x.ncc),dm0=qyDm();const pl=qyDonKs(x)&&dm0?(dm0.pl.find(p=>qyPlIsChiKs(p.name))||QY_PL_KS).id:r.pl||qyNccRule(x.maNcc).pl;const chg=!!pl&&x.pl!==pl;if(chg)x.pl=pl; // hóa đơn xuất cho KS: giữ Chi phí KS khi đổi NCC
     if(fill||chg){const y=scrollY;lastKey='';render();scrollTo(scrollX,y)}return}
   if(t.dataset.qyf&&st.ed&&t.tagName==='SELECT')st.ed.x[t.dataset.qyf]=t.value;
   if(t.dataset.qyv&&st.vf&&t.tagName==='SELECT'){const x=st.vf.x,f=t.dataset.qyv,old=x[f];x[f]=t.value;
@@ -21027,7 +21038,7 @@ document.addEventListener('click',async e=>{if(S.view!=='quy')return;const r=e.t
 /* Nhân bản đơn mua hàng (cô yêu cầu 08/12/2026): bấm chuột phải vào một dòng → Nhân bản: mở form Thêm mới chép sẵn thông tin đơn đó
    (nhà cung cấp, diễn giải, phân loại, quỹ, hàng tiền…), ngày hôm nay; bỏ số đơn, số hóa đơn, file đính kèm, trạng thái TT, phiếu chi; cô sửa rồi bấm Cất */
 function qyDup(id){const st=qyS(),o=(qyOrders()||[]).find(x=>x.id===id);if(!o||st.ed)return;const c=qyBlank();
-  for(const k of QY_TXT)if(o[k]!=null)c[k]=o[k];c.soHd='';c.ngay=hpToday();c.tinh=o.tinh||c.tinh;
+  for(const k of QY_TXT)if(o[k]!=null)c[k]=o[k];c.soHd='';c.mstMua='';c.ngay=hpToday();c.tinh=o.tinh||c.tinh;
   c.lines=(o.lines||[]).map(l=>{const n={ma:l.ma||'',name:l.name||'',unit:l.unit||'',qty:+l.qty||0,qtyNhan:+l.qtyNhan||0,price:+l.price||0,vat:+l.vat||0};return qyLnCalc(n)});
   c.ck=0;c.tien=c.lines.length?0:(+o.tien||0);st.ed={x:c,j0:JSON.stringify(c)};st.open='';st.msel='';st.err='';st.msg=`Đang nhân bản đơn ${o.so||o.soHd||''} của ${o.ncc||''}: cô sửa thông tin rồi bấm Cất để tạo đơn mới.`;render();scrollTo({top:0,behavior:'smooth'})}
 function qyCtxClose(){document.getElementById('qyCtx')?.remove()}
