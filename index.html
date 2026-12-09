@@ -16000,7 +16000,11 @@ async function tuRefund(id,amt,how,date,note,byName,att){const yr=feeYear(String
 const TU_CK_BY='Đặng Thị Thu Hoài';
 function tuPayHowCh(sel){const i=document.getElementById('tuPayBy'),h=TU_CK_BY,me=tuWho().byName||'',v=i?.value.trim();if(!i)return;if(sel.value==='ck'&&(!v||v===me))i.value=h;else if(sel.value!=='ck'&&v===h&&me!==h)i.value=me}
 async function tuPay(list,how,date,note,byName){const yr=feeYear(String(date).slice(0,7)),ref=S.db.doc('tuSeq/'+yr),W=tuWho(),at=new Date().toISOString(),out=[];
+  const L0=list;
   await S.db.runTransaction(async t=>{const d=await t.get(ref),x=d.exists?d.data():{};const n=+x.n||0,seq={pre:x.pre??'BL',w:+x.w||6};out.length=0;
+    /* Giao dịch VCB đã ghi thu rồi (pays có cùng mã vcb) thì bỏ qua, không ghi lần nữa */
+    let list=L0;if(L0.some(it=>it.x&&it.x.vcb)){const ids=[...new Set(L0.filter(it=>it.x&&it.x.vcb).map(it=>it.id))],bd={};for(const id of ids){const s=await t.get(S.db.doc('tuBills/'+id));bd[id]=new Set(((s.exists&&s.data().pays)||[]).map(q=>q.vcb).filter(Boolean))}list=L0.filter(it=>!(it.x&&it.x.vcb&&bd[it.id].has(it.x.vcb)))}
+    if(!list.length)return;
     t.set(ref,{...seq,n:n+list.length,upd:at},{merge:true});
     list.forEach((it,i)=>{const p={id:rsId(),date:it.date||date,amt:Math.round(it.amt),how,bl:tuBlTxt(seq,n+1+i),note:it.note??note??'',by:W.by,byName:byName||(how==='ck'?TU_CK_BY:W.byName),at,...(it.x||{})};out.push({id:it.id,p});t.update(S.db.doc('tuBills/'+it.id),{pays:firebase.firestore.FieldValue.arrayUnion(p),upd:at})})});
   return out}
@@ -16430,7 +16434,7 @@ async function vcbSaveAll(){const T=vcbBuild();if(!T||!T.all.length){toast('Khô
 // Sửa, xóa một dòng của bảng đã ghi
 async function vcbSync(x,del){const V=vcbS();if(V.src!=='db'||!x)return;try{await vcbDbWrite(ymOf(x.date),R=>{const k=vcbDbKey(x.key);if(del)delete R[k];else R[k]=vcbRowOut(x)})}catch(er){console.warn(er);tuS().err='Chưa lưu được thay đổi: '+tuErr(er);render()}}
 // Mở bảng đã ghi của một tháng
-function vcbOpenDb(ym){const V=vcbS(),d=vcbDbOf(ym);if(d===undefined){toast('Đang tải bảng đã ghi, cô bấm lại sau giây lát');return false}
+function vcbOpenDb(ym,quiet){const V=vcbS(),d=vcbDbOf(ym);if(d===undefined){if(!quiet)toast('Đang tải bảng đã ghi, cô bấm lại sau giây lát');return false}
   if(V.src==='file'&&V.rows)V.fileRows={rows:V.rows,file:V.file,from:V.from,to:V.to};
   const rows=Object.values(d?.R||{}).map(r=>({...r,force:'',pick:null})).sort((a,b)=>a.date.localeCompare(b.date)||a.stt-b.stt);
   Object.assign(V,{src:'db',dbYm:ym,rows,file:'',from:ymDate(ym,1),to:ymDate(ym,ymDays(ym)),r1:'',r2:'',sel:{},tab:V.tab||'hp',upd:d?.upd||'',byName:d?.byName||''});vcbBuild()?.hp.filter(x=>x.st==='khop'&&!x.weak).forEach(x=>V.sel[x.key]=1);return true}
@@ -16465,6 +16469,8 @@ function vcbMatch(x,K){const t=vcbF(x.msg+' . '+x.sender),tc=vcbF(x.msg).replace
   const C=K.map(o=>{let s=0,why='',par='',ph='';if(vcbHas(t,o.f)){s=100;ph=o.f}else if(o.c.length>=10&&tc.includes(o.c)){s=95;ph=o.f}else if(o.t3&&vcbHas(t,o.t3)){s=70;ph=o.t3}else if(o.t2&&vcbHas(t,o.t2)){s=50;ph=o.t2}
     if(o.mo.split(' ').length>=2&&vcbHas(t,o.mo)&&s<80){s=80;par=`mẹ bé`;why=o.k.motherName;ph='p:'+o.mo}else if(o.fa.split(' ').length>=2&&vcbHas(t,o.fa)&&s<80){s=80;par='cha bé';why=o.k.fatherName;ph='p:'+o.fa}
     if(!s)return null;const b0=s;if(cl)s+=cl===o.cls?30:-20;if(o.on)s+=1;return{o,s,b0,why,par,ph}}).filter(Boolean).sort((a,b)=>b.s-a.s);
+  // tên ngắn nằm trong tên dài hơn cũng khớp (vd Nguyễn Bảo Ngọc trong PhanNguyenBaoNgoc, cô báo 09/12/2026): chỉ giữ tên dài
+  const cpt=c=>c.ph&&!c.ph.startsWith('p:')?c.ph.replace(/ /g,''):'';for(let i=C.length-1;i>=0;i--){const a=cpt(C[i]);if(a&&C.some(d=>d!==C[i]&&cpt(d).length>a.length&&cpt(d).includes(a)&&d.b0>=C[i].b0))C.splice(i,1)}
   if(!C.length)return{ids:[],note:cl?`Chưa xác định: nội dung ghi lớp ${cl} nhưng không thấy tên bé hay tên cha mẹ`:'Chưa xác định: không thấy tên bé, tên cha mẹ trong nội dung'};
   const amt=x.cr,rest=o=>{const b=vcbBill(o.id,x.date);return b?tuRest(b):null};
   // anh chị em: xác định theo tên cha mẹ, cùng cha mẹ, số tiền bằng tổng phải thu các bé
@@ -16484,6 +16490,7 @@ function vcbSibs(C,t,amt,rest){const CL=VCB_CLS.filter(([k])=>new RegExp('(^| )'
   // cùng gia đình: anh chị em thường giống một phần họ tên (cô 09/12/2026): 2 = cùng cha mẹ hoặc cùng họ + chữ đệm đầu, 1 = chỉ cùng họ, 0 = khác họ
   const w=c=>c.o.f.split(' '),fam=g=>g.every(c=>pa(c).some(v=>pa(g[0]).includes(v)))||g.every(c=>w(c).length>=3&&w(c).slice(0,2).join(' ')===w(g[0]).slice(0,2).join(' '))?2:g.every(c=>w(c)[0]===w(g[0])[0])?1:0;
   const tryG=g=>{if(new Set(g.map(c=>c.o.id)).size<g.length||new Set(g.map(c=>c.ph)).size<g.length)return;
+    if(g.some(c=>!((rest(c.o)??1)>0)))return; // bé đã thu đủ (còn phải thu 0) không ghép vào giao dịch chuyển chung
     const R=g.map(c=>rest(c.o)),sumOk=R.every(v=>v!=null)&&tuSum(R)===amt,allAe=g.every(ae),f=fam(g),clOk=CL.length>=2&&g.every(c=>CL.includes(c.o.cls))&&new Set(g.map(c=>c.o.cls)).size===Math.min(g.length,CL.length);
     if(!sumOk&&!(allAe&&clOk)&&!(f&&clOk))return;
     G.push({g,sumOk,allAe,f,sc:tuSum(g.map(c=>c.b0))+(allAe?60:0)+f*20+(clOk?50:0)+(sumOk?80:0)})};
@@ -16517,6 +16524,10 @@ function vcbBuild(){const V=vcbS();if(!V.rows)return null;const K=vcbKids(),D=vc
   return{hp:L.filter(x=>x.kind==='hp'),khac:L.filter(x=>x.kind!=='hp'),all:L}}
 const VCB_ST={da:['Đã ghi thu','st-duyet'],khop:['Khớp số tiền','st-duyet'],lech:['Lệch số tiền','st-cho'],chua:['Chưa xác định bé','st-sua'],nobill:['Chưa có phiếu','st-sua']};
 // Xác nhận ghi thu chỉ lấy từ bảng đã Ghi trước (cô yêu cầu 09/12/2026): file vừa tải chưa ghi thì chưa chọn được
+// Lọc bảng HP VCB theo Trạng thái (chọn nhiều, cô yêu cầu 09/12/2026); xem = dòng cần xem lại (khớp một phần tên, ghép bé chưa chắc)
+const VCB_FLT=[['khop','Khớp số tiền'],['lech','Lệch số tiền'],['chua','Chưa xác định bé'],['nobill','Chưa có phiếu'],['da','Đã ghi thu'],['xem','Cần xem lại'],['nhieu','Chuyển chung nhiều bé']];
+const vcbStHit=(x,k)=>k==='xem'?!!x.weak:k==='nhieu'?x.kids.length>1:x.st===k;
+const vcbFlt=L=>{const v=tuS().vcbSt||[];return v.length?L.filter(x=>v.some(k=>vcbStHit(x,k))):L};
 const vcbCanSel=x=>vcbS().src==='db'&&(x.st==='khop'||x.st==='lech');
 function tuVVcb(){const V=vcbS();if(tuBillsAll()===undefined||!lazyReady('children'))return'<div class="empty">Đang tải…</div>';
   const db=V.src==='db',dbYm=V.dbYm||tuS().ym;
@@ -16524,30 +16535,32 @@ function tuVVcb(){const V=vcbS();if(tuBillsAll()===undefined||!lazyReady('childr
     ${!db&&V.rows?`<button class="btn pri" data-vcb="save" ${tuS().busy?'disabled':''} title="Lưu 2 bảng HP VCB và Khác (chưa ghi thu, chưa sinh phiếu) để xem, sửa, xóa rồi mới Xác nhận">Ghi trước (lưu bảng)</button>`:''}
     ${db?`<span class="small muted" style="align-self:flex-end">Đang xem <b>bảng đã ghi tháng ${ymLabel(V.dbYm)}</b> · ${V.rows.length} giao dịch${V.upd?` · lưu lần cuối ${fmtD(V.upd.slice(0,10))} ${V.upd.slice(11,16)}${V.byName?' ('+esc(V.byName)+')':''}`:''} · sửa, xóa được lưu ngay</span>`:V.file?`<span class="small muted" style="align-self:flex-end">Đang xem file: <b>${esc(V.file)}</b> · ${V.rows.length} giao dịch (chưa lưu, bấm Ghi trước để lưu bảng)</span>`:''}</div>
   ${V.rows?`<div class="tu-bar"><label>Từ ngày<input type="date" data-vcbf="from" value="${esc(V.from)}"></label><label>Đến ngày<input type="date" data-vcbf="to" value="${esc(V.to)}"></label><label>Từ dòng (STT)<input type="number" min="1" style="width:110px" data-vcbf="r1" value="${esc(V.r1)}"></label><label>Đến dòng (STT)<input type="number" min="1" style="width:110px" data-vcbf="r2" value="${esc(V.r2)}"></label></div>`:`<p class="small muted" style="margin:0">Cô tải file lịch sử giao dịch tài khoản VCB (xuất từ VCB Digibank). App chỉ lấy các giao dịch tiền vào, tự chia bảng HP VCB và Khác.</p>`}</section>`;
-  const T=vcbBuild();if(!T)return up;const isHp=V.tab!=='khac',L=isHp?T.hp:T.khac,sel=V.sel;
+  const T=vcbBuild();if(!T)return up;const isHp=V.tab!=='khac',L=isHp?vcbFlt(T.hp):T.khac,sel=V.sel;
   const sum=a=>tuSum(a.map(x=>x.cr)),pick=T.hp.filter(x=>sel[x.key]&&vcbCanSel(x)),cnt=k=>T.hp.filter(x=>x.st===k).length;
   const kpi=`<div class="tu-kpi"><div style="--c:var(--leaf)"><small>Tiền vào đang xem</small><b>${tuM(sum(T.all))}</b><small>${T.all.length} giao dịch</small></div><div style="--c:var(--sky)"><small>HP VCB</small><b>${tuM(sum(T.hp))}</b><small>${T.hp.length} GD · khớp ${cnt('khop')} · lệch ${cnt('lech')} · chưa xác định ${cnt('chua')+cnt('nobill')} · đã ghi ${cnt('da')}</small></div><div style="--c:var(--vio)"><small>Khác</small><b>${tuM(sum(T.khac))}</b><small>${T.khac.length} GD</small></div></div>`;
-  const tabs=`<div class="row" style="gap:6px;align-items:center"><button class="btn sm ${isHp?'pri':''}" data-vcb="tab" data-t="hp">HP VCB (${T.hp.length})</button><button class="btn sm ${isHp?'':'pri'}" data-vcb="tab" data-t="khac">Khác (${T.khac.length})</button><button class="btn sm c-xls" data-vcb="xls">Xuất Excel 2 sheet</button>${V.done.length?`<button class="btn sm" data-vcb="print">In phiếu thu CK vừa ghi (${V.done.length})</button>`:''}</div>`;
+  const tabs=`<div class="row" style="gap:6px;align-items:flex-end">${isHp?tuMs(tuS(),'vcbSt','Trạng thái',VCB_FLT.map(([k,l])=>[k,`${l} (${T.hp.filter(x=>vcbStHit(x,k)).length})`])):''}<button class="btn sm ${isHp?'pri':''}" data-vcb="tab" data-t="hp">HP VCB (${T.hp.length})</button><button class="btn sm ${isHp?'':'pri'}" data-vcb="tab" data-t="khac">Khác (${T.khac.length})</button><button class="btn sm c-xls" data-vcb="xls">Xuất Excel 2 sheet</button>${V.done.length?`<button class="btn sm" data-vcb="print">In phiếu thu CK vừa ghi (${V.done.length})</button>`:''}</div>`;
   const act=isHp&&!db?`<div class="tu-warn">Đây là file vừa tải, chưa lưu. Cô bấm <b>Ghi trước (lưu bảng)</b> để lưu 2 bảng HP VCB và Khác; sau đó xem, sửa, xóa ở bảng đã ghi rồi mới <b>Xác nhận ghi thu CK</b>.</div>`:isHp?`<div class="row tu-blp"><b>${pick.length?`Đã chọn ${pick.length} giao dịch · ${tuM(sum(pick))}`:'Tích chọn giao dịch cần ghi thu'}</b><button class="btn pri" data-vcb="ok" ${pick.length&&!tuS().busy?'':'disabled'} title="Ghi lần thu Chuyển khoản cho từng bé, cấp số biên lai">Xác nhận ghi thu CK</button><button class="btn" data-vcb="selOk">Chọn các dòng khớp</button>${pick.length?`<button class="btn" data-vcb="selX">Bỏ chọn</button>`:''}</div>`:'';
   const dl=isHp?`<datalist id="vcbKidList">${vcbKids().filter(o=>o.on).sort((a,b)=>a.cls.localeCompare(b.cls)||a.name.localeCompare(b.name)).map(o=>`<option value="${esc(o.name+' · '+o.cls)}"></option>`).join('')}</datalist>`:'';
-  const row=(x,i)=>{const on=sel[x.key]&&vcbCanSel(x),[stT,stC]=VCB_ST[x.st]||['',''],warn=isHp?x.weak||x.st==='lech'||x.st==='chua'||x.st==='nobill'||/^Nghi/.test(x.why):/Nghi/.test(x.why),note=isHp?x.note:'';
-    const kid=isHp?(x.kids.length?x.kids.map(k=>`<b>${esc(k.name)}</b>`).join('<br>'):'')+(x.st!=='da'?`<div class="row" style="gap:4px;flex-wrap:nowrap"><input list="vcbKidList" class="small" style="width:200px" placeholder="${x.add?'Gõ tên bé chuyển chung…':x.kids.length?'Đổi bé…':'Gõ tên để chọn bé…'}" data-vcbkid="${esc(x.key)}">${x.kids.length?`<button class="btn sm${x.add?' pri':''}" style="white-space:nowrap" data-vcb="add" data-k="${esc(x.key)}" title="Giao dịch chuyển chung cho nhiều bé: bấm rồi chọn thêm bé">+ bé</button>`:''}</div>`:''):'';
-    const no=isHp&&x.done?x.done.map(p=>esc(p.bl)).join(', '):'';
-    return`<tr${on?' class="tu-on"':''}>${isHp?`<td class="c"><input type="checkbox" class="tu-ck2" data-vcbsel="${esc(x.key)}" ${on?'checked':''} ${vcbCanSel(x)?'':'disabled'}></td>`:''}<td class="c">${i+1}</td><td class="c">${fmtD(x.date)}${x.gio?`<br><span class="small muted">${x.gio}</span>`:''}</td><td class="c small muted">${x.stt}</td>${isHp?`<td style="white-space:nowrap">${x.kids.map(k=>esc(k.cls)).join('<br>')}</td><td>${kid}</td>`:''}<td class="n"><b>${tuM(x.cr)}</b>${isHp&&x.kids.length>1?`<div class="small muted">${vcbSplit(x).map(tuM).join(' + ')}</div>`:''}</td>
-      ${isHp?`<td class="n">${x.need==null||x.st==='da'?'':tuM(x.need)}${x.kids.length?`<div class="small muted">${x.kids.map(k=>k.b?'Phiếu T'+(+k.b.ym.slice(5))+(x.kids.length>1?': '+tuM(k.rest):''):'chưa có phiếu').join('<br>')}</div>`:''}</td><td class="n">${x.need==null||x.st==='da'?'':tuM(x.cr-x.need)}</td>`:''}<td class="small" style="max-width:420px;min-width:260px;white-space:normal;overflow-wrap:anywhere">${esc(x.nd)}</td>
-      <td${warn?' style="background:#FFF4C2"':''}>${isHp?`<span class="pill ${stC}">${stT}</span>${no?` <span class="small">${no}</span>`:''}`:''}${x.why?`<div class="small">${esc(x.why)}</div>`:''}${note?`<div class="small">${esc(note)}</div>`:''}</td>
-      <td class="c"><div class="tu-acts">${x.st==='da'?'':`<button class="btn sm" data-vcb="move" data-k="${esc(x.key)}" title="Chuyển dòng này sang bảng ${isHp?'Khác':'HP VCB'}">${isHp?'→ Khác':'→ HP VCB'}</button><button class="btn sm" data-vcb="del" data-k="${esc(x.key)}" title="Xóa dòng này khỏi bảng">Xóa</button>`}<input class="small" style="width:150px" placeholder="Ghi chú…" value="${esc(x.gc||'')}" data-vcbgc="${esc(x.key)}"></div></td></tr>`};
-  const nSel=T.hp.filter(vcbCanSel).length,allOn=nSel&&pick.length===nSel;
-  const head=isHp?`<tr><th><input type="checkbox" class="tu-ck2" data-vcb="selAll" ${allOn?'checked':''} title="Chọn tất cả dòng ghi được"></th><th>STT</th><th>Ngày GD</th><th>Dòng SK</th><th>Lớp</th><th>Học sinh</th><th>Số tiền</th><th>Phải thu</th><th>Chênh lệch</th><th>Nội dung</th><th>Trạng thái, ghi chú</th><th></th></tr>`
-    :`<tr><th>STT</th><th>Ngày GD</th><th>Dòng SK</th><th>Số tiền</th><th>Nội dung</th><th>Phân loại, ghi chú</th><th></th></tr>`;
-  const tb=!L.length?`<div class="empty">Không có giao dịch nào ở bảng này trong khoảng đang chọn.</div>`:`<div class="tablewrap tu-w"><table class="tu-t"><thead>${head}</thead><tbody>${L.map(row).join('')}<tr class="tot"><td colspan="${isHp?6:3}">Tổng cộng</td><td class="n">${tuM(sum(L))}</td><td colspan="${isHp?5:3}"></td></tr></tbody></table></div>`;
+  const short=n=>esc(String(n).split(' ').slice(-2).join(' '));
+  const row=(x,i)=>{const on=sel[x.key]&&vcbCanSel(x),[stT,stC]=VCB_ST[x.st]||['',''],warn=isHp?x.weak||x.st==='lech'||x.st==='chua'||x.st==='nobill'||/^Nghi/.test(x.why):/Nghi/.test(x.why),note=isHp?x.note:'',many=x.kids.length>1,ed=x.st!=='da';
+    const kid=isHp?x.kids.map(k=>`<div><b>${esc(k.name)}</b>${many&&ed?` <button class="btn sm vcb-x" data-vcb="rmKid" data-k="${esc(x.key)}" data-id="${esc(k.id)}" title="Bỏ bé này khỏi giao dịch">×</button>`:''}</div>`).join('')+(ed?`<div class="row" style="gap:3px;flex-wrap:nowrap;margin-top:2px"><input list="vcbKidList" class="small" style="width:84px" placeholder="${x.add?'Thêm bé…':x.kids.length?'Đổi bé…':'Chọn bé…'}" data-vcbkid="${esc(x.key)}">${x.kids.length?`<button class="btn sm${x.add?' pri':''}" style="white-space:nowrap" data-vcb="add" data-k="${esc(x.key)}" title="Giao dịch chuyển chung cho nhiều bé: bấm rồi chọn thêm bé">+bé</button>`:''}</div>`:''):'';
+    const no=isHp&&x.done?x.done.map(p=>esc(p.bl)).join(', '):'',lech=x.need==null||x.st==='da'?0:x.cr-x.need;
+    const need=isHp?`<td class="n">${x.need==null||x.st==='da'?'':`<b>${tuM(x.need)}</b>`}${x.kids.length?`<div class="small muted" style="white-space:normal">${x.kids.map(k=>(many?`<b>${short(k.name)}</b> `:'')+(k.b?`<span title="${esc(k.b.no||'')}">Phiếu T${+k.b.ym.slice(5)}</span>`+(many?': '+tuM(k.rest):''):'chưa có phiếu')).join('<br>')}</div>`:''}</td>`:'';
+    const nd=`<td class="small" style="min-width:105px;max-width:150px;white-space:normal;overflow-wrap:anywhere" title="${esc(x.nd)}">${esc(x.msg||x.nd)}${x.sender?`<div class="muted">${esc(x.sender)}</div>`:''}</td>`;
+    const st=`<td style="min-width:95px;max-width:120px;white-space:normal${warn?';background:#FFF4C2':''}">${isHp?`<span class="pill ${stC}">${stT}</span>${no?` <span class="small">${no}</span>`:''}`:''}${x.why?`<div class="small">${esc(x.why)}</div>`:''}${note?`<div class="small">${esc(note)}</div>`:''}<input class="small" style="width:100%;box-sizing:border-box;margin-top:2px" placeholder="Ghi chú…" value="${esc(x.gc||'')}" data-vcbgc="${esc(x.key)}"></td>`;
+    const act=`<td class="c">${ed?`<div class="tu-acts"><button class="btn sm" data-vcb="move" data-k="${esc(x.key)}" title="Chuyển dòng này sang bảng ${isHp?'Khác':'HP VCB'}">${isHp?'→Khác':'→HP'}</button><button class="btn sm" data-vcb="del" data-k="${esc(x.key)}" title="Xóa dòng này khỏi bảng">Xóa</button></div>`:''}</td>`;
+    return`<tr${on?' class="tu-on"':''}><td class="c">${isHp?`<input type="checkbox" class="tu-ck" data-vcbsel="${esc(x.key)}" ${on?'checked':''} ${vcbCanSel(x)?'':'disabled'}><br>`:''}${i+1}</td><td class="c" style="white-space:nowrap" title="Dòng ${x.stt} trong sao kê">${fmtD(x.date).slice(0,5)}${x.gio?`<br><span class="small muted">${x.gio}</span>`:''}<br><span class="small muted">d.${x.stt}</span></td>${isHp?`<td style="min-width:44px;max-width:56px;white-space:normal">${x.kids.map(k=>`<div>${esc(k.cls)}</div>`).join('')}</td><td style="min-width:110px;max-width:140px">${kid}</td>`:''}<td class="n"><b>${tuM(x.cr)}</b>${lech?`<div class="small" style="font-weight:600;color:${lech>0?'var(--sky)':'var(--rose)'}">${lech>0?'dư':'thiếu'} ${tuM(Math.abs(lech))}</div>`:''}${isHp&&many?`<div class="small muted" style="white-space:normal">${vcbSplit(x).map((a,j)=>short(x.kids[j].name)+': '+tuM(a)).join('<br>')}</div>`:''}</td>${need}${nd}${st}${act}</tr>`};
+  const nSel=L.filter(vcbCanSel).length,allOn=nSel&&L.filter(x=>vcbCanSel(x)&&sel[x.key]).length===nSel;
+  const head=isHp?`<tr><th><input type="checkbox" class="tu-ck" data-vcb="selAll" ${allOn?'checked':''} title="Chọn tất cả dòng ghi được"><br>STT</th><th>Ngày GD</th><th>Lớp</th><th>Học sinh</th><th>Chuyển khoản</th><th>Phải thu</th><th>Nội dung</th><th>Trạng thái</th><th></th></tr>`
+    :`<tr><th>STT</th><th>Ngày GD</th><th>Chuyển khoản</th><th>Nội dung</th><th>Phân loại, ghi chú</th><th></th></tr>`;
+  const tb=!L.length?`<div class="empty">Không có giao dịch nào ở bảng này trong khoảng đang chọn.</div>`:`<style>.vcb-t th,.vcb-t td{padding:4px 6px!important;font-size:.86rem;vertical-align:top}.vcb-t .btn.sm{padding:2px 7px;font-size:.78rem;min-height:0}.vcb-t .vcb-x{padding:0 6px;line-height:1.3}.vcb-t .tu-acts .btn{min-width:0;padding:2px 4px;font-size:.74rem}.vcb-t input.small{font-size:.8rem;padding:2px 4px}.vcb-t .pill{white-space:normal}</style><div class="tablewrap tu-w"><table class="tu-t vcb-t"><thead>${head}</thead><tbody>${L.map(row).join('')}<tr class="tot"><td colspan="${isHp?4:2}">Tổng cộng</td><td class="n">${tuM(sum(L))}</td><td colspan="${isHp?4:3}"></td></tr></tbody></table></div>`;
   return up+`<section class="sheet stack">${kpi}${tabs}${act}${dl}${tb}</section>`}
 // Excel 2 sheet HP VCB và Khac, qua hàm định dạng chung dlXlsx (rkXlsx)
 async function vcbXls(){const T=vcbBuild();if(!T)return;if(!await needLib('xlsx'))return;const V=vcbS(),sub=`Sao kê VCB từ ${fmtD(V.from)} đến ${fmtD(V.to)}${V.r1||V.r2?` · dòng ${V.r1||1} đến ${V.r2||'cuối'}`:''}`;
-  const hp=[['DANH SÁCH HỌC PHÍ CHUYỂN KHOẢN VCB'],[sub],[],['STT','Ngày GD','Lớp','Học sinh','Số tiền','Phải thu','Chênh lệch','Nội dung','Trạng thái','Ghi chú'],
+  const hp=[['DANH SÁCH HỌC PHÍ CHUYỂN KHOẢN VCB'],[sub],[],['STT','Ngày GD','Lớp','Học sinh','Chuyển khoản','Phải thu','Chênh lệch','Nội dung','Trạng thái','Ghi chú'],
     ...T.hp.map((x,i)=>[i+1,fmtD(x.date)+(x.gio?' '+x.gio:''),x.kids.map(k=>k.cls).join('; '),x.kids.map(k=>k.name).join('; '),x.cr,x.need??'',x.need==null?'':x.cr-x.need,x.nd,(VCB_ST[x.st]||[''])[0]+(x.done?' '+x.done.map(p=>p.bl).join(', '):''),[x.gc,x.why,x.note].filter(Boolean).join('; ')]),
     ['','','','Tổng cộng',tuSum(T.hp.map(x=>x.cr)),'','','','','']];
-  const kh=[['DANH SÁCH GIAO DỊCH KHÁC (KHÔNG PHẢI HỌC PHÍ)'],[sub],[],['STT','Ngày GD','Số tiền','Nội dung','Phân loại, ghi chú'],...T.khac.map((x,i)=>[i+1,fmtD(x.date)+(x.gio?' '+x.gio:''),x.cr,x.nd,[x.gc,x.why,x.note&&!/^Chưa xác định/.test(x.note)?x.note:''].filter(Boolean).join('; ')]),['','Tổng cộng',tuSum(T.khac.map(x=>x.cr)),'','']];
+  const kh=[['DANH SÁCH GIAO DỊCH KHÁC (KHÔNG PHẢI HỌC PHÍ)'],[sub],[],['STT','Ngày GD','Chuyển khoản','Nội dung','Phân loại, ghi chú'],...T.khac.map((x,i)=>[i+1,fmtD(x.date)+(x.gio?' '+x.gio:''),x.cr,x.nd,[x.gc,x.why,x.note&&!/^Chưa xác định/.test(x.note)?x.note:''].filter(Boolean).join('; ')]),['','Tổng cộng',tuSum(T.khac.map(x=>x.cr)),'','']];
   const wb=XLSX.utils.book_new(),add=(a,n,w)=>{const ws=XLSX.utils.aoa_to_sheet(a);ws['!merges']=[{s:{r:0,c:0},e:{r:0,c:a[3].length-1}},{s:{r:1,c:0},e:{r:1,c:a[3].length-1}}];ws['!cols']=w.map(wch=>({wch}));ws['!fitRows']=1;XLSX.utils.book_append_sheet(wb,ws,n)};
   add(hp,'HP VCB',[5,12,10,24,12,12,11,48,16,30]);add(kh,'Khac',[5,12,12,60,30]);
   await dlXlsx(wb,`HP_CK_VCB_${(V.from||'').replace(/-/g,'')}_${(V.to||'').replace(/-/g,'')}.xlsx`)}
@@ -16562,21 +16575,22 @@ async function vcbOk(){const st=tuS(),V=vcbS(),T=vcbBuild();if(!T||st.busy)retur
     for(const yr in by){const R=await tuPay(by[yr],'ck',by[yr][0].date,'',TU_CK_BY);R.forEach(r=>out.push({billId:r.id,payId:r.p.id}))}}
   catch(er){console.warn(er);err=tuErr(er)}
   st.busy=false;P.forEach(x=>delete V.sel[x.key]);V.done=[...V.done,...out];
-  if(err){st.err='Chưa ghi xong: '+err}else st.msg=`Đã ghi thu chuyển khoản ${out.length} lần thu (${P.length} giao dịch). Bấm In phiếu thu CK vừa ghi để in biên lai.`;render()}
+  if(err){st.err='Chưa ghi xong: '+err}else{const nI=P.reduce((a,x)=>a+x.kids.length,0),sk=nI-out.length;st.msg=`Đã ghi thu chuyển khoản ${out.length} lần thu (${P.length} giao dịch).${sk?` Bỏ qua ${sk} lần thu vì giao dịch đã được ghi thu trước đó.`:''} Bấm In phiếu thu CK vừa ghi để in biên lai.`}render()}
 function vcbPrint(){const V=vcbS(),A=tuBillsAll()||[],L=V.done.map(d=>{const b=A.find(x=>x.id===d.billId),p=b&&(b.pays||[]).find(y=>y.id===d.payId);return b&&p?tuSlipHtml(b,p):''}).filter(Boolean);
   if(!L.length){toast('Đang tải phiếu vừa ghi, cô bấm lại sau giây lát');return}tuPrintDoc('Phieu thu CK',TU_BL2_CSS,L.join(''))}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-vcb]');if(!b)return;const V=vcbS(),a=b.dataset.vcb;if(b.tagName!=='INPUT')e.preventDefault();tuS().err='';
   try{if(a==='tab'){V.tab=b.dataset.t;render();return}
+    if(a==='rmKid'){const x=V.rows?.find(y=>y.key===b.dataset.k);if(!x)return;x.pick=(x.ids||[]).filter(id=>id!==b.dataset.id);delete V.sel[x.key];vcbBuild();render();vcbSync(x);return}
     if(a==='add'){const x=V.rows?.find(y=>y.key===b.dataset.k);if(x){x.add=!x.add;render()}return}
     if(a==='move'){const x=V.rows?.find(y=>y.key===b.dataset.k);if(!x)return;x.force=x.kind==='hp'?'khac':'hp';x.kind=x.force;delete V.sel[x.key];render();vcbSync(x);return}
     if(a==='del'){const x=V.rows?.find(y=>y.key===b.dataset.k);if(!x)return;if(!await askYes(`Xóa giao dịch ${fmtD(x.date)} số tiền ${tuM(x.cr)} khỏi bảng${V.src==='db'?' đã ghi':''}?`,'Xóa'))return;
       V.rows=V.rows.filter(y=>y!==x);delete V.sel[x.key];render();await vcbSync(x,true);return}
     if(a==='save'){const st=tuS();if(st.busy)return;st.busy=true;render();try{const r=await vcbSaveAll();if(r){const ym=r.yms[r.yms.length-1];
         st.msg=`Đã ghi trước ${r.add} giao dịch vào bảng tháng ${r.yms.map(ymLabel).join(', ')}${r.had?` (${r.had} giao dịch đã có sẵn, giữ nguyên)`:''}. Chưa ghi thu, chưa sinh phiếu: cô xem, sửa, xóa rồi bấm Xác nhận ghi thu CK.`;
-        for(let i=0;i<20&&!vcbOpenDb(ym);i++)await new Promise(z=>setTimeout(z,300))}}
+        for(let i=0;i<20&&!vcbOpenDb(ym,i<19);i++)await new Promise(z=>setTimeout(z,300))}}
       catch(er){console.warn(er);st.err='Chưa ghi được: '+tuErr(er)}st.busy=false;render();return}
     const T=vcbBuild();if(!T)return;
-    if(a==='selAll'){const on=b.checked;T.hp.filter(vcbCanSel).forEach(x=>{if(on)V.sel[x.key]=1;else delete V.sel[x.key]});render();return}
+    if(a==='selAll'){const on=b.checked;vcbFlt(T.hp).filter(vcbCanSel).forEach(x=>{if(on)V.sel[x.key]=1;else delete V.sel[x.key]});render();return}
     if(a==='selOk'){T.hp.filter(x=>x.st==='khop'&&!x.weak).forEach(x=>V.sel[x.key]=1);render();return}
     if(a==='selX'){V.sel={};render();return}
     if(a==='xls'){await vcbXls();return}
@@ -16590,7 +16604,7 @@ document.addEventListener('change',async e=>{const t=e.target;if(!t?.dataset)ret
     catch(er){console.warn(er);tuS().err='Không đọc được file sao kê: '+(er.message||er)}render();return}
   if(t.dataset.vcbf){V[t.dataset.vcbf]=t.value;render();return}
   if(t.dataset.vcbdb){const ym=t.value;if(!ym){if(V.fileRows){Object.assign(V,V.fileRows,{src:'file',dbYm:'',sel:{},r1:'',r2:''});V.fileRows=null}else Object.assign(V,{src:'file',rows:null,dbYm:''})}
-    else{vcbDbOf(ym);for(let i=0;i<20&&!vcbOpenDb(ym);i++)await new Promise(z=>setTimeout(z,300))}render();return}
+    else{vcbDbOf(ym);for(let i=0;i<20&&!vcbOpenDb(ym,i<19);i++)await new Promise(z=>setTimeout(z,300))}render();return}
   if(t.dataset.vcbgc){const x=V.rows?.find(y=>y.key===t.dataset.vcbgc);if(!x)return;x.gc=t.value.trim();await vcbSync(x);return}
   if(t.dataset.vcbsel){if(t.checked)V.sel[t.dataset.vcbsel]=1;else delete V.sel[t.dataset.vcbsel];render();return}
   if(t.dataset.vcbkid){const x=V.rows?.find(y=>y.key===t.dataset.vcbkid),v=t.value.trim();if(!x||!v)return;const o=vcbKids().find(k=>k.name+' · '+k.cls===v);if(!o){toast('Cô chọn bé trong danh sách gợi ý');return}
