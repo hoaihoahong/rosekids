@@ -13104,7 +13104,7 @@ async function hrXPhieuPdf(pr){const ids=hrIds(pr);if(!ids.length)return;
 
 /* ---- Nhật ký thay đổi: mỗi lần Ghi / Chốt / Mở chốt ghi 1 bản hrLogs {at, by, kind, ym, note, ch:[{k,a,b}]} (không sửa, không xoá được) ---- */
 const HR_LOG_K={xoa:'Xoá bảng lương',hoso:'Hồ sơ lương',quyche:'Quy chế lương',chamcong:'Chấm công',bangluong:'Bảng lương',siso:'Sĩ số - Năng khiếu',chot:'Chốt bảng lương',mochot:'Mở chốt bảng lương',khoa:'Khoá bảng lương',mokhoa:'Mở khoá bảng lương',duyet:'Duyệt thanh toán',boduyet:'Bỏ duyệt thanh toán'};
-const hrLogs=()=>hpGet('hr_logs',db=>db.collection('hrLogs').orderBy('at','desc').limit(300));
+const hrLogs=()=>hpGet('hr_logs',db=>db.collection('hrLogs').orderBy('at','desc').limit(1000));
 function hrFlat(o,pre='',out={}){if(o==null||typeof o!=='object'){if(pre)out[pre]=o;return out}for(const [k,v] of Object.entries(o))hrFlat(v,pre?pre+'.'+k:k,out);return out}
 function hrDiff(a,b){const A=hrFlat(a||{}),B=hrFlat(b||{}),ch=[];const nv=v=>v===''||v===undefined?null:v;
   for(const k of new Set([...Object.keys(A),...Object.keys(B)])){const x=nv(A[k]),y=nv(B[k]);if(x===y||(x!=null&&y!=null&&String(x)===String(y)))continue;if(typeof x==='number'&&typeof y==='number'&&Math.abs(x-y)<0.5)continue;ch.push({k,a:x??null,b:y??null})}
@@ -13286,10 +13286,19 @@ async function hrImpLt(f){const st=hrS(),lt=st.lt,V=st.ltView;if(!lt||!V)return;
   if(!got.dt&&!got.xe&&!got.th){toast('Không thấy sheet ĐIỆN THOẠI, XĂNG XE, CHI TIẾT THƯỞNG có tên khớp trong file');return}
   toast(`Đã nhập: điện thoại ${got.dt} người, xăng xe ${got.xe} người, thưởng ${got.th} người${miss.size?`. Không khớp tên (chưa có trong bảng lương đóng BH): ${[...miss].slice(0,8).join(', ')}${miss.size>8?'…':''}`:''}`);lt.dirty=true;hrRender();hrLtSave(`nhập file ${f.name}`)}
 function hrVLog(){const st=hrS(),L=hrLogs();if(L===undefined)return`<div class="empty">Đang tải…</div>`;
-  const f=st.logK||'',list=(L||[]).filter(x=>!f||x.kind===f);
-  return`<section class="sheet stack"><div class="row" style="justify-content:space-between"><b>Lịch sử thay đổi dữ liệu Nhân sự, Tiền lương</b><label class="row small">Mục <select id="hrLogK"><option value="">Tất cả</option>${Object.entries(HR_LOG_K).map(([k,l])=>`<option value="${k}" ${k===f?'selected':''}>${l}</option>`).join('')}</select></label></div>
-    <p class="small muted" style="margin:0">Mỗi lần ai bấm Ghi, Chốt hoặc Mở chốt, app lưu lại người làm, thời gian và từng ô thay đổi (trước → sau). Lịch sử không sửa, không xoá được. Hiện ${list.length} lần gần nhất.</p>
-    ${L===null?'<div class="empty">Chưa đọc được lịch sử (cô kiểm tra đã đăng firestore.rules mới chưa).</div>':list.length?list.map(x=>`<details class="sheet" style="padding:8px 12px"><summary><b>${hrDT(x.at)}</b> · ${esc(hrWho(x.by))} · ${HR_LOG_K[x.kind]||esc(x.kind)}${x.ym?' tháng '+ymLabel(x.ym):''} · ${x.note?esc(x.note)+(x.n?', ':''):''}${x.n?`${x.n} ô thay đổi`:''}</summary>
+  // lọc theo người thay đổi, từ ngày, đến ngày; nút Mở tất cả / Thu gọn tất cả (cô yêu cầu 09/12/2026)
+  const f=st.logK||'',who=st.logBy||'',fa=st.logFa||'',fb=st.logFb||'',dk=t=>{const d=new Date(t);return isNaN(d)?'':`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`};
+  const list=(L||[]).filter(x=>(!f||x.kind===f)&&(!who||x.by===who)&&(!fa||dk(x.at)>=fa)&&(!fb||dk(x.at)<=fb));
+  const P=[...new Set((L||[]).map(x=>x.by).filter(Boolean))].map(e=>[e,hrWho(e)]).sort((a,b)=>a[1].localeCompare(b[1],'vi'));
+  const op=st.logOpen?' open':'';
+  return`<section class="sheet stack"><div class="row" style="justify-content:space-between;flex-wrap:wrap;gap:8px"><b>Lịch sử thay đổi dữ liệu Nhân sự, Tiền lương</b><span class="row small" style="gap:10px;flex-wrap:wrap;align-items:center">
+      <label class="row small">Mục <select id="hrLogK"><option value="">Tất cả</option>${Object.entries(HR_LOG_K).map(([k,l])=>`<option value="${k}" ${k===f?'selected':''}>${l}</option>`).join('')}</select></label>
+      <label class="row small">Người thay đổi <select id="hrLogBy"><option value="">Tất cả</option>${P.map(([e,n])=>`<option value="${esc(e)}" ${e===who?'selected':''}>${esc(n)}</option>`).join('')}</select></label>
+      <label class="row small">Từ ngày <input type="date" id="hrLogFa" value="${esc(fa)}"></label><label class="row small">Đến ngày <input type="date" id="hrLogFb" value="${esc(fb)}"></label>
+      ${f||who||fa||fb?'<button class="btn sm" data-hr="logClr">Bỏ lọc</button>':''}
+      <button class="btn sm" data-hr="logOpen" data-v="${st.logOpen?0:1}">${st.logOpen?'▲ Thu gọn tất cả':'▼ Mở tất cả'}</button></span></div>
+    <p class="small muted" style="margin:0">Mỗi lần ai bấm Ghi, Chốt hoặc Mở chốt, app lưu lại người làm, thời gian và từng ô thay đổi (trước → sau). Lịch sử không sửa, không xoá được. Hiện ${list.length} lần${f||who||fa||fb?' theo bộ lọc':' gần nhất'} (app đọc tối đa 1.000 lần gần nhất).</p>
+    ${L===null?'<div class="empty">Chưa đọc được lịch sử (cô kiểm tra đã đăng firestore.rules mới chưa).</div>':list.length?list.map(x=>`<details class="sheet" style="padding:8px 12px"${op}><summary><b>${hrDT(x.at)}</b> · ${esc(hrWho(x.by))} · ${HR_LOG_K[x.kind]||esc(x.kind)}${x.ym?' tháng '+ymLabel(x.ym):''} · ${x.note?esc(x.note)+(x.n?', ':''):''}${x.n?`${x.n} ô thay đổi`:''}</summary>
       ${x.ch?.length?`<div class="tablewrap"><table style="font-size:10pt;margin-top:6px;width:auto" data-cw="hr-log"><thead><tr><th style="width:360px">Nội dung</th><th style="width:150px">Trước</th><th style="width:150px">Sau</th></tr></thead><tbody>${x.ch.map(c=>`<tr><td>${hrLogLbl(x.kind,c.k)}</td><td style="text-align:right">${hrLogV(c.a)}</td><td style="text-align:right;font-weight:600">${hrLogV(c.b)}</td></tr>`).join('')}</tbody></table></div>${x.n>x.ch.length?`<p class="small muted">… còn ${x.n-x.ch.length} ô nữa</p>`:''}`:''}</details>`).join(''):'<div class="empty">Chưa có thay đổi nào.</div>'}</section>`}
 /* ---- sự kiện ---- */
 // Ghi bảng chấm công tháng (nút Ghi của bảng và nút Ghi của form Ghi chú)
@@ -13379,11 +13388,14 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hr]'
         if(lk)b.set(ref,{ym:st.ym,email:id,row:pr.rows[id],R:Renc,at:now,by:me});else b.delete(ref)}}
       await b.commit();hrLog(lk?'chot':'mochot',st.ym,null,null,lk?`Chốt, gửi phiếu lương ${Object.keys(pr?.rows||{}).filter(id=>id.includes('@')).length} người`:'Mở chốt, thu hồi phiếu lương')},lk?'Đã chốt bảng lương và gửi phiếu lương về Thông tin cá nhân của từng người':'Đã mở chốt, phiếu lương tháng này tạm thu hồi')){st.pr=null;hrRender()}return}
   if(a==='prLv'){st.lv=b.dataset.lv;hrRender();return}
+  if(a==='logOpen'){st.logOpen=b.dataset.v==='1';hrRender();return}
+  if(a==='logClr'){st.logK=st.logBy=st.logFa=st.logFb='';hrRender();return}
   const pr=st.pr;if(!pr)return;
   if(a==='xBank'&&!await needLib('xlsx'))return;
   if(a==='cpDg')hrCopyDg();else if(a==='xLuong')hrXLuong(pr);else if(a==='xBank')hrXBank(pr);else if(a==='xBankL')hrXBankList(pr);else if(a==='xTm')hrXTm(pr);else if(a==='xPhieu')hrXPhieu(pr);else if(a==='xPhieuPdf')hrXPhieuPdf(pr);else if(a==='xPhieu1')hrXPhieu(pr,b.dataset.id);else if(a==='xCc')hrXCc(st.ym)});
 document.addEventListener('change',e=>{const t=e.target,st=S.hr;if(!st)return;
   if(t.id==='hrLogK'){st.logK=t.value;hrRender();return}
+  if(t.id==='hrLogBy'||t.id==='hrLogFa'||t.id==='hrLogFb'){st[{hrLogBy:'logBy',hrLogFa:'logFa',hrLogFb:'logFb'}[t.id]]=t.value;hrRender();return}
   if(t.id==='hrYm'){if(st.ts?.dirty||st.pr?.dirty||Object.keys(st.prof||{}).length){if(!confirm('Có thay đổi chưa ghi, vẫn đổi tháng?')){t.value=st.ym;return}}st.ym=t.value;st.ts=null;st.pr=null;st.prof={};st.impMsg2='';hrRender();return}
   if(t.id==='hrImpLuong'){const fs=[...t.files];t.value='';if(fs.length)hrImpLuong(fs);return}
   if(t.id==='hrImpCc'){const f=t.files[0];t.value='';if(f)hrImpCc(f);return}
