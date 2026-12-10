@@ -20014,7 +20014,7 @@ async function qyHdMulti(files){const st=qyS(),dm=qyDm();if(!dm||st.busy||st.ed|
       if(!sup&&(H.dien||!qyHdDup(H.no,x0.ncc,'')))sup=await qyHdNewSup(H,f,NS);const x=sup?qyHdApply(qyBlank(),H,sup,dm):x0;
       // thông báo tiền điện không có số hóa đơn: coi là trùng khi đã có đơn cùng NCC, cùng Diễn giải (vd Sunrise Tháng 11/2026)
       const dup=(H.dien?(qyOrders()||[]).find(o=>!o.an&&o.nd===x.nd&&qyK(o.ncc)===qyK(x.ncc))||R.find(r=>r.ok&&r.nd===x.nd):qyHdDup(H.no,x.ncc,'')||R.find(r=>r.ok&&r.no&&String(r.no).replace(/^0+/,'')===String(H.no).replace(/^0+/,'')&&qyK(r.ncc)===qyK(x.ncc)));
-      if(dup){R.push({f:f.name,ncc:x.ncc,no:H.no,ngay:H.date,skip:1,msg:`Đã có ở đơn ${dup.so||''}, bỏ qua`});continue}
+      if(dup){R.push({f:f.name,id:dup.id||'',so:dup.so||'',ncc:x.ncc,no:H.no,ngay:H.date,skip:1,dupNgay:dup.ngay||'',msg:`Đã có ở đơn ${dup.so||''}${dup.ngay?' ngày '+fmtD(dup.ngay):''}, bỏ qua`});continue}
       if(!String(x.ncc||'').trim())throw new Error('không đọc được tên nhà cung cấp');
       x.pl=qyDienKsPl(H,dm)||qyNccRule(x.ncc,sup).pl||plOf(x.ncc);const ck=x.ck,tien=qyTot(x).tong;if(!(tien>0))throw new Error('tổng tiền bằng 0');
       const e={x:{...x,att:[]},_new:[]};await qyAttRead([f],e);
@@ -20159,7 +20159,9 @@ function qyVGm(){const st=qyS();if(!st.gmOpen)return'';const A=qyGmAll();
   const byS=A.filter(x=>(!st.gmSt||x.st===st.gmSt)&&!qyGmNotHd(x)),G={};for(const x of byS)(G[qyGmKey(x)]=G[qyGmKey(x)]||[]).push(x);
   const keys=Object.keys(G).sort((a,b)=>a==='_'?1:b==='_'?-1:a.localeCompare(b));if(!keys.includes(st.gmTab))st.gmTab=keys[0]||'';
   const L=(G[st.gmTab]||[]).sort((a,b)=>String(b.hdDate||b.mDate).localeCompare(String(a.hdDate||a.mDate))),sel=st.gmSel=st.gmSel||{},nSel=L.filter(x=>sel[x.id]&&x.st==='cho'&&!qyGmNotHd(x)).length,tot=L.reduce((s,x)=>s+(+x.total||0),0);
-  const stTag=x=>x.st==='nhap'?`<span class="qy-tg kp">✔ Đã nhập${x.donSo?' · '+esc(x.donSo):''}</span>`:x.st==='bo'?'<span class="qy-tg">Đã bỏ</span>':'<span class="qy-tg cho">Chờ kiểm tra</span>';
+  const stTag=x=>{const dp=x.dup||/^Đã có ở đơn/.test(x.donSo||''),so=String(x.donSo||'').replace(/^Đã có ở đơn\s*/,'');
+    return x.st==='nhap'&&dp?`<span class="qy-tg cho" title="Đã có đơn mua hàng cùng số hóa đơn, cùng nhà cung cấp nên không tạo đơn mới">⚠ Trùng, không tạo đơn mới</span><div class="small">Đã có ở đơn <b>${esc(so)}</b>${x.dupNgay?' ngày '+fmtD(x.dupNgay):''}</div>`
+    :x.st==='nhap'?`<span class="qy-tg kp">✔ Đã tạo đơn${x.donSo?' · '+esc(x.donSo):''}</span>`:x.st==='bo'?'<span class="qy-tg">Đã bỏ</span>':'<span class="qy-tg cho">Chờ kiểm tra</span>'};
   return`<section class="sheet stack"><div class="row" style="justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap"><h3 style="margin:0">📧 Hóa đơn Gmail chờ kiểm tra</h3>
     <div class="row" style="gap:6px;flex-wrap:wrap"><label class="small">Trạng thái <select data-qygmst="1">${QY_GM_ST.map(([v,l])=>`<option value="${v}"${v===(st.gmSt||'')?' selected':''}>${l}</option>`).join('')}</select></label>
     <button class="btn" data-qy="gmail"${st.busy?' disabled':''}>📧 Lấy thư mới</button><button class="btn pri" data-qy="gmNhap"${nSel&&!st.busy?'':' disabled'}>Nhập ${nSel||''} HĐ đã chọn vào Mua hàng</button>
@@ -20176,8 +20178,11 @@ async function qyGmNhap(){const st=qyS(),A=qyGmAll()||[],L=A.filter(x=>st.gmSel?
   catch(er){st.busy=false;st.hdProg='';st.err='Chưa mở được file hóa đơn: '+(er?.message||er);render();return}
   st.busy=false;st.hdProg='';await qyHdMulti(files);const R=st.hdRes||[];
   for(let i=0;i<L.length;i++){const r=R[i],x=L[i];if(!r)continue;
-    if(r.ok||r.skip){await S.db.doc('quyDm/'+x.id).set({st:'nhap',don:r.id||'',donSo:r.ok?(r.so||''):String(r.msg||'').replace(/, bỏ qua$/,''),err:'',nhapAt:new Date().toISOString(),...tuWho()},{merge:true});delete st.gmSel[x.id]}
+    if(r.ok||r.skip){await S.db.doc('quyDm/'+x.id).set({st:'nhap',don:r.id||'',donSo:r.so||'',dup:r.skip?1:0,dupNgay:r.dupNgay||'',err:'',nhapAt:new Date().toISOString(),...tuWho()},{merge:true});delete st.gmSel[x.id]}
     else await S.db.doc('quyDm/'+x.id).set({err:r.msg||'Chưa nhập được'},{merge:true})}
+  // (cô hỏi 10/12/2026) báo rõ hóa đơn nào tạo đơn mới, hóa đơn nào trùng đơn đã có nên không tạo thêm
+  const nOk=R.filter(r=>r?.ok).length,nDup=R.filter(r=>r?.skip).length;
+  if(nDup)st.msg=`Đã tạo ${nOk} đơn mua hàng mới. ${nDup} hóa đơn TRÙNG số hóa đơn và nhà cung cấp với đơn đã có nên không tạo thêm (xem cột Trạng thái hoặc bảng Kết quả tải hóa đơn: số đơn, ngày đơn đã có).`;
   render()}
 async function qyGmBo(){const st=qyS(),L=(qyGmAll()||[]).filter(x=>st.gmSel?.[x.id]&&x.st==='cho');if(!L.length)return;
   if(!await askYes(`Bỏ ${L.length} hóa đơn đã chọn (không nhập vào Mua hàng)? Muốn lấy lại thì chọn Trạng thái Đã bỏ.`,'Bỏ'))return;
