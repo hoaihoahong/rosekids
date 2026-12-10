@@ -20385,7 +20385,7 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
     ${an?`<button class="btn ok" data-qy="vRestore" data-id="${esc(sel?.id||'')}"${dis(sel&&own&&!ed,why(sel))}>Khôi phục</button>`:`
     <button class="btn" data-qy="vEdit" data-id="${esc(sel?.id||'')}"${dis(sel&&qyCanEd(sel)&&!ed,ed?'Đang mở phiếu':!sel?noSel:qyNoEd(sel))}>✏️ Sửa</button>
     <button class="btn warn" data-qy="${sel?.src==='mua'?'cDel':'vDel'}" data-id="${esc(sel?.id||'')}"${dis(sel&&own&&!ed&&(qySup()||sel.src!=='kc'&&!muaDa),sel&&sel.src==='kc'?'Phiếu lấy từ Kết chuyển quỹ: sửa ở tab Kết chuyển HP':muaDa?'Phiếu đã TT: Hủy xác nhận trước':ed?'Đang mở phiếu':why(sel))}>🗑 Xóa</button>
-    ${sel&&sel.src!=='kc'?(sel.tt==='da'?`<button class="btn" data-qy="cUndo" data-id="${esc(sel.id)}"${dis(canTT&&!st.busy&&!ed,'Chỉ thủ quỹ '+tqN+' hủy xác nhận được')}>Hủy xác nhận</button>`:`<button class="btn ok" data-qy="cPay" data-id="${esc(sel.id)}"${dis(canTT&&!st.busy&&!ed,'Chỉ thủ quỹ '+tqN+' xác nhận được')}>✔ Xác nhận TT</button>`):''}`}
+    ${sel&&sel.src!=='kc'?(sel.tt==='da'?`<button class="btn" data-qy="cUndo" data-id="${esc(sel.id)}"${dis(canTT&&!st.busy&&!ed,'Chỉ thủ quỹ '+tqN+' hủy xác nhận được')}>Hủy xác nhận</button>`:`<button class="btn ok" data-qy="cPay" data-id="${esc(sel.id)}"${dis(!st.busy&&!ed,'Đang mở phiếu: Cất hoặc Thoát trước')}>✔ Xác nhận TT</button>`):''}`}
     <span class="qy-sep"></span><button class="btn pri" data-qy="vSave"${dis(ed&&!st.busy,'Chưa mở phiếu nào')}>💾 Cất</button><button class="btn" data-qy="vCancel"${dis(ed,'Chưa mở phiếu nào')}>Thoát</button>
     <span class="qy-sep"></span>${L.length?'<button class="btn" data-qy="vXls" data-k="chi">Xuất Excel</button>':''}
     <button class="btn" data-qy="cQr" data-id="${esc(sel?.id||'')}"${dis(sel,noSel)} title="Chép ảnh mã QR chuyển khoản (số TK, số tiền, nội dung TT) của người nhận phiếu đang chọn để dán vào Zalo">📋 Copy QR thanh toán</button>
@@ -20402,20 +20402,35 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
 /* In phiếu chi (cô yêu cầu 09/12/2026) theo mẫu "Mau phieu Chi.pdf": Mẫu số 02 - TT, Thông tư 99/2025/TT-BTC.
    Điền sẵn: đơn vị, địa chỉ, ngày phiếu, số phiếu, TK Nợ (dòng hạch toán), TK Có (1111 tiền mặt, 1121 tiền gửi), người nhận, địa chỉ, lý do chi,
    số tiền và bằng chữ, kèm theo; tên người ký: Giám đốc, Kế toán trưởng, Thủ quỹ, Người lập phiếu (người tạo phiếu), Người nhận tiền. */
-function qyChiPrint(id){const V=qyVouch()||[],c=V.find(v=>v.id===id);if(!c){toast('Cô bấm vào một dòng để chọn phiếu chi');return}
+/* Sửa in phiếu chi (cô yêu cầu 10/12/2026): tên trường nhỏ đi 2pt; tên người ký luôn một dòng (dài thì tự thu nhỏ chữ, không đẩy "Trâm" xuống dòng);
+   ảnh Chứng từ TT (phiếu CK) thu nhỏ đặt vào khu Người nhận tiền: ảnh dọc (chụp điện thoại) hay ảnh ngang (internet banking) đều co vừa khung */
+/* Cắt ảnh phiếu CK trước khi in (cô gửi 2 mẫu 10/12/2026): chỉ giữ phần thông tin giao dịch, bỏ thanh trạng thái điện thoại, logo, nút, quảng cáo.
+   - Mẫu nền tối (BIDV SmartBanking): giữ khung viền vàng, từ 17,5% đến 75,5% chiều cao ảnh
+   - Mẫu nền sáng (VCB Digibank): từ dòng "Giao dịch thành công" (21%) đến hết dòng Hình thức chuyển (85%)
+   Ảnh ngang (chụp màn hình máy tính) giữ nguyên. */
+function qyCkCrop(src){return new Promise(res=>{const im=new Image();im.onload=()=>{try{const W=im.naturalWidth,H=im.naturalHeight;if(!W||H<W*1.3)return res(src);
+    const c=document.createElement('canvas'),k=Math.min(1,200/W);c.width=Math.round(W*k);c.height=Math.round(H*k);const g=c.getContext('2d');g.drawImage(im,0,0,c.width,c.height);
+    const d=g.getImageData(0,Math.round(c.height*.3),c.width,Math.round(c.height*.4)).data;let L=0;for(let i=0;i<d.length;i+=4)L+=d[i]*.3+d[i+1]*.59+d[i+2]*.11;L/=d.length/4;
+    const [a,b]=L<110?[.175,.755]:[.21,.85],y=Math.round(H*a),h=Math.round(H*(b-a)),o=document.createElement('canvas');o.width=W;o.height=h;o.getContext('2d').drawImage(im,0,y,W,h,0,0,W,h);
+    res(o.toDataURL('image/jpeg',.9))}catch(er){console.warn(er);res(src)}};im.onerror=()=>res(src);im.src=src})}
+async function qyChiPrint(id){const V=qyVouch()||[],c=V.find(v=>v.id===id);if(!c){toast('Cô bấm vào một dòng để chọn phiếu chi');return}
+  const w=window.open('','_blank');if(!w){toast('Trình duyệt chặn cửa sổ mới, cô cho phép popup rồi bấm lại');return}
+  w.document.write('<p style="font-family:sans-serif">Đang chuẩn bị phiếu chi…</p>');
+  const CK=[];for(const a of (c.ctt||[]).filter(a=>/^image\//.test(a.type||'')))try{const d=await qyAttGet(a);if(d?.b64)CK.push(await qyCkCrop(`data:${d.type||a.type};base64,${d.b64}`))}catch(er){console.warn(er)}
   const fn=n=>gvFull(n);
   const dt=String(c.ngay||''),dd=dt?[+dt.slice(8,10),+dt.slice(5,7),dt.slice(0,4)]:['……','……','……'],dot='……………………';
   const L=c.lines||[],no=[...new Set(L.map(l=>l.no).filter(Boolean))].join(', '),co=[...new Set(L.map(l=>l.co).filter(Boolean))].join(', ')||qyTkQ(c.quy);
   const tien=Math.round(+c.tien||0),nn=(c.maDt&&(S.staff||[]).find(x=>x.code&&x.code===c.maDt&&x.name)?.name)||fn(c.nguoi||c.tenDt)||qyChiNguoi(c),R=(typeof hrRules==='function'&&hrRules())||{},ky=R.ky||{};
   const sg=[['Giám đốc','(Ký, họ tên, đóng dấu)',ky.duyet||prm('hieuTruong')],['Kế toán trưởng','(Ký, họ tên)',ky.ktt||'Võ Thị Bích Phương'],['Thủ quỹ','(Ký, họ tên)',fn(c.thuQuy||c.byTT).replace(/ Thị /,' T ')],['Người lập phiếu','(Ký, họ tên)',fn(c.byName)],['Người nhận tiền','(Ký, họ tên)',fn(nn)]];
   const ln=(l,v)=>`<div class="ln"><span>${l}</span><span class="v">${v?esc(v):''}</span></div>`;
-  const w=window.open('','_blank');if(!w){toast('Trình duyệt chặn cửa sổ mới, cô cho phép popup rồi bấm lại');return}
-  w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Phieu chi ${esc(c.so||'')}</title><style>
+  const ckH=CK.length?`<div class="ck">${CK.map(u=>`<img src="${u}" alt="">`).join('')}</div>`:'';
+  w.document.open();w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Phieu chi ${esc(c.so||'')}</title><style>
 body{font-family:'Times New Roman',serif;font-size:11pt;margin:0;color:#000}.pg{width:210mm;margin:0 auto}.pc{box-sizing:border-box;height:148mm;overflow:hidden;padding:6mm 14mm 0;position:relative}.cut{border-top:1px dashed #888;height:0}.lien{text-align:center;font-style:italic;font-size:10pt}
-.hd{display:flex;justify-content:space-between;gap:10mm}.hd .l{font-weight:700;line-height:1.5}.hd .l .tt{font-size:14pt;line-height:1.3}.hd .l span{font-weight:400}.hd .r{text-align:center;line-height:1.3}.hd .r i{font-size:9.5pt}
+.hd{display:flex;justify-content:space-between;gap:10mm}.hd .l{font-weight:700;line-height:1.5}.hd .l .tt{font-size:12pt;line-height:1.3}.hd .l span{font-weight:400}.hd .r{text-align:center;line-height:1.3}.hd .r i{font-size:9.5pt}
 h1{text-align:center;font-size:15pt;margin:2mm 0 0}.ng{text-align:center;font-style:italic}.so{margin:-14mm 0 1mm auto;width:56mm;line-height:1.35}.so div{display:flex}.so b{font-weight:400;width:24mm;text-align:right;padding-right:2mm}
 .ln{display:flex;align-items:flex-end;line-height:1.5}.ln>span:first-child{white-space:nowrap}.ln .v{flex:1;border-bottom:1px dotted #555;padding-left:2mm;font-weight:700}.ln2{display:flex;gap:4mm}.ln2 .ln{flex:1}.ln2 .ln:first-child{flex:0 0 55mm}
-.dk{text-align:right;font-style:italic;margin:2mm 4mm 1mm 0}.sg{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;gap:2mm}.sg b{display:block}.sg i{font-size:9.5pt}.sg .n{height:20mm}.sg .t{font-weight:700}
+.dk{text-align:right;font-style:italic;margin:2mm 4mm 1mm 0}.sg{display:grid;grid-template-columns:repeat(5,1fr);text-align:center;gap:2mm}.sg b{display:block}.sg i{font-size:9.5pt}.sg .n{height:20mm}.sg .t{font-weight:700;white-space:nowrap}.sg>div{min-width:0}
+${CK.length?'.sg{grid-template-columns:1fr 1fr 1fr 1fr 1.5fr}':''}.sg .n.k{height:auto;min-height:20mm;position:relative}.ck{display:flex;gap:1mm;justify-content:center;align-items:center;height:${CK.length?'40mm':'20mm'};margin:0.5mm 0}.ck img{max-height:100%;max-width:${CK.length>1?Math.floor(96/CK.length):100}%;object-fit:contain;border:0.3mm solid #999}
 .ft{margin-top:1mm}.ft .v{font-weight:400}.bar{position:sticky;top:0;display:flex;justify-content:center;padding:8px;background:#fbe9ee;border-bottom:1px solid #e0b4bf}
 .bar button{font-size:12pt;font-weight:700;padding:6px 18px;border:0;border-radius:6px;background:#c2185b;color:#fff;cursor:pointer}@media print{.bar{display:none}}@page{size:A4 portrait;margin:0}</style></head><body>
 <div class="bar"><button onclick="print()">🖨 In phiếu chi (2 liên / A4)</button></div><div class="pg">${[1,2].map(n=>`<div class="pc">
@@ -20426,8 +20441,11 @@ ${ln('Họ và tên người nhận tiền:',nn)}${ln('Địa chỉ:',c.diaChi)}
 <div class="ln2">${ln('Số tiền:',hpMoney(tien)+' đồng')}${ln('(Viết bằng chữ):',bgChu(tien))}</div>
 <div class="ln2">${ln('Kèm theo:',c.kemTheo)}${ln('Chứng từ gốc:','')}</div>
 <div class="dk">Ngày ${dd[0]} tháng ${dd[1]} năm ${dd[2]}</div>
-<div class="sg">${sg.map(([t,k])=>`<div><b>${t}</b><i>${k}</i></div>`).join('')}${sg.map(()=>'<div class="n"></div>').join('')}${sg.map(([,,n])=>`<div class="t">${esc(n||'')}</div>`).join('')}</div>
-</div>`).join('<div class="cut"></div>')}</div></body></html>`);w.document.close()}
+<div class="sg">${sg.map(([t,k])=>`<div><b>${t}</b><i>${k}</i></div>`).join('')}${sg.map((_,i)=>i===4&&CK.length?`<div class="n k">${ckH}</div>`:'<div class="n"></div>').join('')}${sg.map(([,,n])=>`<div class="t"><span>${esc(n||'')}</span></div>`).join('')}</div>
+</div>`).join('<div class="cut"></div>')}</div>
+<script>// tên dài: thu nhỏ chữ cho vừa một dòng trong cột
+function fit(){document.querySelectorAll('.sg .t').forEach(t=>{const s=t.firstChild;if(!s)return;let f=11;s.style.fontSize='';while(s.offsetWidth>t.clientWidth&&f>7.5){f-=.5;s.style.fontSize=f+'pt'}})}
+Promise.all([...document.images].map(i=>i.complete?0:new Promise(r=>{i.onload=i.onerror=r}))).then(fit);fit();<\/script></body></html>`);w.document.close()}
 // người nhận của phiếu chi → các đơn (để tính số tiền, nội dung chuyển khoản); dùng chung cho Xác nhận TT và nút Copy QR thanh toán
 function qyChiByN(c,D){const byN={};D.forEach(x=>{(byN[x.ncc]=byN[x.ncc]||[]).push(x)});if(!D.length&&(c.src==='tay'||!c.src)&&(c.tenDt||c.nguoi))byN[c.tenDt||c.nguoi]=[{tien:c.tien,soHd:''}];return byN}
 // mỗi người nhận (hóa đơn điện tách riêng từng hóa đơn): tên, tài khoản, ngân hàng, số tiền, nội dung TT
@@ -20440,7 +20458,7 @@ function qyVChiOne(dm,A,C){const st=qyS(),c=C.find(x=>x.id===st.cv);if(!c)return
       const bk=t&&t.stk?qyBankOf(t):'';let qs='';if(bk)try{qs=qrSvg(qyVietQr(QY_BIN[bk],t.stk,amt,nd),210)}catch(er){console.warn(er)}
       return`<div>${qs?`<div class="qy-qrc" title="Quét bằng app ngân hàng: tự điền số TK, số tiền, nội dung">${qs}<div class="small muted" style="text-align:center">Quét bằng app ngân hàng</div><div style="text-align:center;margin-top:4px"><button class="btn sm pri" data-qy="qrCopy" data-t="${esc([n,t.bank||bk?'Ngân hàng: '+(t.bank||bk):'','Số TK: '+t.stk+(t.chu?' · '+t.chu:''),'Số tiền: '+hpMoney(amt)+' đ','Nội dung: '+nd].filter(Boolean).join('\n'))}" title="Chép ảnh mã QR (kèm số TK, số tiền, nội dung) để dán vào Zalo">📋 Chép mã QR gửi Zalo</button></div></div>`:''}<div><b>${esc(n)}</b><br>${t&&t.stk?`Ngân hàng: <b>${esc(t.bank||bk)}</b>${bk?'':' <span class="qy-err" style="display:inline-block;padding:2px 6px">Chưa rõ ngân hàng: cô ghi ô Ngân hàng ở <a href="#" data-go="kp" data-arg="ncc">Nhà cung cấp</a> để app tạo mã QR</span>'}<br>Số TK: <b style="font-size:1.2em">${esc(t.stk)}</b> <button class="btn sm" data-qy="copy" data-v="${esc(t.stk)}">Chép</button><br>Chủ TK: ${esc(t.chu||'')}`:`<span class="qy-err" style="display:inline-block">Chưa có số tài khoản: cô thêm ở <a href="#" data-go="kp" data-arg="ncc">Khẩu phần dinh dưỡng → Nhà cung cấp</a>.</span>`}${t?.qr&&t.sid?`<br><button class="btn sm" data-ncc="att" data-id="${esc(t.sid)}" data-k="qr">🔳 Mã QR nhà cung cấp gửi</button>`:''}<br>Số tiền: <b style="color:#c62828;font-size:1.2em">${hpMoney(amt)} đ</b><br>Nội dung: ${esc(nd)} <button class="btn sm" data-qy="copy" data-v="${esc(nd)}">Chép</button></div></div>`}).join('')}</div>`:'';
   const pay=cf?`<div class="qy-f" style="border-top:1px dashed var(--line);padding-top:10px"><label>Ngày thanh toán<input type="date" id="qyCfNgay" data-qycf="ngayTT" value="${esc(cf.ngayTT)}"></label><label>Chi từ quỹ<select id="qyCfQuy" data-qycf="quy">${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===cf.quy?' selected':''}>${esc(q.code+' · '+q.name+(q.code==='TM'?' (chi tiền mặt)':' (chuyển khoản)'))}</option>`).join('')}</select></label><label>Ghi chú<input id="qyCfNote" data-qycf="note" value="${esc(cf.note||'')}" placeholder="vd Mã giao dịch CK"></label></div>
-    <div class="row" style="gap:8px">${qyTqOk(dm,cf.quy)?'':`<p class="qy-err">Quỹ ${esc(cf.quy)} do thủ quỹ ${esc(qyTq(dm,cf.quy))} xác nhận, tài khoản của cô không xác nhận được.</p>`}<button class="btn pri" data-qy="cPayOk" data-id="${esc(c.id)}" ${st.busy||!qyTqOk(dm,cf.quy)?'disabled':''}>✔ Xác nhận Đã TT ${hpMoney(c.tien)} đ</button><button class="btn" data-qy="cPayX">Hủy</button></div>`:'';
+    <div class="row" style="gap:8px"><button class="btn pri" data-qy="cPayOk" data-id="${esc(c.id)}" ${st.busy?'disabled':''}>✔ Xác nhận Đã TT ${hpMoney(c.tien)} đ</button><button class="btn" data-qy="cPayX">Hủy</button></div>`:'';
   return`<section class="sheet stack" style="border:2px solid var(--sky)"><h3 style="margin:0">Phiếu chi ${esc(c.so||'')} · ${c.tt==='da'?'<span class="qy-tg kp">✔ Đã TT</span>':'<span class="qy-tg cho">Chưa TT</span>'}</h3>
   <div>Ngày lập ${fmtD(c.ngay)} · Người lập ${esc(gvAb(c.byName))} · Quỹ chi <b>${esc(quy)}</b> (${ck?'chuyển khoản':'tiền mặt'}${qyTq(dm,quy)?', thủ quỹ '+esc(gvAb(qyTq(dm,quy))):''}) · Số tiền <b style="color:#c62828">${hpMoney(c.tien)} đ</b>${c.tt==='da'?` · Đã TT ngày ${fmtD(c.ngayTT)}${c.byTT?' ('+esc(gvAb(c.byTT))+')':''}${c.noteTT?' · '+esc(c.noteTT):''}`:''}</div>
   <div>${c.loaiPh?'Loại: '+esc(c.loaiPh):''}${qyChiPl(dm,c,A)?' · Phân loại chi: '+esc(qyChiPl(dm,c,A)):''}${c.lyDo||c.nd?' · Lý do chi: '+esc(c.lyDo||c.nd):''}${qyChiNguoi(c)?' · Người nhận: '+esc((c.maDt?c.maDt+' · ':'')+qyChiNguoi(c)):''}${c.thuQuy?' · Thủ quỹ: '+esc(gvAb(c.thuQuy)):''}</div>
@@ -20448,6 +20466,8 @@ function qyVChiOne(dm,A,C){const st=qyS(),c=C.find(x=>x.id===st.cv);if(!c)return
   ${D.length?`<div class="tablewrap"><table class="qy-t"><thead><tr><th>STT</th><th>Ngày</th><th>Số hóa đơn</th><th>Nhà cung cấp</th><th>Nội dung</th><th class="n">Số tiền</th></tr></thead><tbody>${D.map((x,i)=>`<tr><td class="c">${i+1}</td><td class="c">${fmtD(x.ngay)}</td><td>${esc(x.soHd||'')}</td><td>${esc(x.ncc)}</td><td>${esc(x.nd||'')}</td><td class="n">${hpMoney(x.tien)}</td></tr>`).join('')}</tbody></table></div>`
     :''}
   ${(c.att||[]).length?`<div class="qy-att">${c.att.map(a=>`<span class="qy-af">📎 ${esc(a.name)} <small class="muted">${qyAttSz(a.size||0)}</small><button class="btn sm" data-qy="attView" data-id="${esc(c.id)}" data-a="${esc(a.id)}">Xem</button></span>`).join('')}</div>`:''}
+  ${(c.ctt||[]).length?`<div class="qy-att"><b>Chứng từ TT:</b>${c.ctt.map(a=>`<span class="qy-af">🧾 ${esc(a.name)} <small class="muted">${qyAttSz(a.size||0)}</small><button class="btn sm" data-qy="cttView" data-id="${esc(c.id)}" data-a="${esc(a.id)}">Xem</button></span>`).join('')}</div>`:''}
+  ${c.src==='mua'?qyChiDonAtt(c,A):''}
   ${qr}${pay}${qyLsHtml(c)}</section>`}
 
 /* ---- Báo cáo quỹ (cô chốt 06/12/2026): chọn quỹ, chọn tháng hoặc từ ngày đến ngày; cột Ngày, Số chứng từ, Diễn giải, Thu, Chi, Tồn; dòng Tồn đầu, dòng Tồn cuối.
@@ -20822,13 +20842,26 @@ async function qyAttRead(files,e){e=e||qyAE();if(!e)return;e._new=e._new||[];
     if(blob.size>QY_ATTMAX){toast(`Tệp ${f.name} lớn hơn 700 KB, cô nén nhỏ hoặc lưu bản PDF nhẹ hơn rồi chọn lại`);continue}
     const b64=await new Promise((res,rej)=>{const r=new FileReader();r.onload=()=>res(String(r.result).split(',')[1]||'');r.onerror=()=>rej(r.error);r.readAsDataURL(blob)});
     e._new.push({name,type,size:blob.size,b64})}catch(er){toast('Chưa đọc được tệp '+f.name+': '+(er?.message||er))}}render()}
-async function qyAttOpen(a){try{let d=a.b64?a:null;if(!d){const g=await S.db.doc('quyDm/'+a.id).get();d=g.exists?g.data():null}if(!d?.b64){toast('Không tìm thấy tệp đính kèm');return}
-  const b=kpSupAttBlob(d),u=URL.createObjectURL(b);if(/^image\/|pdf/.test(d.type||'')){const w=window.open(u,'_blank','noopener');if(!w){const l=document.createElement('a');l.href=u;l.download=d.name||'tep';l.click()}}
-  else{const l=document.createElement('a');l.href=u;l.download=d.name||'tep';document.body.appendChild(l);l.click();l.remove()}setTimeout(()=>URL.revokeObjectURL(u),60000)}catch(er){toast('Chưa mở được tệp: '+qyErr(er))}}
+/* Bấm Xem tệp đính kèm (cô yêu cầu 10/12/2026): chỉ xem ngay trong app (khung nổi), không tải xuống.
+   Ảnh, PDF hiện thẳng; Excel hiện dạng bảng; XML, văn bản hiện chữ; tệp Word không xem được trong trình duyệt thì mới có nút Tải về. */
+const qyAttGet=async a=>{if(a.b64)return a;const g=await S.db.doc('quyDm/'+a.id).get();return g.exists?g.data():null};
+async function qyAttOpen(a){try{const d=await qyAttGet(a);if(!d?.b64){toast('Không tìm thấy tệp đính kèm');return}
+  const b=kpSupAttBlob(d),u=URL.createObjectURL(b),nm=d.name||'tep',ty=d.type||'',ext=(nm.match(/\.(\w+)$/)||[])[1]?.toLowerCase()||'';let body='';
+  if(/^image\//.test(ty))body=`<img src="${u}" alt="" style="display:block;max-width:100%;max-height:calc(92vh - 70px);margin:0 auto;object-fit:contain">`;
+  else if(/pdf/.test(ty)||ext==='pdf')body=`<iframe src="${u}#toolbar=0&navpanes=0" style="width:100%;height:calc(92vh - 70px);border:0;background:#fff"></iframe>`;
+  else if(/xml|text|json|csv/.test(ty)||/^(xml|txt|csv|json)$/.test(ext))body=`<pre style="white-space:pre-wrap;word-break:break-word;margin:0;font-size:.85rem;max-height:calc(92vh - 70px);overflow:auto">${esc(await b.text())}</pre>`;
+  else if(/^(xlsx|xls)$/.test(ext)||/sheet|excel/.test(ty)){if(await needLib('xlsx')){const wb=XLSX.read(await b.arrayBuffer(),{type:'array'});body=`<div style="max-height:calc(92vh - 70px);overflow:auto">${wb.SheetNames.map(n=>`<h4 style="margin:6px 0">${esc(n)}</h4>`+XLSX.utils.sheet_to_html(wb.Sheets[n],{header:'',footer:''})).join('')}</div>`}}
+  const dl=!body;if(dl)body=`<p style="margin:12px 0">Tệp <b>${esc(nm)}</b> (Word, …) không xem trực tiếp được trong trình duyệt. Cô bấm Tải về để mở bằng phần mềm trên máy.</p>`;
+  const g=document.createElement('dialog');g.className='qy-view';g.style.cssText='width:min(1100px,96vw);max-height:96vh;padding:10px 12px;border:0;border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.35)';
+  g.innerHTML=`<div class="row" style="justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><b style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">📎 ${esc(nm)}</b><span class="row" style="gap:6px">${dl?`<a class="btn sm" href="${u}" download="${esc(nm)}">Tải về</a>`:''}<button class="btn sm pri" value="x">✕ Đóng</button></span></div><div class="qy-vb">${body}</div>`;
+  g.querySelector('.qy-vb table')?.closest('div')?.querySelectorAll('table').forEach(t=>t.style.cssText='border-collapse:collapse;font-size:.85rem');g.querySelectorAll('.qy-vb td').forEach(t=>t.style.cssText='border:1px solid #ccc;padding:2px 6px');
+  const cl=()=>{g.close();g.remove();URL.revokeObjectURL(u)};g.addEventListener('click',e=>{if(e.target.closest('button[value="x"]')||e.target===g)cl()});g.addEventListener('cancel',e=>{e.preventDefault();cl()});
+  document.body.appendChild(g);g.showModal()}catch(er){toast('Chưa mở được tệp: '+qyErr(er))}}
 // ghi các tệp mới, xóa tệp đã bỏ; trả về danh sách att mới của phiếu
 async function qyAttSave(e,vid){const W=tuWho(),at=new Date().toISOString(),keep=(e.x.att||[]).filter(a=>!(e._del||[]).includes(a.id)),add=[];
   for(const n0 of e._new||[]){const {_hd,...n}=n0,id='att_'+Date.now().toString(36)+rsId();await S.db.doc('quyDm/'+id).set({...n,v:vid||'',at,by:W.by});add.push({id,name:n.name,type:n.type,size:n.size})}
   for(const id of e._del||[])await S.db.doc('quyDm/'+id).delete().catch(()=>{});return[...keep,...add]}
+const qyCttSave=(e,vid)=>qyAttSave({x:{att:e.x.ctt||[]},_new:e._cNew||[],_del:e._cDel||[]},vid);
 const qyAttSz=n=>n>=1024*1024?(n/1048576).toFixed(1)+' MB':Math.max(1,Math.round(n/1024))+' KB';
 function qyVAtt(e,gon){const A=(e.x.att||[]).filter(a=>!(e._del||[]).includes(a.id)),N=e._new||[];
   // gon=2: nằm cùng hàng với Số đơn hàng, MST, Địa chỉ ở Thông tin khác (Mua hàng, cô yêu cầu 07/12/2026)
@@ -20864,6 +20897,23 @@ const qyNnList=()=>[...kpSupsOn().filter(s=>s.name).map(s=>({ma:String(s.code||'
 function qyNnFill(x,f){const L=qyNnList(),v=hpNorm(x[f]||'');if(!v)return;
   if(f==='maDt'){const o=L.find(z=>z.ma&&hpNorm(z.ma)===v);if(o)return{nguoi:o.ten}}
   else{const o=L.find(z=>hpNorm(z.ten)===v)||(gvFind(x[f])?{ma:String(gvFind(x[f]).code||'').trim()}:null);if(o&&o.ma)return{maDt:o.ma}}}
+/* File đính kèm của các đơn mua hàng trong phiếu chi (cô yêu cầu 10/12/2026): hiện ở khung Xem và Sửa phiếu chi, bấm Xem là mở xem ngay */
+function qyChiDonAtt(c,A){const D=qyChiDons(c,A||qyOrders()||[]).filter(x=>(x.att||[]).length);if(!D.length)return'';
+  return`<div class="qy-v2"><h4 style="margin:0 0 6px">File đính kèm từ Mua hàng</h4><div class="stack" style="gap:6px">${D.map(x=>`<div class="qy-att"><span class="small" style="min-width:150px"><b>${esc(qyNccVt(x.ncc)||x.ncc||'')}</b>${x.soHd?' · HĐ '+esc(x.soHd):''}</span>${x.att.map(a=>`<span class="qy-af">📎 ${esc(a.name)} <small class="muted">${qyAttSz(a.size||0)}</small><button class="btn sm" data-qy="attViewD" data-id="${esc(x.id)}" data-a="${esc(a.id)}">Xem</button></span>`).join('')}</div>`).join('')}</div></div>`}
+/* Chứng từ thanh toán (phiếu CK) của phiếu chi (cô yêu cầu 10/12/2026): khi Sửa phiếu có ô Đính kèm chứng từ TT; dán ảnh (Ctrl+V, vd chép ảnh từ Zalo),
+   kéo thả ảnh từ ổ máy hoặc bấm Chọn file. Lưu như file đính kèm (quyDm/att_{id}), phiếu giữ ctt:[{id,name,type,size}].
+   In phiếu chi: ảnh chứng từ TT thu nhỏ đặt vào khu Người nhận tiền. */
+const qyCttN=e=>(e._cNew=e._cNew||[]);
+async function qyCttRead(files){const e=qyS().vf;if(!e||e.ro)return;const t={x:{att:[]},_new:[]};await qyAttRead(files.filter(f=>f&&f.size),t);qyCttN(e).push(...t._new);render()}
+function qyVCtt(e){const A=(e.x.ctt||[]).filter(a=>!(e._cDel||[]).includes(a.id)),N=qyCttN(e),ro=!!e.ro;
+  const th=a=>/^image\//.test(a.type||'')&&a.b64?`<img src="data:${a.type};base64,${a.b64}" alt="" style="height:70px;max-width:120px;object-fit:contain;border:1px solid var(--line);border-radius:6px;background:#fff">`:'';
+  return`<div class="qy-v2" style="border-color:#1565c0"><h4 style="margin:0 0 6px">📎 Chứng từ thanh toán (phiếu CK)</h4>
+  ${ro?'':`<div class="qy-ctt-drop" data-qyctt="1" tabindex="0" title="Bấm vào đây rồi Ctrl+V để dán ảnh" style="border:2px dashed #1565c0;border-radius:10px;padding:12px;text-align:center;background:#f3f8ff;cursor:copy;margin-bottom:8px">
+    <b>Dán ảnh phiếu CK vào đây (Ctrl+V)</b> hoặc kéo thả ảnh, file vào khung này<br><span class="small muted">Chép ảnh ở Zalo (chuột phải → Copy) hoặc chép file ở ổ máy rồi Ctrl+V; ảnh in ra thu nhỏ ở khu Người nhận tiền của phiếu chi.</span>
+    <div style="margin-top:6px"><label class="btn sm" style="cursor:pointer">+ Chọn file<input type="file" data-qyctt="1" multiple accept="image/*,.pdf" hidden></label></div></div>`}
+  <div class="qy-att">${A.map(a=>`<span class="qy-af">🧾 ${esc(a.name)} <small class="muted">${qyAttSz(a.size||0)}</small><button class="btn sm" data-qy="cttOpen" data-a="${esc(a.id)}">Xem</button>${ro?'':`<button class="btn sm warn" data-qy="cttDel" data-a="${esc(a.id)}">Bỏ</button>`}</span>`).join('')}
+  ${N.map((a,i)=>`<span class="qy-af">${th(a)||'🧾'} ${esc(a.name)} <small class="muted">${qyAttSz(a.size)} · chưa cất</small><button class="btn sm" data-qy="cttOpenN" data-i="${i}">Xem</button><button class="btn sm warn" data-qy="cttDelN" data-i="${i}">Bỏ</button></span>`).join('')}
+  ${!A.length&&!N.length?'<span class="small muted">Chưa có chứng từ TT.</span>':''}</div></div>`}
 function qyVVFormChi(dm){const st=qyS(),e=st.vf,x=e.x,auto=x.src!=='tay',lk=auto?' readonly tabindex="-1" title="Lấy từ đơn mua hàng"':'';
   const inp=(f,l,cls='',ex='',ro='')=>`<label class="${cls}">${l}<input id="qyV_${f}" data-qyv="${f}" value="${esc(x[f]??'')}" ${ex}${ro}></label>`;
   const lt=x.loaiPh===QY_LT,plO=lt?QY_PL_LUONG.map(n=>[n,n]):(dm.pl||[]).map(p=>[p.id,p.name]);if(x.pl&&!plO.some(o=>o[0]===x.pl))plO.push([x.pl,qyPlNm(dm,x.pl)]);
@@ -20874,8 +20924,9 @@ function qyVVFormChi(dm){const st=qyS(),e=st.vf,x=e.x,auto=x.src!=='tay',lk=auto
     <div class="qy-r"><label class="w220">Loại<select id="qyV_loaiPh" data-qyv="loaiPh">${[...new Set([...QY_LOAI.chi,x.loaiPh].filter(Boolean))].map(t=>`<option${t===x.loaiPh?' selected':''}>${esc(t)}</option>`).join('')}</select></label><label class="w280" title="Rộng thêm cho hết tên phân loại (cô yêu cầu 08/12/2026)"><span>Phân loại chi <b style="color:var(--rose)">*</b></span><select id="qyV_pl" data-qyv="pl"><option value="">— Chọn —</option>${plO.map(([v,n])=>`<option value="${esc(v)}"${v===x.pl?' selected':''}>${esc(n)}</option>`).join('')}</select></label>${inp('ngay','Ngày chi','w170','type="date"',auto?lk:'')}<label class="w140">Số tiền<input id="qyV_tien" data-qyv="tien" class="n" inputmode="numeric" style="color:#c62828;font-weight:700" value="${esc(x.tienTx??hpMoney(x.tien||''))}"${lk}></label><label class="w260">Quỹ chi<select id="qyV_quy" data-qyv="quy"${auto&&!(x.src==='mua'&&(x.tt!=='da'||qySup()))?' disabled title="Phiếu đã TT: Hủy xác nhận rồi mới đổi Quỹ chi"':''}>${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===x.quy?' selected':''}>${esc(q.code+' · '+q.name)}</option>`).join('')}</select></label>${inp('thuQuy','Thủ quỹ','w140','list="qyStaffL3" autocomplete="off"')}</div>
     <div class="qy-r">${inp('maDt','Mã người nhận','w200','list="qyMaL" autocomplete="off" placeholder="Mã NCC, mã GV"')}${inp('nguoi','Tên người nhận','w400','list="qyNnL" autocomplete="off" placeholder="Tên NCC, tên viết tắt GV"')}<label style="flex:1 1 360px;min-width:300px">Diễn giải<textarea id="qyV_lyDo" data-qyv="lyDo" rows="1" style="min-height:0;height:auto;resize:vertical" title="Cao 1 dòng như ô Tên người nhận (cô yêu cầu 08/12/2026); kéo góc dưới để giãn">${esc(x.lyDo??'')}</textarea></label></div></div></div>
   <div class="qy-v2"><h4>Thông tin khác</h4><div class="qy-f qy-fr">
-    <div class="qy-r"><label class="w150">Số phiếu chi<input value="${esc(x.so||'')}" readonly tabindex="-1"></label><label class="w170">Ngày hạch toán<input id="qyV_ngayHt" type="date" value="${esc(x.ngay||'')}" readonly tabindex="-1" title="Luôn bằng Ngày chi"></label>${!auto&&!e.id?`<label class="w200">Trạng thái<select id="qyV_tt" data-qyv="tt"><option value="da"${x.tt==='da'?' selected':''}${canTT?'':' disabled'}>Đã TT</option><option value="chua"${x.tt!=='da'?' selected':''}>Chưa TT</option></select>${canTT?'':`<small class="muted" style="font-weight:400">Chỉ thủ quỹ ${esc(gvAb(qyTq(dm,x.quy)))} ghi Đã TT được</small>`}</label>`
+    <div class="qy-r"><label class="w150">Số phiếu chi<input value="${esc(x.so||'')}" readonly tabindex="-1"></label><label class="w170">Ngày hạch toán<input id="qyV_ngayHt" type="date" value="${esc(x.ngay||'')}" readonly tabindex="-1" title="Luôn bằng Ngày chi"></label>${!auto&&!e.id?`<label class="w200">Trạng thái<select id="qyV_tt" data-qyv="tt"><option value="da"${x.tt==='da'?' selected':''}>Đã TT</option><option value="chua"${x.tt!=='da'?' selected':''}>Chưa TT</option></select></label>`
       :`<label class="w200">Trạng thái<input value="${x.tt==='da'?'Đã TT'+(x.ngayTT?' ngày '+fmtD(x.ngayTT):''):'Chưa TT'}" readonly tabindex="-1"></label>`}${qyVAtt(e,3)}</div></div></div></div>
+  ${e.id?qyVCtt(e):''}${x.src==='mua'?qyChiDonAtt(x):''}
   <datalist id="qyNnL">${NN.map(o=>`<option value="${esc(o.ten)}">${esc(o.ghi==='NCC'?'NCC'+(o.ma?' · '+o.ma:''):o.ghi+(o.ma?' · '+o.ma:''))}</option>`).join('')}</datalist>
   <datalist id="qyMaL">${NN.filter(o=>o.ma).map(o=>`<option value="${esc(o.ma)}">${esc(o.ten+(o.ghi==='NCC'?' (NCC)':''))}</option>`).join('')}</datalist><datalist id="qyStaffL3">${gvOpts()}</datalist>
   ${e.err?`<p class="qy-err">${esc(e.err)}</p>`:''}
@@ -20890,7 +20941,7 @@ function qyVVForm(dm){const st=qyS(),e=st.vf;if(!e)return'';const h=e.x.loai==='
 const QY_VTXT=['loaiPh','maDt','tenDt','nguoi','diaChi','nv','lyDo','kemTheo','ngayHt','pl','thuQuy'];
 async function qyVSave(next){const st=qyS(),e=st.vf;if(!e||e.ro)return;const x=e.x,T=v=>String(v??'').trim(),W=tuWho(),at=new Date().toISOString(),dm=qyDm(),thuA=x.loai==='thu';
   if(e.id&&!qyCanEd(x)){e.err=qyNoEd(x);render();return}const wasEd=!!e.id,old=e.id?(qyVouch()||[]).find(o=>o.id===e.id):null;
-  try{if(x.src!=='tay'){st.busy=true;render();if(x.loai==='chi'&&T(x.nguoi))x.tenDt=x.nguoi;const d={...(x.by||x.byName||x.src==='hp'?{}:W),at,...(x.by||x.byName?{upd:at,updBy:W.byName}:{})};for(const f of QY_VTXT)d[f]=T(x[f]);if(x.loai==='chi'&&T(x.ngay))d.ngayHt=x.ngay;d.att=await qyAttSave(e,x.id);x.att=d.att;
+  try{if(x.src!=='tay'){st.busy=true;render();if(x.loai==='chi'&&T(x.nguoi))x.tenDt=x.nguoi;const d={...(x.by||x.byName||x.src==='hp'?{}:W),at,...(x.by||x.byName?{upd:at,updBy:W.byName}:{})};for(const f of QY_VTXT)d[f]=T(x[f]);if(x.loai==='chi'&&T(x.ngay))d.ngayHt=x.ngay;d.att=await qyAttSave(e,x.id);x.att=d.att;if(x.loai==='chi'&&e.id){d.ctt=await qyCttSave(e,x.id);x.ctt=d.ctt}
       if(x.src==='kc'||x.src==='hp'){d.src=x.src;d.loai=x.loai;d.an=0;if(!x.so)d.so=qyVNo(x.loai,x.ngay)}else if(T(x.ngay))d.ngay=x.ngay;
       // phiếu chi gom từ đơn mua hàng còn Chưa TT: cô đổi được Quỹ chi (06/12/2026)
       if(x.src==='mua'&&x.loai==='chi'&&(x.tt!=='da'||qySup())&&T(x.quy))d.quy=T(x.quy);
@@ -20901,14 +20952,14 @@ async function qyVSave(next){const st=qyS(),e=st.vf;if(!e||e.ro)return;const x=e
       if(x.loai==='chi')x.ngayHt=x.ngay;{const t=Math.round(+x.tien||0);if(!(lines.length>1&&tien===t))lines=[{dg:T(x.lyDo),no:thu?qyTkQ(x.quy):'',co:thu?'':qyTkQ(x.quy),tien:t,dt:T(x.nguoi||x.tenDt)}];tien=t;if(!T(x.ngayHt))x.ngayHt=x.ngay}
       const er=!x.ngay?(thu?'Cô chọn Ngày thu.':'Cô chọn Ngày chi.'):!(tien>0)?'Cô ghi Số tiền.':!T(x.nguoi)?(thu?'Cô ghi Tên người nộp.':'Cô ghi Tên người nhận.'):'';if(er){e.err=er;render();return}
       if(x.loai==='chi'&&x.src==='tay'&&!String(x.pl||'').trim()){e.err='Cô chọn Phân loại chi.';render();setTimeout(()=>document.getElementById('qyV_pl')?.focus(),50);return}
-      if(x.loai==='chi'&&!e.id&&x.tt==='da'&&dm&&!qyTqOk(dm,x.quy)){e.err='Chỉ thủ quỹ '+gvAb(qyTq(dm,x.quy))+' được ghi Đã TT, cô chọn Trạng thái Chưa TT.';render();return}
       st.busy=true;render();
       if(x.loai==='chi')x.tenDt=x.nguoi;const d={loai:x.loai,src:'tay',ngay:x.ngay,quy:x.quy||'TM',tien,lines,nd:T(x.lyDo),ncc:[T(x.tenDt||x.nguoi)].filter(Boolean),...(e.id?{}:W),at};for(const f of QY_VTXT)d[f]=T(x[f]);
       if(!thu){if(!e.id){d.tt=x.tt==='da'?'da':'chua';if(d.tt==='da'){d.ngayTT=x.ngay;d.byTT=W.byName}}
         else{const o=(qyChiAll()||[]).find(c=>c.id===e.id);if(o&&o.tt==='da'&&(!o.ngayTT||o.ngayTT===o.ngay))d.ngayTT=x.ngay}}
-      const ref=e.id?S.db.doc('quyChi/'+e.id):S.db.collection('quyChi').doc();d.att=await qyAttSave(e,ref.id);x.att=d.att;if(!e.id){d.so=qyVNo(x.loai,x.ngay);await ref.set({...d,created:at,ls:[qyLsE('Thêm',`Thêm phiếu ${thu?'thu':'chi'} ${d.so} · ${T(x.nguoi)} · ${hpMoney(tien)} đ`)]});x.so=d.so;e.id=ref.id}
+      const ref=e.id?S.db.doc('quyChi/'+e.id):S.db.collection('quyChi').doc();d.att=await qyAttSave(e,ref.id);x.att=d.att;if(!thu&&e.id){d.ctt=await qyCttSave(e,ref.id);x.ctt=d.ctt}if(!e.id){d.so=qyVNo(x.loai,x.ngay);await ref.set({...d,created:at,ls:[qyLsE('Thêm',`Thêm phiếu ${thu?'thu':'chi'} ${d.so} · ${T(x.nguoi)} · ${hpMoney(tien)} đ`)]});x.so=d.so;e.id=ref.id}
         else{d.upd=at;d.updBy=W.byName;await ref.set({...d,...qyLsFV(qyLsE('Sửa',qyDiff(old,d)||'Cất lại, không đổi nội dung'))},{merge:true})}}
-    st.msg=`Đã cất phiếu ${x.loai==='thu'?'thu':'chi'} ${x.so||''}.`;st.err='';st.vf=next?{x:{...qyVBlank(x.loai),ngay:x.ngay,ngayHt:x.ngayHt,quy:x.quy,thuQuy:x.thuQuy||''}}:wasEd?{id:e.id,x}:null;render.drop='qyV_'}
+    st.msg=`Đã cất phiếu ${x.loai==='thu'?'thu':'chi'} ${x.so||''}.`;st.err='';st.vf=next?{x:{...qyVBlank(x.loai),ngay:x.ngay,ngayHt:x.ngayHt,quy:x.quy,thuQuy:x.thuQuy||''}}:wasEd&&x.loai!=='chi'?{id:e.id,x}:null;render.drop='qyV_';if(!st.vf&&x.loai==='chi'&&e.id)st.tsel=e.id}
+    // phiếu chi: Cất xong thì đóng form, về danh sách (cô yêu cầu 10/12/2026)
     // đang Sửa phiếu mà bấm Cất thì giữ form mở (cô yêu cầu 07/12/2026) để chọn dòng khác sửa tiếp; bấm Hủy mới đóng
   catch(er){console.warn(er);e.err=qyErr(er)}st.busy=false;render()}
 async function qyVDel(v,restore,hide){const st=qyS(),nm=`phiếu ${v.loai==='thu'?'thu':'chi'} ${v.so||''} (${hpMoney(v.tien)} đ)`;if(!qyOwn(v)){toast(qyNoOwn(v));return}
@@ -20916,7 +20967,7 @@ async function qyVDel(v,restore,hide){const st=qyS(),nm=`phiếu ${v.loai==='thu
       await S.db.doc('quyChi/'+v.id).set({an:restore?0:1,anBy:tuWho().byName,anAt:new Date().toISOString(),...qyLsFV(qyLsE(restore?'Khôi phục':'Ẩn',''))},{merge:true});if(!restore&&st.tsel===v.id)st.tsel='';st.msg=restore?'Đã khôi phục '+nm+'.':'Đã ẩn '+nm+'.'}
     else if(v.src==='kc'||v.src==='hp'){if(!restore&&!await askYes(`Ẩn ${nm} khỏi sổ quỹ? Dữ liệu Thu học phí, Kết chuyển quỹ vẫn giữ nguyên; muốn lấy lại thì chọn Nguồn “Đã ẩn” rồi bấm Khôi phục.`,'Ẩn'))return;
       await S.db.doc('quyChi/'+v.id).set({src:v.src,loai:v.loai,an:restore?0:1,...tuWho(),at:new Date().toISOString(),...qyLsFV(qyLsE(restore?'Khôi phục':'Ẩn',''))},{merge:true});st.msg=restore?'Đã khôi phục phiếu.':'Đã ẩn '+nm+'.'}
-    else{if(!await askYes(`Xóa ${nm}?`,'Xóa'))return;await S.db.doc('quyChi/'+v.id).delete();await qyXoaLog({loai:v.loai==='thu'?'Phiếu thu':'Phiếu chi',so:v.so||'',ngay:v.ngay||'',dt:v.nguoi||v.tenDt||'',tien:+v.tien||0,nd:[v.lyDo||v.nd,v.tt==='da'?'Đã TT':'Chưa TT'].filter(Boolean).join(' · ')});for(const a of v.att||[])await S.db.doc('quyDm/'+a.id).delete().catch(()=>{});if(qyS().tsel===v.id)qyS().tsel='';st.msg='Đã xóa '+nm+'.'}
+    else{if(!await askYes(`Xóa ${nm}?`,'Xóa'))return;await S.db.doc('quyChi/'+v.id).delete();await qyXoaLog({loai:v.loai==='thu'?'Phiếu thu':'Phiếu chi',so:v.so||'',ngay:v.ngay||'',dt:v.nguoi||v.tenDt||'',tien:+v.tien||0,nd:[v.lyDo||v.nd,v.tt==='da'?'Đã TT':'Chưa TT'].filter(Boolean).join(' · ')});for(const a of [...(v.att||[]),...(v.ctt||[])])await S.db.doc('quyDm/'+a.id).delete().catch(()=>{});if(qyS().tsel===v.id)qyS().tsel='';st.msg='Đã xóa '+nm+'.'}
     st.err=''}catch(er){console.warn(er);st.err=qyErr(er)}render()}
 // danh sách phiếu thu theo bộ lọc (dùng chung cho bảng và Xuất Excel)
 function qyThuList(V){const st=qyS(),q=hpNorm(st.tqq||'');
@@ -21044,6 +21095,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]'
   if(a==='attDel'&&qyAE()){const E=qyAE();(E._del=E._del||[]).push(b.dataset.a);render();return}
   if(a==='attOpenN'&&qyAE()){const x=(qyAE()._new||[])[+b.dataset.i];if(x)qyAttOpen(x);return}
   if(a==='attDelN'&&qyAE()){(qyAE()._new||[]).splice(+b.dataset.i,1);render();return}
+  if(a==='cttOpen'&&st.vf){const x=(st.vf.x.ctt||[]).find(z=>z.id===b.dataset.a);if(x)qyAttOpen(x);return}
+  if(a==='cttDel'&&st.vf){(st.vf._cDel=st.vf._cDel||[]).push(b.dataset.a);render();return}
+  if(a==='cttOpenN'&&st.vf){const x=qyCttN(st.vf)[+b.dataset.i];if(x)qyAttOpen(x);return}
+  if(a==='cttDelN'&&st.vf){qyCttN(st.vf).splice(+b.dataset.i,1);render();return}
+  if(a==='cttView'){const v=(qyVouch()||[]).find(o=>o.id===id),x=(v?.ctt||[]).find(z=>z.id===b.dataset.a);if(x)qyAttOpen(x);return}
   if(a==='attViewD'){const v=(qyOrders()||[]).find(o=>o.id===id),x=(v?.att||[]).find(z=>z.id===b.dataset.a);if(x)qyAttOpen(x);return}
   if(a==='kyClr'){[st.fa,st.fb]=qyKyDef(st.ym);st.ncc='';render();return}
   if(a==='attView'){const v=(qyVouch()||[]).find(o=>o.id===id),x=(v?.att||[]).find(z=>z.id===b.dataset.a);if(x)qyAttOpen(x);return}
@@ -21076,7 +21132,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]'
   if(a==='cView'){st.cv=st.cv===id?'':id;st.cf=null;render();return}
   if(a==='cPay'&&c){st.cv=id;st.cf={id,ngayTT:hpToday(),quy:c.quy||'TM',note:''};render();return}
   if(a==='cPayX'){st.cf=null;render();return}
-  if(a==='cPayOk'&&c&&st.cf){const f=st.cf;const dm=qyDm();if(dm&&!qyTqOk(dm,f.quy)){toast('Chỉ thủ quỹ '+qyTq(dm,f.quy)+' xác nhận được.');return}if(!f.ngayTT){toast('Cô chọn Ngày thanh toán.');return}qyChiSet(c,{tt:'da',ngayTT:f.ngayTT,quy:f.quy,noteTT:String(f.note||'').trim(),byTT:tuWho().byName});return}
+  if(a==='cPayOk'&&c&&st.cf){const f=st.cf;if(!f.ngayTT){toast('Cô chọn Ngày thanh toán.');return}qyChiSet(c,{tt:'da',ngayTT:f.ngayTT,quy:f.quy,noteTT:String(f.note||'').trim(),byTT:tuWho().byName});return}
   // Hủy xác nhận phải ghi lý do (cô yêu cầu 08/12/2026); lý do hiện ở khung chi tiết phiếu chi, không hiện ở danh sách
   if(a==='cUndo'&&c){const r=await askText(`Đưa phiếu chi ${c.so} về Chưa TT? Các đơn hàng trong phiếu cũng về Chưa TT.`,'Lý do hủy xác nhận','Đồng ý');if(r===null)return;
     const v=(qyVouch()||[]).find(o=>o.id===id)||c,h={r,by:tuWho().byName,at:new Date().toISOString(),ngayTT:c.ngayTT||'',byTT:c.byTT||''};
@@ -21139,6 +21195,7 @@ document.addEventListener('change',e=>{const t=e.target;if(S.view!=='quy'||!t.da
   if(t.dataset.qyflt&&!['q','tqq','cqq'].includes(t.dataset.qyflt)){if(t.dataset.qyflt==='bkMode'&&t.value==='ngay'&&!st.bkA){const r=qyRange(st);st.bkA=r[0];st.bkB=r[1]}{const k=t.dataset.qyflt.match(/^(tc|cn|nc)Mode$/);if(k&&t.value==='ngay'&&!st[k[1]+'A']&&qyKyMode(st,k[1])!=='ngay'){const r=qyKy(st,k[1]);st[k[1]+'A']=r[0];st[k[1]+'B']=r[1]>hpToday()?hpToday():r[1]}}st[t.dataset.qyflt]=t.value;if(t.dataset.qyflt==='ym'){[st.fa,st.fb]=qyKyDef(t.value)}st.open='';render();return}
   if(t.dataset.qyhdm&&!st.ed){const F=[...(t.files||[])];t.value='';if(F.length)qyHdMulti(F);return}
   if(t.dataset.qyhd&&st.ed){const f=t.files?.[0];t.value='';if(f)qyHdLoad(f);return}
+  if(t.dataset.qyctt&&t.files&&st.vf){const F=[...t.files];t.value='';if(F.length)qyCttRead(F);return}
   if(t.dataset.qyatt&&qyAE()){const F=[...(t.files||[])];t.value='';if(F.length)qyAttRead(F);return}
   if(t.dataset.qyck&&st.ck){st.ck[t.dataset.qyck]=t.value;render();return}
   if(t.dataset.qyselall){const L=qyFilter(qyOrders()||[]).filter(qyCanSel);if(t.checked)L.forEach(x=>{st.sel[x.id]=1});else L.forEach(x=>{delete st.sel[x.id]});render();return}
@@ -21157,6 +21214,14 @@ document.addEventListener('change',e=>{const t=e.target;if(S.view!=='quy'||!t.da
     if(f==='quy'&&x.loai==='chi'&&!st.vf.id&&x.src==='tay'){const dm=qyDm();if(dm)x.tt=qyTqOk(dm,t.value)?'da':'chua';x.thuQuy=qyTqDef(t.value)}
     if(f==='quy'&&x.src==='tay'){const o=qyTkQ(old),n=qyTkQ(t.value),k=x.loai==='thu'?'no':'co';for(const l of x.lines||[])if(!l[k]||l[k]===o)l[k]=n}{const y=scrollY;lastKey='';render();scrollTo(scrollX,y)}}});
 
+// Chứng từ TT phiếu chi: dán ảnh (Ctrl+V ở bất kỳ đâu trong form Sửa phiếu chi), kéo thả ảnh, file vào khung (cô yêu cầu 10/12/2026)
+const qyCttOn=()=>{if(S.view!=='quy')return null;const st=qyS(),e=st.vf;return st.tab==='chitien'&&e&&!e.ro&&e.id&&e.x.loai==='chi'?e:null};
+document.addEventListener('paste',e=>{if(!qyCttOn())return;const dt=e.clipboardData;if(!dt)return;
+  let F=[...(dt.files||[])];if(!F.length)F=[...(dt.items||[])].filter(i=>i.kind==='file').map(i=>i.getAsFile()).filter(Boolean);if(!F.length)return;
+  e.preventDefault();qyCttRead(F.map((f,i)=>f.name&&f.name!=='image.png'?f:new File([f],`Phieu_CK_${new Date().toISOString().slice(0,19).replace(/\D/g,'')}${i?'_'+i:''}.${(f.type.split('/')[1]||'png').replace('jpeg','jpg')}`,{type:f.type})))});
+document.addEventListener('dragover',e=>{const z=e.target.closest?.('.qy-ctt-drop');if(!z||!qyCttOn())return;e.preventDefault();z.style.background='#dcebff'});
+document.addEventListener('dragleave',e=>{const z=e.target.closest?.('.qy-ctt-drop');if(z)z.style.background='#f3f8ff'});
+document.addEventListener('drop',e=>{const z=e.target.closest?.('.qy-ctt-drop');if(!z||!qyCttOn())return;e.preventDefault();z.style.background='#f3f8ff';const F=[...(e.dataTransfer?.files||[])];if(F.length)qyCttRead(F)});
 // Mua hàng: bấm vào dòng để chọn đơn (thanh nút chung làm việc với đơn đó), bấm đúp để Xem; Sửa phải bấm nút Sửa (cô yêu cầu 07/12/2026)
 // đang mở khung chi tiết (Sửa) mà bấm dòng khác thì khung chuyển sang đơn vừa chọn (cô yêu cầu 08/12/2026); đơn đang sửa chưa cất thì hỏi trước
 const qyEdDirty=d=>!!d&&(JSON.stringify(d.x)!==d.j0||(d._new||[]).length>0||(d._del||[]).length>0);
