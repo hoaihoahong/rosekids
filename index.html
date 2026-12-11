@@ -20617,7 +20617,11 @@ function qyVRp(){const st=qyS(),L=QY_BC.filter(([k])=>canMenu('quy:'+k));if(!L.l
    - Bỏ phiếu ẩn, đơn đã xóa, các khoản chi phí KS (phiếu chi mua hàng trừ phần đơn KS). Lợi nhuận = Tổng thu − Tổng chi */
 // Báo cáo lợi nhuận không lấy khoản Giao tiền HP cho Hoài (cô yêu cầu 08/12/2026): Phân loại chi hoặc Loại phiếu chi có "giao … HP/học phí … Hoài"
 const qyGiaoHp=n=>{const t=hpNorm(n);return/giao/.test(t)&&/\bhp\b|hoc phi/.test(t)&&/hoai/.test(t)};
-function qyLnRows(dm,a,b){const V=qyVouch(),A=qyOrders();if(!V||!A)return undefined;const out=[],inR=d=>d&&d>=a&&d<=b,GT={},GC={};
+// Học phí Chưa thu (cô yêu cầu 11/12/2026): lấy từ phân hệ Thu học phí (như tab Phiếu chưa thanh toán) các phiếu báo tháng nằm trong kỳ báo cáo còn phải thu;
+// nợ đã chuyển sang phiếu tháng sau chỉ tính ở tháng sau nếu tháng đó cũng trong kỳ (không cộng 2 lần). Đưa vào cột Chưa TT dòng Thu học phí.
+function qyLnHpChua(a,b){const B=tuBillsAll();if(B===undefined)return undefined;const ya=ymOf(a),yb=ymOf(b);
+  return tuSum(tuChuaRows(B||[],'').filter(x=>x.ym>=ya&&x.ym<=yb&&(!x.cv||x.b.ym>yb)).map(x=>x.rest))}
+function qyLnRows(dm,a,b){const V=qyVouch(),A=qyOrders(),HC=qyLnHpChua(a,b);if(!V||!A||HC===undefined)return undefined;const out=[],inR=d=>d&&d>=a&&d<=b,GT={},GC={};
   const gt=(k,v)=>{GT[k]=(GT[k]||0)+v},gc=(k,da,v)=>{k=k||'(Chưa phân loại)';const o=GC[k]=GC[k]||{da:0,chua:0};o[da?'da':'chua']+=v};
   for(const v of V){if(v.an)continue;const quy=v.quy||'TM',nd=v.lyDo||v.nd||'';
     if(v.loai==='thu'){if(v.tt==='chua')continue;const d=v.src==='hp'&&v.ngayTT||v.ngay;if(inR(d)){out.push({d,so:v.so||'',nd,dt:v.nguoi||v.tenDt||'',quy,ng:'Thu tiền',tt:'da',thu:+v.tien||0,chi:0});gt(v.loaiPh||(['hp','kc','hpck'].includes(v.src)?'Thu học phí':'Thu khác'),+v.tien||0)}continue}
@@ -20631,19 +20635,21 @@ function qyLnRows(dm,a,b){const V=qyVouch(),A=qyOrders();if(!V||!A)return undefi
     out.push({d:x.ngay,so:x.so||'',nd:[x.nd,x.soHd?'HĐ '+x.soHd:''].filter(Boolean).join(' · '),dt:x.ncc||'',quy:x.quy||'TM',ng:'Mua hàng',tt:qyTt(x),thu:0,chi:+x.tien||0});gc(qyPlNm(dm,x.pl),qyTt(x)==='da',+x.tien||0)}
   out.sort((p,q)=>p.d.localeCompare(q.d)||(q.thu-p.thu)||String(p.so).localeCompare(String(q.so)));
   const S1=f=>out.filter(f).reduce((s,x)=>s+x.thu+x.chi,0),ck=x=>(x.quy||'TM')!=='TM';
-  const TL=Object.entries(GT).filter(([,v])=>Math.round(v)).sort((x,y)=>y[1]-x[1]),CL=Object.entries(GC).filter(([,o])=>Math.round(o.da)||Math.round(o.chua)).sort((x,y)=>(y[1].da+y[1].chua)-(x[1].da+x[1].chua));
-  return{TL,CL,R:out,thuTM:S1(x=>x.thu&&!ck(x)),thuCK:S1(x=>x.thu&&ck(x)),thu:S1(x=>x.thu),chiDa:S1(x=>x.chi&&x.tt==='da'),chiChua:S1(x=>x.chi&&x.tt!=='da'),chi:S1(x=>x.chi)}}
+  const hk=Object.keys(GT).find(k=>/hoc phi/.test(hpNorm(k)))||'Thu học phí',TC={};if(Math.round(HC)){TC[hk]=HC;GT[hk]=GT[hk]||0}
+  const TL=Object.entries(GT).filter(([k,v])=>Math.round(v)||TC[k]).map(([k,v])=>[k,{da:v,chua:TC[k]||0}]).sort((x,y)=>(y[1].da+y[1].chua)-(x[1].da+x[1].chua)),CL=Object.entries(GC).filter(([,o])=>Math.round(o.da)||Math.round(o.chua)).sort((x,y)=>(y[1].da+y[1].chua)-(x[1].da+x[1].chua));
+  return{TL,CL,R:out,thuChua:Math.round(HC)||0,thuTM:S1(x=>x.thu&&!ck(x)),thuCK:S1(x=>x.thu&&ck(x)),thu:S1(x=>x.thu),chiDa:S1(x=>x.chi&&x.tt==='da'),chiChua:S1(x=>x.chi&&x.tt!=='da'),chi:S1(x=>x.chi)}}
 // phần tổng hợp: I. Doanh thu theo Loại phiếu thu; II. Chi phí theo Phân loại chi, tách Đã TT, Chưa TT; III. Lợi nhuận (cô bỏ cột tỷ lệ 08/12/2026)
-function qyLnTh(T){const ln=T.thu-T.chi,h=v=>v?hpMoney(v):'';
-  return`<h3 style="margin:12px 0 6px">A. TỔNG HỢP</h3><table class="qy-rpt" data-nofix><colgroup><col style="width:7%"><col style="width:45%"><col style="width:16%"><col style="width:16%"><col style="width:16%"></colgroup>
+// bảng tổng hợp nhỏ bằng 1/2 bề ngang cũ, các cột co theo, căn giữa trang (cô yêu cầu 11/12/2026)
+function qyLnTh(T){const ln=T.thu+T.thuChua-T.chi,h=v=>v?hpMoney(v):'';
+  return`<div style="width:50%;min-width:min(100%,560px);margin:0 auto"><h3 style="margin:12px 0 6px;text-align:center">A. TỔNG HỢP</h3><table class="qy-rpt" data-nofix><colgroup><col style="width:7%"><col style="width:45%"><col style="width:16%"><col style="width:16%"><col style="width:16%"></colgroup>
   <thead><tr><th>STT</th><th>Khoản mục</th><th>Đã TT</th><th>Chưa TT</th><th>Tổng</th></tr></thead><tbody>
-  <tr class="qy-rp-sum"><td class="c"><b>I</b></td><td><b>DOANH THU</b></td><td class="n"><b>${hpMoney(T.thu)}</b></td><td></td><td class="n"><b style="color:#1b7a3d">${hpMoney(T.thu)}</b></td></tr>
-  ${T.TL.map(([k,v],i)=>`<tr><td class="c">${i+1}</td><td>${esc(k)}</td><td class="n">${hpMoney(v)}</td><td></td><td class="n">${hpMoney(v)}</td></tr>`).join('')}
+  <tr class="qy-rp-sum"><td class="c"><b>I</b></td><td><b>DOANH THU</b></td><td class="n"><b>${hpMoney(T.thu)}</b></td><td class="n">${T.thuChua?`<b style="color:#b26a00">${hpMoney(T.thuChua)}</b>`:''}</td><td class="n"><b style="color:#1b7a3d">${hpMoney(T.thu+T.thuChua)}</b></td></tr>
+  ${T.TL.map(([k,o],i)=>`<tr><td class="c">${i+1}</td><td>${esc(k)}</td><td class="n">${h(o.da)}</td><td class="n">${o.chua?`<span style="color:#b26a00" title="Học phí chưa thu (phân hệ Thu học phí)">${hpMoney(o.chua)}</span>`:''}</td><td class="n">${hpMoney(o.da+o.chua)}</td></tr>`).join('')}
   <tr class="qy-rp-sum"><td class="c"><b>II</b></td><td><b>CHI PHÍ</b></td><td class="n"><b>${hpMoney(T.chiDa)}</b></td><td class="n"><b style="color:#b26a00">${hpMoney(T.chiChua)}</b></td><td class="n"><b style="color:#c62828">${hpMoney(T.chi)}</b></td></tr>
   ${T.CL.map(([k,o],i)=>`<tr><td class="c">${i+1}</td><td>${esc(k)}</td><td class="n">${h(o.da)}</td><td class="n">${o.chua?`<span style="color:#b26a00">${hpMoney(o.chua)}</span>`:''}</td><td class="n">${hpMoney(o.da+o.chua)}</td></tr>`).join('')}
   <tr class="qy-rp-cl"><td class="c"><b>III</b></td><td><b>LỢI NHUẬN (I − II)</b></td><td class="n"><b>${hpMoney(T.thu-T.chiDa)}</b></td><td></td><td class="n"><b style="font-size:1.15em;color:${ln<0?'#c62828':'#1b7a3d'}">${hpMoney(ln)}</b></td></tr></tbody></table>
-  <p class="small" style="margin:4px 0 0;font-style:italic">Cột Đã TT của dòng III: lợi nhuận nếu chỉ tính chi phí đã thanh toán.</p><h3 style="margin:14px 0 6px">B. CHI TIẾT GIAO DỊCH</h3>`}
-function qyLnHtml(T,a,b){const sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',ln=T.thu-T.chi,m=(v,c)=>v?`<span style="color:${c}">${hpMoney(v)}</span>`:'',ck=x=>(x.quy||'TM')!=='TM';
+  <p class="small" style="margin:4px 0 0;font-style:italic">Cột Đã TT của dòng III: lợi nhuận nếu chỉ tính tiền đã thu và chi phí đã thanh toán. Cột Chưa TT dòng Thu học phí: học phí còn phải thu của các tháng trong kỳ (phân hệ Thu học phí).</p></div><h3 style="margin:14px 0 6px">B. CHI TIẾT GIAO DỊCH</h3>`}
+function qyLnHtml(T,a,b){const sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',ln=T.thu+T.thuChua-T.chi,m=(v,c)=>v?`<span style="color:${c}">${hpMoney(v)}</span>`:'',ck=x=>(x.quy||'TM')!=='TM';
   const W=[3.5,7.5,9,0,13,7.5,7,8.5,8.5,8.5,8.5];W[3]=Math.max(14,100-W.reduce((s,x)=>s+x,0));
   return`<div class="qy-rp"><div class="qy-rp-h"><div><b>${esc(sch.toUpperCase())}</b></div><h2>BÁO CÁO LỢI NHUẬN</h2><div class="qy-rp-s">${qyKyLbl(a,b)}</div></div>${qyLnTh(T)}
   <table class="qy-rpt" data-nofix><colgroup>${W.map(w=>`<col style="width:${w}%">`).join('')}</colgroup><thead><tr><th rowspan="2">STT</th><th rowspan="2">Ngày</th><th rowspan="2">Số chứng từ</th><th rowspan="2">Diễn giải</th><th rowspan="2">Người nộp / nhận</th><th rowspan="2">Nguồn</th><th rowspan="2">Thanh toán</th><th colspan="2">Thu</th><th colspan="2">Chi</th></tr>
@@ -20652,12 +20658,13 @@ function qyLnHtml(T,a,b){const sch=prm('tenTruong')||'Trường Mầm Non Hoa H�
     :`<tr><td colspan="11" class="c" style="color:#888">Không có giao dịch nào trong khoảng ngày này.</td></tr>`}
   <tr class="qy-rp-sum"><td colspan="7" style="text-align:right"><b>Cộng</b></td><td class="n"><b>${hpMoney(T.thuTM)}</b></td><td class="n"><b>${hpMoney(T.thuCK)}</b></td><td class="n"><b>${hpMoney(T.chiDa)}</b></td><td class="n"><b>${hpMoney(T.chiChua)}</b></td></tr>
   <tr class="qy-rp-sum"><td colspan="7" style="text-align:right"><b>Tổng thu / Tổng chi</b></td><td colspan="2" class="n"><b>${hpMoney(T.thu)}</b></td><td colspan="2" class="n"><b>${hpMoney(T.chi)}</b></td></tr>
-  <tr class="qy-rp-cl"><td colspan="7" style="text-align:right"><b>Lợi nhuận (Tổng thu − Tổng chi)</b></td><td colspan="4" class="n"><b style="font-size:1.15em;color:${ln<0?'#c62828':'#1b7a3d'}">${hpMoney(ln)}</b></td></tr></tbody></table>
+  ${T.thuChua?`<tr class="qy-rp-sum"><td colspan="7" style="text-align:right"><b>Học phí chưa thu (phân hệ Thu học phí)</b></td><td colspan="2" class="n"><b style="color:#b26a00">${hpMoney(T.thuChua)}</b></td><td colspan="2"></td></tr>`:''}
+  <tr class="qy-rp-cl"><td colspan="7" style="text-align:right"><b>Lợi nhuận (Tổng thu${T.thuChua?' + Học phí chưa thu':''} − Tổng chi)</b></td><td colspan="4" class="n"><b style="font-size:1.15em;color:${ln<0?'#c62828':'#1b7a3d'}">${hpMoney(ln)}</b></td></tr></tbody></table>
   <div class="qy-rp-k"><div></div><div><i>Ngày ${new Date().getDate()} tháng ${new Date().getMonth()+1} năm ${new Date().getFullYear()}</i><br><b>NGƯỜI LẬP BÁO CÁO</b><br><br><br><br>${esc(S.me?.name||'')}</div></div></div>`}
 function qyVLn(){const st=qyS(),dm=qyDm();if(!dm)return'<div class="empty">Đang tải…</div>';const [a,b]=qyTcRange(st);
   const bar=`<section class="sheet stack"><div class="qy-bar">${qyKyBar(st,'tc',a,b)}
     <button class="btn pri" data-qy="lnPrint" title="Mở báo cáo ở trang riêng; trên trang đó có nút In khi cần in">🖨 In báo cáo</button><button class="btn" data-qy="lnXls">Xuất Excel</button></div>
-    <p class="small muted" style="margin:0">Thu lấy như Báo cáo thu chi. Chi gộp tab <a href="#" data-go="quy" data-arg="chitien">Chi tiền</a> (mọi phiếu chi, cả Chưa TT) và <a href="#" data-go="quy" data-arg="muahang">Mua hàng</a> (đơn chưa lên phiếu chi). Đơn mua hàng đã đẩy sang phiếu chi chỉ tính một lần ở dòng phiếu chi. Không tính phiếu ẩn, đơn đã xóa, chi phí KS và khoản Giao tiền HP cho Hoài.</p></section>`;
+    <p class="small muted" style="margin:0">Thu lấy như Báo cáo thu chi. Chi gộp tab <a href="#" data-go="quy" data-arg="chitien">Chi tiền</a> (mọi phiếu chi, cả Chưa TT) và <a href="#" data-go="quy" data-arg="muahang">Mua hàng</a> (đơn chưa lên phiếu chi). Đơn mua hàng đã đẩy sang phiếu chi chỉ tính một lần ở dòng phiếu chi. Không tính phiếu ẩn, đơn đã xóa, chi phí KS và khoản Giao tiền HP cho Hoài. Cột Chưa TT dòng Thu học phí lấy học phí còn phải thu của các tháng trong kỳ ở phân hệ Thu học phí.</p></section>`;
   if(b<a)return bar+'<div class="empty">Từ ngày phải trước Đến ngày.</div>';const R=qyLnRows(dm,a,b);if(!R)return bar+'<div class="empty">Đang tải…</div>';
   return`<style>${QY_RP_CSS}</style>`+bar+qyLnHtml(R,a,b)}
 function qyLnPrint(){const st=qyS(),dm=qyDm();if(!dm)return;const [a,b]=qyTcRange(st);const R=qyLnRows(dm,a,b);if(!R){toast('Đang tải dữ liệu, cô thử lại sau giây lát.');return}
@@ -20667,14 +20674,14 @@ async function qyLnXls(){const st=qyS(),dm=qyDm();if(!dm)return;const [a,b]=qyTc
   const sch=prm('tenTruong')||'Trường Mầm Non Hoa Hồng',ck=x=>(x.quy||'TM')!=='TM';
   const rows=[[sch],['BÁO CÁO LỢI NHUẬN'],[`${qyKyLbl(a,b)}`],['STT','Ngày','Số chứng từ','Diễn giải','Người nộp / nhận','Nguồn','Thanh toán','Thu','','Chi',''],['','','','','','','','TM','CK','Đã TT','Chưa TT'],
     ...T.R.map((x,i)=>[i+1,fmtD(x.d),x.so,x.nd,x.dt,x.ng,x.tt==='da'?'Đã TT':'Chưa TT',!ck(x)&&x.thu||'',ck(x)&&x.thu||'',x.tt==='da'&&x.chi||'',x.tt!=='da'&&x.chi||'']),
-    ['','','','','','','Cộng',T.thuTM,T.thuCK,T.chiDa,T.chiChua],['','','','','','','Tổng thu / Tổng chi',T.thu,'',T.chi,''],['','','','','','','Lợi nhuận (Tổng thu − Tổng chi)',T.thu-T.chi,'','','']];
-  const L=rows.length,tr=()=>[7,7,8,8,8,8,11,12,12,12,12];
-  const sty=[17,2,15,4,4,...T.R.map(()=>[7,7,8,8,8,7,7,10,10,10,10]),tr(),tr(),tr()];
-  const merges=[[0,0,0,10],[1,0,1,10],[2,0,2,10],...[0,1,2,3,4,5,6].map(c=>[3,c,4,c]),[3,7,3,8],[3,9,3,10],[L-2,7,L-2,8],[L-2,9,L-2,10],[L-1,0,L-1,6],[L-1,7,L-1,10]];
+    ['','','','','','','Cộng',T.thuTM,T.thuCK,T.chiDa,T.chiChua],['','','','','','','Tổng thu / Tổng chi',T.thu,'',T.chi,''],...(T.thuChua?[['','','','','','','Học phí chưa thu (phân hệ Thu học phí)',T.thuChua,'','','']]:[]),['','','','','','',`Lợi nhuận (Tổng thu${T.thuChua?' + Học phí chưa thu':''} − Tổng chi)`,T.thu+T.thuChua-T.chi,'','','']];
+  const L=rows.length,tr=()=>[7,7,8,8,8,8,11,12,12,12,12],nE=T.thuChua?4:3;
+  const sty=[17,2,15,4,4,...T.R.map(()=>[7,7,8,8,8,7,7,10,10,10,10]),...Array.from({length:nE},tr)];
+  const merges=[[0,0,0,10],[1,0,1,10],[2,0,2,10],...[0,1,2,3,4,5,6].map(c=>[3,c,4,c]),[3,7,3,8],[3,9,3,10],[L-nE+1,7,L-nE+1,8],[L-nE+1,9,L-nE+1,10],...(T.thuChua?[[L-2,0,L-2,6],[L-2,7,L-2,8],[L-2,9,L-2,10]]:[]),[L-1,0,L-1,6],[L-1,7,L-1,10]];
   const r2=[[sch],['BÁO CÁO LỢI NHUẬN – TỔNG HỢP'],[`${qyKyLbl(a,b)}`],['STT','Khoản mục','Đã TT','Chưa TT','Tổng']],s2=[17,2,15,4],H=[11,11,12,12,12],D=[7,8,10,10,10];
-  r2.push(['I','DOANH THU',T.thu,'',T.thu]);s2.push(H);T.TL.forEach(([k,v],i)=>{r2.push([i+1,k,v,'',v]);s2.push(D)});
+  r2.push(['I','DOANH THU',T.thu,T.thuChua||'',T.thu+T.thuChua]);s2.push(H);T.TL.forEach(([k,o],i)=>{r2.push([i+1,k,o.da||'',o.chua||'',o.da+o.chua]);s2.push(D)});
   r2.push(['II','CHI PHÍ',T.chiDa,T.chiChua,T.chi]);s2.push(H);T.CL.forEach(([k,o],i)=>{r2.push([i+1,k,o.da||'',o.chua||'',o.da+o.chua]);s2.push(D)});
-  r2.push(['III','LỢI NHUẬN (I − II)',T.thu-T.chiDa,'',T.thu-T.chi]);s2.push(H);
+  r2.push(['III','LỢI NHUẬN (I − II)',T.thu-T.chiDa,'',T.thu+T.thuChua-T.chi]);s2.push(H);
   await rkXlsx([{name:'Tổng hợp',rows:r2,sty:s2,merges:[[0,0,0,4],[1,0,1,4],[2,0,2,4]],widths:[6,48,16,16,16],freeze:4,printRows:[3,3]},
     {name:'Chi tiết',rows,sty,merges,widths:[5,11,13,40,20,11,10,13,13,13,13],freeze:5,printRows:[3,4],landscape:true}],`Bao_cao_loi_nhuan_${a}_${b}.xlsx`)}
 /* Báo cáo công nợ (cô yêu cầu 08/12/2026): các khoản còn nợ nhà cung cấp, người nhận
