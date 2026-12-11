@@ -12797,7 +12797,7 @@ function hrDyBtn(pr){if(hrDy(pr))return`<span class="pill" style="background:#d0
   return`<button class="btn sm" data-hr="prDuyet" style="background:${S.confirm==='hrprDuyet'?'#8b0000':'#d00000'};border-color:#d00000;color:#fff;font-weight:700" title="Đánh dấu bảng lương tháng này Đã duyệt và sinh phiếu chi lương (Chưa TT) ở Quản lý quỹ → Chi tiền">${S.confirm==='hrprDuyet'?'Bấm lần nữa để duyệt':'✔ Duyệt thanh toán'}</button>`}
 // ghi 1 phiếu chi lương (Chưa TT) vào batch b, trả về id phiếu
 function hrPcSet(b,t,ym,ngay,used,W,now,why){const r=S.db.collection('quyChi').doc(),so=qyNoNext('PC',ngay,used);used.add(so);
-  b.set(r,{loai:'chi',src:'tay',ngay,ngayHt:ngay,quy:t.quy,tien:t.tien,lines:[{dg:t.lyDo,no:'',co:qyTkQ(t.quy),tien:t.tien,dt:t.nguoi}],nd:t.lyDo,lyDo:t.lyDo,ncc:[t.nguoi],
+  b.set(r,{loai:'chi',src:'tay',nguon:'luong',ngay,ngayHt:ngay,quy:t.quy,tien:t.tien,lines:[{dg:t.lyDo,no:'',co:qyTkQ(t.quy),tien:t.tien,dt:t.nguoi}],nd:t.lyDo,lyDo:t.lyDo,ncc:[t.nguoi],
     loaiPh:QY_LT,pl:t.pl||'Lương tháng',maDt:t.maDt,tenDt:t.nguoi,nguoi:t.nguoi,diaChi:'',nv:'',kemTheo:'',thuQuy:t.thuQuy,tt:'chua',so,hrYm:ym,...W,at:now,created:now,
     ls:[qyLsE('Thêm',`${why}: phiếu chi ${so} · ${t.nguoi} · ${hpMoney(t.tien)} đ`)]});return r.id}
 // phiếu chi lương sinh khi duyệt: [{quy, thuQuy, nguoi, maDt, tien, lyDo}]
@@ -20398,7 +20398,9 @@ async function qyChiSet(c,o,del){const st=qyS(),A=qyOrders()||[],W=tuWho(),at=ne
   catch(e){console.warn(e);st.err=qyErr(e)}st.busy=false;render()}
 // danh sách phiếu chi theo bộ lọc (dùng chung cho bảng và Xuất Excel)
 // Lọc thêm Quỹ chi, Thủ quỹ, Nguồn (cô yêu cầu 08/12/2026)
-const qyChiTq=c=>gvAb(c.thuQuy||c.byTT||''),qyChiSk=c=>c.src==='mua'?'mua':c.src==='kc'?'kc':'tay',QY_CSRC=[['tay','Nhập tay'],['mua','Mua hàng'],['kc','Kết chuyển quỹ']];
+const qyChiTq=c=>gvAb(c.thuQuy||c.byTT||''),qyChiSk=c=>c.src==='mua'?'mua':c.src==='kc'?'kc':qyChiLuong(c)?'luong':'tay',QY_CSRC=[['tay','Nhập tay'],['mua','Mua hàng'],['kc','Kết chuyển quỹ'],['luong','Bảng lương']];
+// phiếu chi sinh từ Bảng lương (Duyệt TT, Sinh GD Chi): có hrYm (cả phiếu sinh trước 11/12/2026) hoặc nguon 'luong'. Vẫn là phiếu src 'tay' để sửa như phiếu nhập tay.
+const qyChiLuong=c=>c.src==='tay'&&(c.nguon==='luong'||!!c.hrYm);
 // Lọc theo Người nhận (tên viết tắt như cột Người nhận), đặt sau Trạng thái (cô yêu cầu 08/12/2026)
 function qyChiList(V){const st=qyS(),q=hpNorm(st.cqq||''),A=qyOrders()||[];
   return V.filter(c=>c.loai==='chi'&&(st.ctt==='an'?c.an:!c.an)&&(!st.cym||ymOf(c.ngay)===st.cym)&&(!st.ctt||st.ctt==='an'||(c.tt==='da'?'da':'chua')===st.ctt)
@@ -20415,7 +20417,7 @@ function qyChiHd(c,A){if(c.src==='mua'){const D=qyChiDons(c,A||[]).slice().sort(
     if(D.length){const ds=[...new Set(D.map(x=>x.ngay).filter(Boolean))],ns=[...new Set(D.flatMap(x=>String(x.soHd||'').split(/\s*,\s*/)).filter(Boolean))];
       return{ds:ds.length?ds:[c.ngay],ns,max:ds.length?ds[ds.length-1]:c.ngay}}}
   const d=c.src==='tay'&&c.created?qyLocD(c.created)||c.ngay:c.ngay;return{ds:[d].filter(Boolean),ns:[],max:d||''}}
-const qyChiSrc=c=>c.src==='mua'?(c.dons||[]).length+' đơn mua hàng':c.src==='kc'?'Kết chuyển quỹ':'Nhập tay';
+const qyChiSrc=c=>c.src==='mua'?(c.dons||[]).length+' đơn mua hàng':c.src==='kc'?'Kết chuyển quỹ':qyChiLuong(c)?'Bảng lương':'Nhập tay';
 function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||!V)return'<div class="empty">Đang tải…</div>';const C=V.filter(v=>v.loai==='chi'),ed=!!st.vf;
   const L=qyChiList(V);
   const ms=[...new Set([hpToday().slice(0,7),...C.map(c=>ymOf(c.ngay))].filter(Boolean))].sort().reverse(),sum=X=>X.reduce((s,c)=>s+(+c.tien||0),0);
@@ -20978,7 +20980,7 @@ function qyVVFormChi(dm){const st=qyS(),e=st.vf,x=e.x,auto=x.src!=='tay',lk=auto
   const inp=(f,l,cls='',ex='',ro='')=>`<label class="${cls}">${l}<input id="qyV_${f}" data-qyv="${f}" value="${esc(x[f]??'')}" ${ex}${ro}></label>`;
   const lt=x.loaiPh===QY_LT,plO=lt?QY_PL_LUONG.map(n=>[n,n]):(dm.pl||[]).map(p=>[p.id,p.name]);if(x.pl&&!plO.some(o=>o[0]===x.pl))plO.push([x.pl,qyPlNm(dm,x.pl)]);
   const canTT=qyTqOk(dm,x.quy),NN=qyNnList();
-  return`<section class="sheet stack" style="border:2px solid #c62828"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">${e.id?'✏️':'➕'} Phiếu chi ${esc(x.so||'')}${x.src==='kc'?' · từ Kết chuyển quỹ':x.src==='mua'?' · từ đơn mua hàng':''}</h3>
+  return`<section class="sheet stack" style="border:2px solid #c62828"><div class="row" style="justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px"><h3 style="margin:0">${e.id?'✏️':'➕'} Phiếu chi ${esc(x.so||'')}${x.src==='kc'?' · từ Kết chuyển quỹ':x.src==='mua'?' · từ đơn mua hàng':qyChiLuong(x)?' · từ Bảng lương'+(x.hrYm?' tháng '+ymLabel(x.hrYm):''):''}</h3>
     <div style="text-align:right">Số tiền<br><b style="font-size:1.6em;color:#c62828">${hpMoney(+x.tien||0)}</b></div></div>
   <div class="qy-gon qy-gc"><div class="qy-v1" style="border-color:#c62828;background:#fff6f6"><h4>Thông tin chính</h4><div class="qy-f qy-fr">
     <div class="qy-r"><label class="w220">Loại<select id="qyV_loaiPh" data-qyv="loaiPh">${[...new Set([...QY_LOAI.chi,x.loaiPh].filter(Boolean))].map(t=>`<option${t===x.loaiPh?' selected':''}>${esc(t)}</option>`).join('')}</select></label><label class="w280" title="Rộng thêm cho hết tên phân loại (cô yêu cầu 08/12/2026)"><span>Phân loại chi <b style="color:var(--rose)">*</b></span><select id="qyV_pl" data-qyv="pl"><option value="">— Chọn —</option>${plO.map(([v,n])=>`<option value="${esc(v)}"${v===x.pl?' selected':''}>${esc(n)}</option>`).join('')}</select></label>${inp('ngay','Ngày chi','w170','type="date"',auto?lk:'')}<label class="w140">Số tiền<input id="qyV_tien" data-qyv="tien" class="n" inputmode="numeric" style="color:#c62828;font-weight:700" value="${esc(x.tienTx??hpMoney(x.tien||''))}"${lk}></label><label class="w260">Quỹ chi<select id="qyV_quy" data-qyv="quy"${auto&&!(x.src==='mua'&&(x.tt!=='da'||qySup()))?' disabled title="Phiếu đã TT: Hủy xác nhận rồi mới đổi Quỹ chi"':''}>${dm.quy.map(q=>`<option value="${esc(q.code)}"${q.code===x.quy?' selected':''}>${esc(q.code+' · '+q.name)}</option>`).join('')}</select></label>${inp('thuQuy','Thủ quỹ','w140','list="qyStaffL3" autocomplete="off"')}</div>
