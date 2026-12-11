@@ -12810,7 +12810,10 @@ function hrDyTx(pr){const ids=hrIds(pr),R=pr.R,m=+pr.ym.slice(5,7),y=pr.ym.slice
   // cô yêu cầu 11/12/2026: thêm phiếu nộp phí công đoàn toàn trường và nộp BHYT (tổng NLĐ + DN) của tháng, số lấy từ Bảng tổng
   const d=hrDgNum(pr),hk=gvAb('Đặng Thị Thu Hoài');
   // người nhận BHXHCG, Loại Chi lương, thưởng, Hình thức chi CK HDB (cô yêu cầu 11/12/2026)
-  if(d.cdAll>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'BHXHCG',maDt:'',tien:d.cdAll,lyDo:`Nộp phí công đoàn toàn trường tháng ${m} năm ${y}`,pl:'Phí CĐ'});
+  // phí công đoàn tách 2 phiếu (cô yêu cầu 11/12/2026): phần trường đóng (DN 2%) và phần thu chi hộ KPCĐCS (NLĐ 0,5%)
+  const mm=String(m).padStart(2,'0');
+  if(d.cdDn>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'BHXHCG',maDt:'',tien:d.cdDn,lyDo:`Trường đóng KPCĐ ${hrD(d.pDnCd)}% tháng ${mm}/${y}`,pl:'Phí CĐ'});
+  if(d.cdNld>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'BHXHCG',maDt:'',tien:d.cdNld,lyDo:`Thu chi hộ KPCDCS T${mm}/${y} thang ${mm}/${y}`,pl:'Phí CĐ'});
   if(d.yt>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'BHXHCG',maDt:'',tien:d.yt,lyDo:`Nộp BHYT tháng ${m} năm ${y} (${hrD(d.pYt)}%)`,pl:'BHYT'});
   if(d.bhAll-d.yt>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'BHXHCG',maDt:'',tien:d.bhAll-d.yt,lyDo:`Nộp BHXH + BHTN tháng ${m} năm ${y}`,pl:'BHXH'});
   return L}
@@ -13441,12 +13444,16 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hr]'
   // Sinh GD Chi (cô yêu cầu 11/12/2026): bảng lương đã duyệt, so lý do chi với các phiếu chi đã có của tháng (hrYm), chỉ sinh phiếu còn thiếu
   if(a==='prSinhGd'){const ym=st.ym,pr=st.pr;if(!pr||!hrDy(pr)){toast('Bảng lương tháng này chưa Duyệt thanh toán');return}
     const C=qyChiAll(),dm=qyDm();if(C===undefined||dm===undefined||qyDonAll()===undefined){toast('Đang tải dữ liệu Quản lý quỹ, cô bấm lại sau giây lát');return}
-    const k=x=>hpNorm(String(x||'')).replace(/\s+/g,' ').trim(),have=new Set((C||[]).filter(c=>c.hrYm===ym).map(c=>k(c.lyDo||c.nd))),T=hrDyTx(pr),miss=T.filter(t=>!have.has(k(t.lyDo)));
+    const k=x=>hpNorm(String(x||'')).replace(/\s+/g,' ').trim(),CM=(C||[]).filter(c=>c.hrYm===ym),have=new Set(CM.map(c=>k(c.lyDo||c.nd))),T=hrDyTx(pr),miss=T.filter(t=>!have.has(k(t.lyDo)));
+    // phiếu gộp "Nộp phí công đoàn toàn trường" sinh trước khi tách 2 dòng: còn Chưa TT thì xoá để thay bằng 2 phiếu mới; Đã TT thì giữ, không sinh 2 phiếu công đoàn
+    const old=CM.filter(c=>/^nop phi cong doan toan truong/.test(k(c.lyDo||c.nd))),oldDa=old.filter(c=>c.tt==='da'),oldDel=oldDa.length?[]:old;
+    if(oldDa.length){const cd=miss.filter(t=>t.pl==='Phí CĐ');cd.forEach(t=>miss.splice(miss.indexOf(t),1));if(cd.length)toast(`Phiếu ${oldDa.map(c=>c.so).join(', ')} (Nộp phí công đoàn toàn trường) đã TT nên không tách thành 2 phiếu công đoàn mới`)}
     if(!miss.length){toast(`Đã sinh đủ ${T.length} giao dịch chi của bảng lương tháng ${ymLabel(ym)}, không sinh thêm`);return}
     const me=(S.fbUser?.email||'').toLowerCase(),now=new Date().toISOString(),FV=firebase.firestore.FieldValue,W=tuWho(),mo=`${+ym.slice(5,7)}/${ym.slice(0,4)}`,ngay=hpToday(),used=qyNoUsed();
     if(await hrGuard(async()=>{const b=S.db.batch(),pc=miss.map(t=>hrPcSet(b,t,ym,ngay,used,W,now,`Sinh từ nút Sinh GD Chi bảng lương tháng ${mo}`));
+      oldDel.forEach(c=>b.delete(S.db.doc('quyChi/'+c.id)));
       b.set(S.db.doc('hrPayrolls/'+ym),{duyet:{pc:FV.arrayUnion(...pc)}},{merge:true});await b.commit();hrLog('duyet',ym,null,null,`Sinh GD Chi: thêm ${pc.length} phiếu chi (${miss.map(t=>t.lyDo).join('; ')})`)},
-      `Đã sinh thêm ${miss.length} giao dịch chi (Chưa TT): ${miss.map(t=>t.lyDo).join('; ')}. ${T.length-miss.length} giao dịch đã có, không sinh lại`)){st.pr=null;hrRender()}return}
+      `Đã sinh thêm ${miss.length} giao dịch chi (Chưa TT): ${miss.map(t=>t.lyDo).join('; ')}.${oldDel.length?` Đã xoá phiếu gộp ${oldDel.map(c=>c.so).join(', ')} (Nộp phí công đoàn toàn trường, Chưa TT) để thay bằng 2 phiếu tách.`:''} Giao dịch đã có thì không sinh lại`)){st.pr=null;hrRender()}return}
   if(a==='prDuyet'||a==='prBoDuyet'){const on=a==='prDuyet',ym=st.ym,pr=st.pr;if(!pr)return;
     if(on&&!['chot','khoa'].includes(pr.status)){toast('Cô Chốt bảng lương trước rồi mới Duyệt thanh toán');return}
     if(!on&&!isHT()){toast('Chỉ Hiệu trưởng bỏ duyệt được');return}
