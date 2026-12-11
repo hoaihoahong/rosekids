@@ -12793,8 +12793,13 @@ const HR_IC_OK='<svg width="58" height="40" viewBox="0 0 58 40"><g transform="ro
 const hrStampXl=pr=>hrStamps(pr).map(x=>(x.k==='chot'?'🔒 ':'✅ ')+x.t).join('      ');
 const hrStampHtml=pr=>{const L=hrStamps(pr);return L.length?`<div class="pl-st">${L.map(x=>`<div class="pl-si">${x.k==='chot'?HR_IC_LOCK:HR_IC_OK}<span>${esc(x.t)}</span></div>`).join('')}</div>`:''};
 function hrDyInfo(pr){const d=pr.duyet;return`<div class="small" style="margin:0;color:#d00000">Duyệt thanh toán bởi <b>${esc(hrWho(d.by))}</b> lúc ${esc(hrDT(d.at))}, đã sinh ${(d.pc||[]).length} phiếu chi ở Quản lý quỹ → Chi tiền.</div>`}
-function hrDyBtn(pr){if(hrDy(pr))return`<span class="pill" style="background:#d00000;color:#fff;font-weight:700">✔ Đã duyệt thanh toán</span>${isHT()?`<button class="btn sm" data-hr="prBoDuyet" style="${S.confirm==='hrprBoDuyet'?'background:#d00000;color:#fff':'background:#fff;color:#d00000'};border-color:#d00000" title="Chỉ Hiệu trưởng. Xoá các phiếu chi lương còn Chưa TT đã sinh khi duyệt.">${S.confirm==='hrprBoDuyet'?'Bấm lần nữa để bỏ duyệt':'Bỏ duyệt'}</button>`:''}`;
+function hrDyBtn(pr){if(hrDy(pr))return`<span class="pill" style="background:#d00000;color:#fff;font-weight:700">✔ Đã duyệt thanh toán</span><button class="btn sm" data-hr="prSinhGd" style="background:#fff;color:#d00000;border-color:#d00000;font-weight:600" title="Rà soát phiếu chi của bảng lương tháng này ở Quản lý quỹ → Chi tiền: giao dịch nào đã sinh thì bỏ qua, chưa sinh thì sinh tiếp (Chưa TT)">Sinh GD Chi</button>${isHT()?`<button class="btn sm" data-hr="prBoDuyet" style="${S.confirm==='hrprBoDuyet'?'background:#d00000;color:#fff':'background:#fff;color:#d00000'};border-color:#d00000" title="Chỉ Hiệu trưởng. Xoá các phiếu chi lương còn Chưa TT đã sinh khi duyệt.">${S.confirm==='hrprBoDuyet'?'Bấm lần nữa để bỏ duyệt':'Bỏ duyệt'}</button>`:''}`;
   return`<button class="btn sm" data-hr="prDuyet" style="background:${S.confirm==='hrprDuyet'?'#8b0000':'#d00000'};border-color:#d00000;color:#fff;font-weight:700" title="Đánh dấu bảng lương tháng này Đã duyệt và sinh phiếu chi lương (Chưa TT) ở Quản lý quỹ → Chi tiền">${S.confirm==='hrprDuyet'?'Bấm lần nữa để duyệt':'✔ Duyệt thanh toán'}</button>`}
+// ghi 1 phiếu chi lương (Chưa TT) vào batch b, trả về id phiếu
+function hrPcSet(b,t,ym,ngay,used,W,now,why){const r=S.db.collection('quyChi').doc(),so=qyNoNext('PC',ngay,used);used.add(so);
+  b.set(r,{loai:'chi',src:'tay',ngay,ngayHt:ngay,quy:t.quy,tien:t.tien,lines:[{dg:t.lyDo,no:'',co:qyTkQ(t.quy),tien:t.tien,dt:t.nguoi}],nd:t.lyDo,lyDo:t.lyDo,ncc:[t.nguoi],
+    loaiPh:QY_LT,pl:t.pl||'Lương tháng',maDt:t.maDt,tenDt:t.nguoi,nguoi:t.nguoi,diaChi:'',nv:'',kemTheo:'',thuQuy:t.thuQuy,tt:'chua',so,hrYm:ym,...W,at:now,created:now,
+    ls:[qyLsE('Thêm',`${why}: phiếu chi ${so} · ${t.nguoi} · ${hpMoney(t.tien)} đ`)]});return r.id}
 // phiếu chi lương sinh khi duyệt: [{quy, thuQuy, nguoi, maDt, tien, lyDo}]
 function hrDyTx(pr){const ids=hrIds(pr),R=pr.R,m=+pr.ym.slice(5,7),y=pr.ym.slice(0,4),L=[];
   const ck=ids.filter(id=>pr.rows[id].pay==='CK'),tCk=ck.reduce((a,id)=>a+Math.round(hrRowVals(pr.rows[id],R).X),0);
@@ -12804,9 +12809,10 @@ function hrDyTx(pr){const ids=hrIds(pr),R=pr.R,m=+pr.ym.slice(5,7),y=pr.ym.slice
     const fu=(S.staff||[]).find(x=>x.id===id)?.name||gvFull(r.name)||r.name;if(t>0)L.push({quy:'TM',thuQuy:tq,nguoi:fu,maDt:r.code||'',tien:t,lyDo:`TT lương tháng ${m} năm ${y} TM - ${gvAb(fu)||r.name}`})}
   // cô yêu cầu 11/12/2026: thêm phiếu nộp phí công đoàn toàn trường và nộp BHYT (tổng NLĐ + DN) của tháng, số lấy từ Bảng tổng
   const d=hrDgNum(pr),hk=gvAb('Đặng Thị Thu Hoài');
-  if(d.cdAll>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'Công đoàn',maDt:'',tien:d.cdAll,lyDo:`Nộp phí công đoàn toàn trường tháng ${m} năm ${y}`,pl:'Phí CĐ'});
-  if(d.yt>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'Bảo hiểm xã hội',maDt:'',tien:d.yt,lyDo:`Nộp BHYT tháng ${m} năm ${y} (${hrD(d.pYt)}%)`,pl:'BHYT'});
-  if(d.bhAll-d.yt>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'Bảo hiểm xã hội',maDt:'',tien:d.bhAll-d.yt,lyDo:`Nộp BHXH + BHTN tháng ${m} năm ${y}`,pl:'BHXH'});
+  // người nhận BHXHCG, Loại Chi lương, thưởng, Hình thức chi CK HDB (cô yêu cầu 11/12/2026)
+  if(d.cdAll>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'BHXHCG',maDt:'',tien:d.cdAll,lyDo:`Nộp phí công đoàn toàn trường tháng ${m} năm ${y}`,pl:'Phí CĐ'});
+  if(d.yt>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'BHXHCG',maDt:'',tien:d.yt,lyDo:`Nộp BHYT tháng ${m} năm ${y} (${hrD(d.pYt)}%)`,pl:'BHYT'});
+  if(d.bhAll-d.yt>0)L.push({quy:'HDB',thuQuy:hk,nguoi:'BHXHCG',maDt:'',tien:d.bhAll-d.yt,lyDo:`Nộp BHXH + BHTN tháng ${m} năm ${y}`,pl:'BHXH'});
   return L}
 // Báo cáo dạng RPT của Bảng lương tháng: CK theo file HDB (mẫu in, ký), TM theo file Chi tiền mặt
 function hrRpt(pr,mode){const R=pr.R,ck=mode==='ck',L=ck?hrBankRows(pr):hrTmRows(pr),mi=ck?5:3;
@@ -13432,6 +13438,15 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hr]'
         await ref.set({status:k?'khoa':'chot',...(k?{khoaAt:now,khoaBy:me}:{}),history:FV.arrayUnion({act:k?'khoa':'mokhoa',by:me,at:now})},{merge:true});
         hrLog(k?'khoa':'mokhoa',ym,null,null,k?'Khoá bảng lương, chỉ Hiệu trưởng mở lại được':'Hiệu trưởng mở khoá, bảng lương về trạng thái Đã chốt')},
       k?'Đã khoá bảng lương tháng '+ymLabel(ym):'Đã mở khoá, bảng lương về trạng thái Đã chốt')){st.pr=null;hrRender()}return}
+  // Sinh GD Chi (cô yêu cầu 11/12/2026): bảng lương đã duyệt, so lý do chi với các phiếu chi đã có của tháng (hrYm), chỉ sinh phiếu còn thiếu
+  if(a==='prSinhGd'){const ym=st.ym,pr=st.pr;if(!pr||!hrDy(pr)){toast('Bảng lương tháng này chưa Duyệt thanh toán');return}
+    const C=qyChiAll(),dm=qyDm();if(C===undefined||dm===undefined||qyDonAll()===undefined){toast('Đang tải dữ liệu Quản lý quỹ, cô bấm lại sau giây lát');return}
+    const k=x=>hpNorm(String(x||'')).replace(/\s+/g,' ').trim(),have=new Set((C||[]).filter(c=>c.hrYm===ym).map(c=>k(c.lyDo||c.nd))),T=hrDyTx(pr),miss=T.filter(t=>!have.has(k(t.lyDo)));
+    if(!miss.length){toast(`Đã sinh đủ ${T.length} giao dịch chi của bảng lương tháng ${ymLabel(ym)}, không sinh thêm`);return}
+    const me=(S.fbUser?.email||'').toLowerCase(),now=new Date().toISOString(),FV=firebase.firestore.FieldValue,W=tuWho(),mo=`${+ym.slice(5,7)}/${ym.slice(0,4)}`,ngay=hpToday(),used=qyNoUsed();
+    if(await hrGuard(async()=>{const b=S.db.batch(),pc=miss.map(t=>hrPcSet(b,t,ym,ngay,used,W,now,`Sinh từ nút Sinh GD Chi bảng lương tháng ${mo}`));
+      b.set(S.db.doc('hrPayrolls/'+ym),{duyet:{pc:FV.arrayUnion(...pc)}},{merge:true});await b.commit();hrLog('duyet',ym,null,null,`Sinh GD Chi: thêm ${pc.length} phiếu chi (${miss.map(t=>t.lyDo).join('; ')})`)},
+      `Đã sinh thêm ${miss.length} giao dịch chi (Chưa TT): ${miss.map(t=>t.lyDo).join('; ')}. ${T.length-miss.length} giao dịch đã có, không sinh lại`)){st.pr=null;hrRender()}return}
   if(a==='prDuyet'||a==='prBoDuyet'){const on=a==='prDuyet',ym=st.ym,pr=st.pr;if(!pr)return;
     if(on&&!['chot','khoa'].includes(pr.status)){toast('Cô Chốt bảng lương trước rồi mới Duyệt thanh toán');return}
     if(!on&&!isHT()){toast('Chỉ Hiệu trưởng bỏ duyệt được');return}
@@ -13441,10 +13456,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hr]'
     if(on){const T=hrDyTx(pr),ngay=hpToday(),used=qyNoUsed();
       if(await hrGuard(async()=>{const ref=S.db.doc('hrPayrolls/'+ym),cur=await ref.get();if(!cur.exists||!['chot','khoa'].includes(cur.data().status))throw new Error('Bảng lương chưa chốt');if(cur.data().duyet)throw new Error('Bảng lương tháng này đã được duyệt rồi');
         const b=S.db.batch(),pc=[];
-        for(const t of T){const r=S.db.collection('quyChi').doc(),so=qyNoNext('PC',ngay,used);pc.push(r.id);
-          b.set(r,{loai:'chi',src:'tay',ngay,ngayHt:ngay,quy:t.quy,tien:t.tien,lines:[{dg:t.lyDo,no:'',co:qyTkQ(t.quy),tien:t.tien,dt:t.nguoi}],nd:t.lyDo,lyDo:t.lyDo,ncc:[t.nguoi],
-            loaiPh:QY_LT,pl:t.pl||'Lương tháng',maDt:t.maDt,tenDt:t.nguoi,nguoi:t.nguoi,diaChi:'',nv:'',kemTheo:'',thuQuy:t.thuQuy,tt:'chua',so,hrYm:ym,...W,at:now,created:now,
-            ls:[qyLsE('Thêm',`Sinh từ Duyệt thanh toán bảng lương tháng ${mo}: phiếu chi ${so} · ${t.nguoi} · ${hpMoney(t.tien)} đ`)]})}
+        for(const t of T)pc.push(hrPcSet(b,t,ym,ngay,used,W,now,`Sinh từ Duyệt thanh toán bảng lương tháng ${mo}`));
         b.set(ref,{duyet:{at:now,by:me,pc},history:FV.arrayUnion({act:'duyet',by:me,at:now})},{merge:true});
         {const {history,...cd}=cur.data();b.set(S.db.collection('hrLogs').doc(),hrSnapDoc('duyet',ym,{...cd,duyet:{at:now,by:me,pc}},me,now))}
         for(const id of Object.keys(pr.rows||{}))if(id.includes('@'))b.set(S.db.doc(`payslips/${id}/months/${ym}`),{duyet:{at:now,by:me}},{merge:true});
