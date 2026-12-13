@@ -19966,26 +19966,35 @@ function ntVcbSrc(ym){const M=new Map(),live=(typeof tuS==='function'?tuS().vcb?
   live.filter(x=>String(x.date||'').slice(0,7)===ym).forEach(x=>M.set(x.key,x));
   let wait=false;if(hpFee()){const D=hpGet('tu_vcb_'+ym,db=>db.doc('tuSeq/vcb_'+ym));if(D===undefined)wait=true;Object.values(D?.R||{}).forEach(x=>{if(!M.has(x.key))M.set(x.key,x)})}
   return{rows:[...M.values()].filter(x=>!x.del&&ntN(x.cr)>0),wait,live:live.length>0}}
+// Phiếu thu loại “Thu nhà trọ” ở Quản lý quỹ → Thu tiền (cô yêu cầu 13/12/2026): phiếu Đã TT, không ẩn, ngày thu trong tháng đang xem
+// hiện cùng danh sách giao dịch chờ ghi thu, app tự đoán phòng (tên người nộp, số phòng trong lý do nộp); cô chọn lại nếu chưa đúng rồi bấm Ghi thu.
+// Ghi thu lưu khóa 'qy_'+id phiếu vào lần thu (t.vcb) nên không ghi trùng; TM/CK theo quỹ thu của phiếu.
+const NT_QY_LOAI=['Thu nhà trọ','Thu tiền bán hàng'];
+function ntQySrc(ym){if(typeof qyChiAll!=='function'||!canMenu('quy:thutien'))return{rows:[],wait:false};const C=qyChiAll();if(C===undefined)return{rows:[],wait:true};
+  return{rows:(C||[]).filter(v=>v.loai==='thu'&&NT_QY_LOAI.includes(v.loaiPh)&&v.tt!=='chua'&&!v.an&&String(v.ngay||'').slice(0,7)===ym&&ntN(v.tien)>0)
+    .map(v=>({key:'qy_'+v.id,qy:v.id,date:v.ngay,cr:ntN(v.tien),sender:String(v.nguoi||v.tenDt||'').trim(),nd:String(v.lyDo||'').trim(),doc:v.so||'',how:(v.quy||'TM')==='TM'?'TM':'CK'})),wait:false}}
 function ntVcbMatch(x,L){const nd=vcbF((x.nd||'')+' '+(x.sender||'')),sd=vcbF(x.sender||'');
   const hit=L.filter(o=>{const k=o.r.k||{},names=[...(k.ck||[]),k.ten,o.x.khach].map(vcbF).filter(t=>t&&t.split(' ').length>=2);
     return names.some(t=>vcbHas(nd,t)||sd===t)||(k.ck||[]).some(t=>vcbF(t)&&vcbHas(nd,vcbF(t)))||new RegExp(`(^| )(phong|p|tro so|phong tro so|phong so) ?0?${ntN(o.r.so)||'x'}( |$)`).test(nd)});
   return hit.length===1?hit[0].id:''}
 function ntVcbRows(ym,L){if(typeof vcbKind!=='function')return null;const src=ntVcbSrc(ym),done=new Map();(ntBills()||[]).forEach(b=>(b.thu||[]).forEach(t=>{if(t.vcb)done.set(t.vcb,b)}));
-  const rows=src.rows.map(x=>{let k='';try{k=vcbKind(x,{ids:[]}).why}catch(e){}const g=ntVcbMatch(x,L);return{x,nt:k==='Nhà trọ',guess:g,done:done.get(x.key)}}).filter(o=>o.nt||o.guess||o.done)
-    .sort((a,b)=>String(a.x.date).localeCompare(String(b.x.date))||ntN(a.x.stt)-ntN(b.x.stt));return{...src,rows}}
+  const qy=ntQySrc(ym);
+  const rows=[...src.rows.map(x=>{let k='';try{k=vcbKind(x,{ids:[]}).why}catch(e){}const g=ntVcbMatch(x,L);return{x,nt:k==='Nhà trọ',guess:g,done:done.get(x.key)}}).filter(o=>o.nt||o.guess||o.done),
+    ...qy.rows.map(x=>({x,nt:true,qy:true,guess:ntVcbMatch(x,L),done:done.get(x.key)}))]
+    .sort((a,b)=>String(a.x.date).localeCompare(String(b.x.date))||ntN(a.x.stt)-ntN(b.x.stt));return{...src,wait:src.wait||qy.wait,rows}}
 function ntVVcb(L,B){const st=ntS(),V=ntVcbRows(st.ym,L);if(!V)return'';if(V.wait&&!V.rows.length)return`<section class="sheet"><div class="empty">Đang tải sao kê VCB…</div></section>`;
   const pick=o=>st.vsel[o.x.key]??o.guess,ready=V.rows.filter(o=>!o.done&&pick(o));
-  return`<section class="sheet stack"><div class="nt-bar"><span class="nt-h">🏦 Tiền nhà trọ chuyển khoản VCB ${ntYmTxt(st.ym)}</span><span style="flex:1"></span>${ready.length?`<button class="btn pri" data-nt="vcbAll" ${st.busy?'disabled':''}>Ghi thu ${ready.length} giao dịch đã chọn phòng</button>`:''}</div>
-  <p class="small muted" style="margin:0">Lấy từ file sao kê cô tải ở Thu học phí → HP CK VCB${V.live?' (đang mở trên máy này)':''} và các tháng đã bấm Ghi trước: giao dịch phân loại “Nhà trọ” hoặc tên người chuyển trùng người thuê. App ghép phòng theo tên người thuê, tên chuyển khoản đã nhớ, số phòng trong nội dung; cô chọn lại nếu chưa đúng. Ghi thu xong app nhớ tên người chuyển cho lần sau.</p>
-  ${V.rows.length?`<div class="tablewrap"><table class="nttb"><thead><tr><th>Ngày GD</th><th class="n">Số tiền</th><th>Người chuyển</th><th>Nội dung chuyển khoản</th><th>Phòng</th><th>Thao tác</th></tr></thead><tbody>${V.rows.map(o=>{const x=o.x,sel=pick(o),b=L.find(v=>v.id===sel),c=b&&ntCalc(b.x);
-    return`<tr><td>${hdD(x.date)}</td><td class="n da">${hdM(x.cr)}</td><td>${esc(x.sender||'')}</td><td style="max-width:460px;white-space:normal">${esc(x.nd||'')}</td>
+  return`<section class="sheet stack"><div class="nt-bar"><span class="nt-h">🏦 Tiền nhà trọ chờ ghi thu ${ntYmTxt(st.ym)} (sao kê VCB, phiếu Thu nhà trọ ở Quản lý quỹ)</span><span style="flex:1"></span>${ready.length?`<button class="btn pri" data-nt="vcbAll" ${st.busy?'disabled':''}>Ghi thu ${ready.length} giao dịch đã chọn phòng</button>`:''}</div>
+  <p class="small muted" style="margin:0">Lấy từ file sao kê cô tải ở Thu học phí → HP CK VCB${V.live?' (đang mở trên máy này)':''} và các tháng đã bấm Ghi trước: giao dịch phân loại “Nhà trọ” hoặc tên người chuyển trùng người thuê; cùng các phiếu thu loại “Thu nhà trọ” Đã TT ở Quản lý quỹ → Thu tiền. Nếu một khoản vừa có trên sao kê vừa có phiếu thu quỹ thì cô chỉ ghi thu một dòng. App ghép phòng theo tên người thuê, tên chuyển khoản đã nhớ, số phòng trong nội dung; cô chọn lại nếu chưa đúng. Ghi thu xong app nhớ tên người chuyển cho lần sau.</p>
+  ${V.rows.length?`<div class="tablewrap"><table class="nttb"><thead><tr><th>Ngày GD</th><th class="n">Số tiền</th><th>Người chuyển / nộp</th><th>Nội dung</th><th>Phòng</th><th>Thao tác</th></tr></thead><tbody>${V.rows.map(o=>{const x=o.x,sel=pick(o),b=L.find(v=>v.id===sel),c=b&&ntCalc(b.x);
+    return`<tr><td>${hdD(x.date)}</td><td class="n da">${hdM(x.cr)}</td><td>${esc(x.sender||'')}</td><td style="max-width:460px;white-space:normal">${x.qy?`<span class="tg on" title="Phiếu thu ở Quản lý quỹ → Thu tiền">Phiếu thu quỹ ${esc(x.doc||'')} · ${x.how==='TM'?'Tiền mặt':'Chuyển khoản'}</span> `:''}${esc(x.nd||'')}</td>
     <td>${o.done?`<span class="tg on">Đã ghi: ${esc(o.done.rTen||'')} ${ymLabel(o.done.ym)}</span>`:`<select data-ntv="${esc(x.key)}"><option value="">(chọn phòng)</option>${L.map(v=>`<option value="${esc(v.id)}"${v.id===sel?' selected':''}>${esc(v.r.ten)} · ${esc(v.x.khach||v.r.k?.ten||'')}</option>`).join('')}</select>${c&&c.con!==ntN(x.cr)?` <span class="tg gan" title="Còn phải thu của phòng ${hdM(c.con)}">lệch ${hdM(ntN(x.cr)-c.con)}</span>`:''}`}</td>
     <td>${o.done?'':`<button class="btn sm pri" data-nt="vcbOk" data-k="${esc(x.key)}" ${sel&&!st.busy?'':'disabled'}>Ghi thu</button>`}</td></tr>`}).join('')}</tbody></table></div>`
   :`<p class="small muted" style="margin:0">Chưa thấy giao dịch tiền nhà trọ nào ${ntYmTxt(st.ym)}. Cô tải file sao kê ở Thu học phí → HP CK VCB (hoặc bấm Ghi trước ở đó), rồi quay lại đây.</p>`}</section>`}
 async function ntVcbOk(keys){const st=ntS(),L=ntMonthRows(ntRooms()||[],ntBills()||[],st.ym),V=ntVcbRows(st.ym,L);if(!V||st.busy)return;let n=0,s=0;st.busy=true;render();
   try{for(const key of keys){const o=V.rows.find(v=>v.x.key===key);if(!o||o.done)continue;const id=st.vsel[key]??o.guess;if(!id)continue;const x=o.x;
-      await ntAddPay(id,{ngay:x.date,tien:ntN(x.cr),how:'CK',note:'Sao kê VCB'+(x.doc?' số CT '+x.doc:''),vcb:key},x.sender||'');n++;s+=ntN(x.cr)}
-    st.msg=`Đã ghi thu ${n} giao dịch chuyển khoản, ${hdM(s)} đ.`}catch(er){st.err=ntErr(er)}st.busy=false;render()}
+      await ntAddPay(id,x.qy?{ngay:x.date,tien:ntN(x.cr),how:x.how,note:'Phiếu thu quỹ '+(x.doc||''),vcb:key}:{ngay:x.date,tien:ntN(x.cr),how:'CK',note:'Sao kê VCB'+(x.doc?' số CT '+x.doc:''),vcb:key},x.qy?'':x.sender||'');n++;s+=ntN(x.cr)}
+    st.msg=`Đã ghi thu ${n} giao dịch, ${hdM(s)} đ.`}catch(er){st.err=ntErr(er)}st.busy=false;render()}
 
 /* ---- Báo cáo, sổ quỹ ---- */
 function ntPays(B,y){const out=[];B.forEach(b=>(b.thu||[]).forEach(t=>{if(String(t.ngay||'').slice(0,4)===y)out.push({...t,b})}));return out.sort((a,b)=>String(a.ngay).localeCompare(String(b.ngay))||String(a.b.rTen).localeCompare(String(b.b.rTen)))}
@@ -21189,7 +21198,7 @@ async function qyBcXls(){const st=qyS(),dm=qyDm();if(!dm)return;const code=st.bk
    Kết chuyển quỹ (cô yêu cầu 05/12/2026): chỉ lần chuyển có Người nhận = Quỹ TM chính (TU_QTM) mới thành phiếu thu quỹ TM (Đã TT).
    Chuyển cho thủ quỹ TM (Nguyễn Thị Bảo Trâm) là tiền thủ quỹ giữ riêng; thủ quỹ nộp vào Quỹ TM chính thì quỹ TM mới tăng;
    phiếu kết chuyển tự hiện, cô sửa lý do, người nộp… thì ghi quyChi/kc_{id}; ẩn thì an:1, khôi phục được. */
-const QY_LOAI={thu:['Thu khác','Thu kết chuyển quỹ','Thu học phí','Thu tiền bán hàng','Rút tiền gửi về nhập quỹ'],chi:['Chi mua hàng','Chi lương, thưởng','Chi giao HP cho Hoài','Chi trả lại học phí','Chi khác','Chi kết chuyển quỹ','Nộp tiền vào ngân hàng']};
+const QY_LOAI={thu:['Thu khác','Thu kết chuyển quỹ','Thu học phí','Thu nhà trọ','Rút tiền gửi về nhập quỹ'],chi:['Chi mua hàng','Chi lương, thưởng','Chi giao HP cho Hoài','Chi trả lại học phí','Chi khác','Chi kết chuyển quỹ','Nộp tiền vào ngân hàng']};
 // Phiếu chi (cô yêu cầu 06/12/2026): Loại = Chi lương, thưởng thì Phân loại chi chỉ hiện các mục dưới đây (ghi pl = tên mục); loại khác lấy Phân loại chi ở Danh mục (pl = id)
 const QY_LT='Chi lương, thưởng',QY_PL_LUONG=['Lương tháng','Thưởng T13','Thưởng Tết','Thưởng lễ','Thưởng khác','BHXH','BHYT','Phí CĐ'];
 const qyPlNm=(dm,pl)=>pl?((dm.pl||[]).find(p=>p.id===pl)?.name||pl):'';
@@ -21219,7 +21228,7 @@ const QY_VF=['so','loaiPh','maDt','tenDt','nguoi','diaChi','nv','lyDo','kemTheo'
 function qyVouch(){const dm=qyDm(),C=qyChiAll(),B=tuBillsAll();if(!dm||C===undefined||B===undefined)return undefined;
   const H=qyHp(dm);if(!H)return undefined;const k=qyVouch.k||[];if(k[0]===C&&k[1]===B&&k[2]===dm.quy&&k[3]===H.Q.X.length&&k[4]===JSON.stringify(H.Q.X.map(x=>x.id+x.to+x.amt)))return qyVouch.v;
   const by=Object.fromEntries((C||[]).map(c=>[c.id,c])),dk=dm.ngayDk||QY_DK0,tq=H.tq,TQ=gvAb(tq);
-  const out=(C||[]).filter(c=>!c.id.startsWith('kc_')&&!c.id.startsWith('hp_')).map(c=>({...c,loai:c.loai||'chi',src:c.src||(c.dons?.length?'mua':'tay')}));
+  const out=(C||[]).filter(c=>!c.id.startsWith('kc_')&&!c.id.startsWith('hp_')).map(c=>({...c,loai:c.loai||'chi',src:c.src||(c.dons?.length?'mua':'tay'),...(c.loaiPh==='Thu tiền bán hàng'?{loaiPh:'Thu nhà trọ'}:{})}));// cô đổi tên loại phiếu 13/12/2026: Thu tiền bán hàng → Thu nhà trọ (phiếu cũ hiện theo tên mới)
   const ov=(v,o)=>{for(const f of QY_VF)if(o[f])v[f]=o[f];return v};
   const ln=(dg,tien,dt)=>[{dg,no:'1111',co:'',tien,dt}];
   // Kết chuyển theo giao dịch (kc2): phần thu thành phiếu thu Đã TT (kc_{id}), phần trả lại học phí (số âm) thành phiếu chi Đã TT (kc_{id}_c); dòng hạch toán theo ngày thu
