@@ -19775,7 +19775,8 @@ function ntRow(r,ym,B){const st=ntS(),id=ym+'_'+r.id,old=B.find(b=>b.id===id),cf
     base={ym,room:r.id,rTen:r.ten,khach:r.k?.ten||'',dC:nx(p?.dM,ntB(r.dien0)),dM:'',d2C:r.dien2?nx(p?.d2M,''):'',d2M:'',dG:r.dien!==''&&r.dien!=null?ntN(r.dien):cfg.dien,
       nC:nx(p?.nM,ntB(r.nuoc0)),nM:'',nG:r.nuoc!==''&&r.nuoc!=null?ntN(r.nuoc):cfg.nuoc,tu:ntDay(ym,10),den:ntDay(ntYmAdd(ym,1),10),nhaTien:ntN(r.gia),rac:r.rac===''||r.rac==null?cfg.rac:ntN(r.rac),
       lines:[],ngayPhieu:ym===hdToday().slice(0,7)?hdToday():ntDay(ym,9),note:'',thu:[]}}
-  const d=st.dr[id];return{id,r,saved:!!old,old,x:d?{...base,...d}:{...base},dirty:!!d}}
+  const d=st.dr[id],x=d?{...base,...d}:{...base};x.tu=ntDay(ym,10);x.den=ntDay(ntYmAdd(ym,1),10);   // cô dặn 13/12/2026: luôn từ 10 tháng này đến 10 tháng sau, mọi tháng
+  return{id,r,saved:!!old,old,x,dirty:!!d}}
 const NT_CSS=`<style>
 .ntp,.ntp input,.ntp select,.ntp button{font-size:12pt}
 .ntp .nt-h{font-size:12.5pt;font-weight:700;color:var(--ink)}
@@ -19923,12 +19924,12 @@ function ntVThang(R,B){const st=ntS(),ym=st.ym,L=ntMonthRows(R,B,ym),two=L.some(
 function ntVDet(L){const st=ntS(),o=L.find(v=>v.id===st.det);if(!o)return'';const x=o.x,c=ntCalc(x),p=st.pay||{};
   // Cô sắp xếp lại 13/12/2026: gọn 3 hàng thẳng cột (lưới 8 cột). Hàng 1 thu tiền, hàng 2 tiền phiếu và ngày, hàng 3 dán ảnh phiếu CK + Ghi, In phiếu, Copy gửi Zalo.
   // Họ tên người thuê lấy từ danh mục phòng (không sửa ở đây); tiền cọc khai ở tab Phòng và người thuê.
-  const D=(f,l)=>`<label>${l}<input type="date" id="ntD_${o.id}_${f}" data-ntd="${f}" value="${esc(x[f]??'')}"></label>`;
+  const D=(f,l)=>`<label>${l}<input type="date" value="${esc(x[f]??'')}" disabled title="Luôn từ ngày 10 tháng này đến ngày 10 tháng sau"></label>`;
   const M=(f,l)=>`<label>${l}<input class="n" id="ntD_${o.id}_${f}" data-ntd="${f}" data-ntm value="${esc(x[f]===''||x[f]==null?'':hdM(ntN(x[f])))}" inputmode="numeric"></label>`;
   const RO=(l,v,cl='')=>`<label>${l}<div class="ro ${cl}">${v}</div></label>`;
   const ok=o.saved&&!o.dirty;
   return`<section class="sheet stack ntdet"><div class="row" style="justify-content:space-between;gap:8px"><div class="nt-h">🧾 Phiếu thu tiền phòng ${esc(o.r.ten)} · ${esc(x.khach||'')} · ${ntYmTxt(st.ym)}${o.saved?'':' · <span style="color:#8a5a00">phiếu chưa ghi</span>'}</div><button class="btn sm" data-nt="detX">✕ Đóng</button></div>
-  <div class="ntd8"><label>Ngày thu<input type="date" id="ntP_ngay" data-ntp="ngay" value="${esc(p.ngay||hdToday())}"></label><label>Số tiền thu (đ)<input class="n" id="ntP_tien_${c.con}" data-ntp="tien" data-ntm value="${esc(p.tien??(c.con>0?hdM(c.con):''))}" inputmode="numeric" placeholder="Để trống nếu chưa thu"></label>
+  <div class="ntd8"><label>Ngày thu<input type="date" id="ntP_ngay" data-ntp="ngay" value="${esc(p.ngay||hdToday())}"></label><label>Số tiền thu<input class="n" id="ntP_tien_${c.con}" data-ntp="tien" data-ntm value="${esc(p.tien??(c.con>0?hdM(c.con):''))}" inputmode="numeric"></label>
     <label>Hình thức<select data-ntp="how"><option value="TM"${p.how!=='CK'?' selected':''}>Tiền mặt</option><option value="CK"${p.how==='CK'?' selected':''}>Chuyển khoản</option></select></label><label class="s3">Ghi chú<input id="ntP_note" data-ntp="note" value="${esc(p.note||'')}"></label>
     ${RO('Đã thu',hdM(c.da),'ok')}${RO('Còn lại',hdM(c.con),c.con>0?'no':'ok')}</div>
   <div class="ntd8">${M('nhaTien','Tiền phòng (đ)')}${RO(`Tiền điện (${hdM(c.kwh+c.kwh2)}kWh)`,hdM(c.td))}${RO(`Tiền nước (${hdM(c.m3)}khối)`,hdM(c.tn))}${M('rac','Tiền rác (đ)')}${RO('Tổng tiền (đ)',hdM(c.tong),'tt')}${D('tu','Từ ngày')}${D('den','Đến ngày')}${D('ngayPhieu','Ngày lập')}</div>
@@ -19944,7 +19945,7 @@ function ntVDet(L){const st=ntS(),o=L.find(v=>v.id===st.det);if(!o)return'';cons
 async function ntSaveRows(ids,extra){const st=ntS(),R=ntRooms()||[],B=ntBills()||[],b=S.db.batch(),now=new Date().toISOString();
   for(const id of ids){const r=R.find(o=>o.id===id.slice(8));if(!r)continue;const o=ntRow(r,id.slice(0,7),B),x={...o.x,...(extra?.[id]||{})};
     for(const f of ['dG','nG','nhaTien','rac'])x[f]=ntN(x[f]);for(const f of ['dC','dM','d2C','d2M','nC','nM'])x[f]=ntB(x[f]);
-    x.lines=(x.lines||[]).map(l=>({nd:String(l.nd||'').trim(),tien:ntN(l.tien)})).filter(l=>l.nd||l.tien);x.rTen=r.ten;x.khach=String(x.khach||r.k?.ten||'').trim();
+    x.lines=(x.lines||[]).map(l=>({nd:String(l.nd||'').trim(),tien:ntN(l.tien)})).filter(l=>l.nd||l.tien);x.tu=ntDay(x.ym,10);x.den=ntDay(ntYmAdd(x.ym,1),10);x.rTen=r.ten;x.khach=String(x.khach||r.k?.ten||'').trim();
     const c=ntCalc(x);b.set(S.db.collection('ntBills').doc(id),{...x,tong:c.tong,da:c.da,con:c.con,at:o.old?.at||now,upd:now,by:ntWho()})}
   await b.commit();ids.forEach(id=>delete st.dr[id]);return true}
 // Kết chuyển lần thu tiền phòng sang Quản lý quỹ → Thu tiền (cô yêu cầu 13/12/2026): 1 phiếu thu Đã TT loại “Thu nhà trọ”;
@@ -19952,7 +19953,7 @@ async function ntSaveRows(ids,extra){const st=ntS(),R=ntRooms()||[],B=ntBills()|
 async function ntQyPush(o,p){if(typeof qyDm!=='function'||typeof qyChiAll!=='function')return null;
   for(let i=0;i<30&&(qyDm()===undefined||qyChiAll()===undefined);i++)await new Promise(r=>setTimeout(r,100));const dm=qyDm();if(!dm)return null;
   const ck=p.how==='CK',quy=ck?((dm.quy.find(q=>q.code==='VCB')||dm.quy.find(q=>q.code!=='TM')||{}).code||'VCB'):'TM',ngay=p.ngay||hdToday(),tien=ntN(p.tien),W=tuWho(),at=new Date().toISOString();
-  const thuQuy=ck?gvAb('Đặng Thị Thu Hoài'):qyTqDef('TM'),nguoi=String(o.x.khach||o.r.k?.ten||'').trim(),lyDo=`Thu tiền phòng ${o.r.ten} tháng ${+o.x.ym.slice(5)}/${o.x.ym.slice(0,4)}${nguoi?' - '+nguoi:''}`;
+  const thuQuy=ck?gvAb('Đặng Thị Thu Hoài'):qyTqDef('TM'),nguoi=String(o.x.khach||o.r.k?.ten||'').trim(),lyDo=`Thu tiền nhà trọ tháng ${+o.x.ym.slice(5)}/${o.x.ym.slice(0,4)}${nguoi?' '+nguoi:''}`;
   const ref=S.db.collection('quyChi').doc(),so=qyVNo('thu',ngay);await ref.set({loai:'thu',src:'nt',nt:o.id,ntPay:p.id,so,ngay,ngayHt:ngay,quy,tien,loaiPh:'Thu nhà trọ',maDt:'',tenDt:nguoi,nguoi,thuQuy,
     lyDo,nd:lyDo,diaChi:'',nv:gvAb(qyMe()),kemTheo:p.att?.length?`${p.att.length} ảnh phiếu CK`:'',att:p.att||[],lines:[{dg:lyDo,no:qyTkQ(quy),co:'',tien,dt:nguoi}],tt:'da',ngayTT:ngay,...W,at,created:at});return{id:ref.id,so}}
 // Ảnh phiếu CK cô dán (Ctrl+V): lưu như tệp đính kèm của Quản lý quỹ (quyDm/att_{id}), lần thu và phiếu thu quỹ cùng giữ att:[{id,name,type,size}]
@@ -19964,7 +19965,7 @@ async function ntImgRead(f){let blob=f,type=f.type||'image/png';if(f.size>300*10
 async function ntAddPay(id,t,learn){const st=ntS(),r=(ntRooms()||[]).find(o=>o.id===id.slice(8));if(!r)return false;const o=ntRow(r,id.slice(0,7),ntBills()||[]);
   const p={id:Date.now().toString(36)+Math.random().toString(36).slice(2,5),by:ntWho(),at:new Date().toISOString(),...t};
   if(p.img){p.att=[await ntAttSave(p.img)]}delete p.img;
-  if(!String(p.vcb||'').startsWith('qy_')){try{const q=await ntQyPush(o,p);if(q){p.qy=q.id;p.qySo=q.so}}catch(er){console.warn('nt qy',er);toast('Đã ghi thu nhưng chưa kết chuyển được sang Quản lý quỹ: '+ntErr(er))}}
+  if(!String(p.vcb||'').startsWith('qy_')){try{const q=await ntQyPush(o,p);if(q){p.qy=q.id;p.qySo=q.so}else toast('Đã ghi lần thu nhưng chưa kết chuyển được sang phiếu thu Quản lý quỹ (chưa tải xong dữ liệu quỹ hoặc cô chưa có quyền Quản lý quỹ). Cô xóa lần thu rồi ghi lại sau khi tải lại trang.')}catch(er){console.warn('nt qy',er);toast('Đã ghi thu nhưng chưa kết chuyển được sang Quản lý quỹ: '+ntErr(er))}}
   await ntSaveRows([id],{[id]:{thu:[...(o.x.thu||[]),p]}});
   if(learn&&r.k){const ck=r.k.ck||[];if(!ck.some(v=>vcbF(v)===vcbF(learn)))await S.db.collection('ntRooms').doc(r.id).update({'k.ck':[...ck,learn]})}return true}
 async function ntPayOk(){const st=ntS(),id=st.det,p=st.pay||{};if(!id||st.busy)return;const L=ntMonthRows(ntRooms()||[],ntBills()||[],st.ym),o=L.find(v=>v.id===id);if(!o)return;
@@ -19997,7 +19998,7 @@ function ntSlip(b){const cfg=ntCfg(),R=ntRooms()||[];{const c=ntCalc(b),r=R.find
     const dien=(lbl,a,m,kwh)=>L.push([++k,lbl,ntB(a)===''?'':hdM(a),ntB(m)===''?'':hdM(m),hdM(kwh),hdM(b.dG),hdM(kwh*ntN(b.dG))]);
     if(b.d2C!==''&&b.d2C!=null){dien('Tiền điện đồng hồ 1',b.dC,b.dM,c.kwh);dien('Tiền điện đồng hồ 2',b.d2C,b.d2M,c.kwh2)}else dien('Tiền điện',b.dC,b.dM,c.kwh);
     L.push([++k,'Tiền nước',ntB(b.nC)===''?'':hdM(b.nC),ntB(b.nM)===''?'':hdM(b.nM),hdM(c.m3),hdM(b.nG),hdM(c.tn)]);
-    if(ntN(b.nhaTien))L.push([++k,'Tiền nhà từ ngày',hdD(b.tu),hdD(b.den),'','',hdM(b.nhaTien)]);
+    if(ntN(b.nhaTien))L.push([++k,'Tiền nhà từ ngày',hdD(ntDay(b.ym,10)),hdD(ntDay(ntYmAdd(b.ym,1),10)),'','',hdM(b.nhaTien)]);
     L.push([++k,'Tiền rác','','','','',ntN(b.rac)?hdM(b.rac):'Đơn vị rác thu trực tiếp']);
     (b.lines||[]).forEach(l=>L.push([++k,l.nd,'','','','',(ntN(l.tien)<0?'-':'')+hdM(Math.abs(ntN(l.tien)))]));
     return`<div class="pt"><h1>Phiếu thu tiền phòng trọ</h1><div class="hd"><span>Tháng: <b>${+b.ym.slice(5)}/${b.ym.slice(0,4)}</b></span><span>Phòng số: <b>${esc(r.ten||b.rTen||'')}${b.khach?' · '+esc(b.khach):''}</b></span></div>
@@ -20156,7 +20157,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-nt]'
   if(a==='attV'){const bl=(ntBills()||[]).find(v=>v.id===b.dataset.id),t=bl?.thu?.find(v=>v.id===b.dataset.t),at=t?.att?.[+b.dataset.i];if(at)qyAttOpen(at);return}
   if(a==='zaloSel'){const id=st.sel||st.det;if(!id){toast('Cô bấm chọn một dòng (một phòng) trước');return}const o=ntMonthRows(R,ntBills()||[],st.ym).find(v=>v.id===id);if(!o?.saved||o.dirty){toast('Phiếu phòng này chưa ghi, cô bấm Lập phiếu trước');return}ntZalo(id);return}
   if(a==='vcbBo'){const k=b.dataset.k;if(st.confirm!=='bo'+k){st.confirm='bo'+k;render();return}st.confirm=null;const V=ntVcbRows(st.ym,ntMonthRows(R,ntBills()||[],st.ym)),o=V?.rows.find(v=>v.x.key===k);
-    try{const bo={...(ntCfg().bo||{})};bo[k]={at:new Date().toISOString(),by:ntWho(),cr:ntN(o?.x.cr),date:o?.x.date||'',nd:String(o?.x.nd||'').slice(0,200)};await S.db.doc('ntCfg/main').set({bo},{merge:true});st.msg='Đã xóa giao dịch khỏi danh sách tiền nhà trọ (không ảnh hưởng sao kê, Thu học phí).'}catch(er){st.err=ntErr(er)}render();return}
+    try{const bo={...(ntCfg().bo||{})};bo[k]={at:new Date().toISOString(),by:ntWho(),cr:ntN(o?.x.cr),date:o?.x.date||'',nd:String(o?.x.nd||'').slice(0,200)};await S.db.doc('ntCfg/main').set({bo},{merge:true});st.msg=''}catch(er){st.err=ntErr(er)}render();return}
   if(a==='vcbBoUndo'){const k=b.dataset.k;try{const bo={...(ntCfg().bo||{})};delete bo[k];await S.db.doc('ntCfg/main').set({...ntCfg(),bo,upd:new Date().toISOString(),by:ntWho()});st.msg='Đã khôi phục giao dịch.'}catch(er){st.err=ntErr(er)}render();return}
   if(a==='vcbBoShow'){st.showBo=!st.showBo;render();return}
   if(a==='detSel'||a==='printSel'){const id=st.sel||st.det;if(!id){toast('Cô bấm chọn một dòng (một phòng) trước');return}
