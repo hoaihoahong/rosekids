@@ -9567,7 +9567,7 @@ async function rkXlsx(sheets,file,opt){if(!await needLib('jszip')||!window.JSZip
         return typeof v==='number'&&isFinite(v)&&t!=='s'?`<c r="${ref}" s="${s}"><v>${v}</v></c>`:`<c r="${ref}" s="${s}" t="inlineStr"><is><t xml:space="preserve">${x(v)}</t></is></c>`}).join('')}</row>`}).join('')}</sheetData>
 ${sh.merges?.length?`<mergeCells count="${sh.merges.length}">${sh.merges.map(([a,b,c,d])=>`<mergeCell ref="${cn(b)}${a+1}:${cn(d)}${c+1}"/>`).join('')}</mergeCells>`:''}<printOptions horizontalCentered="1"/><pageMargins left="0.28" right="0.28" top="0.4" bottom="0.4" header="0.2" footer="0.2"/><pageSetup paperSize="9" orientation="${sh.landscape?'landscape':'portrait'}" fitToWidth="1" fitToHeight="${sh.onePage?1:0}"/></worksheet>`};
   const xmls=sheets.map(sheetXml);
-  const F=(b,sz,i,c)=>`<font>${b?'<b/>':''}${i?'<i/>':''}<sz val="${sz}"/><color rgb="${c||'FF000000'}"/><name val="${x(opt?.font||'Tahoma')}"/><family val="${opt?.font?1:2}"/></font>`,BD='<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>';
+  const F=(b,sz,i,c)=>`<font>${b?'<b/>':''}${i?'<i/>':''}<sz val="${sz+(+opt?.plus||0)}"/><color rgb="${c||'FF000000'}"/><name val="${x(opt?.font||'Tahoma')}"/><family val="${opt?.font?1:2}"/></font>`,BD='<border><left style="thin"><color auto="1"/></left><right style="thin"><color auto="1"/></right><top style="thin"><color auto="1"/></top><bottom style="thin"><color auto="1"/></bottom><diagonal/></border>';
   const styles=`<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">${nfs.length?`<numFmts count="${nfs.length}">${nfs.map((c,i)=>`<numFmt numFmtId="${164+i}" formatCode="${x(c)}"/>`).join('')}</numFmts>`:''}
 <fonts count="16">${F(0,8)}${F(1,8)}${F(1,12)}${F(0,9)}${F(0,8,1)}${F(0,11)}${F(1,12)}${F(1,15)}${F(0,12,1)}${F(1,8,0,'FFFFFFFF')}${F(1,12,0,'FFFF0000')}${F(0,12)}${F(1,18)}${F(1,12,1)}${F(1,18,0,'FFFF0000')}${F(1,15,0,'FFFF0000')}</fonts><fills count="7"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFAFEEEE"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE4C4"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF5D4037"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFFF00"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FF99CC00"/><bgColor indexed="64"/></patternFill></fill></fills>
 <borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border>${BD}</borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="${XF.length}">${XF.map(([fo,fi,bd,fmt,h,v,w])=>`<xf numFmtId="${fmt}" fontId="${fo}" fillId="${fi}" borderId="${bd}" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyNumberFormat="1" applyAlignment="1"><alignment horizontal="${h}" vertical="${v}"${w?' wrapText="1"':''}/></xf>`).join('')}</cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>`;
@@ -19752,6 +19752,14 @@ const ntErr=e=>e?.code==='permission-denied'?'Firebase chưa cho ghi dữ liệu
 const ntColl=new Intl.Collator('vi',{numeric:true,sensitivity:'base'});
 const ntSortR=(a,b)=>(ntN(a.so)||999)-(ntN(b.so)||999)||ntColl.compare(a.khu||'',b.khu||'')||ntColl.compare(a.ten||'',b.ten||'');
 const ntYmTxt=ym=>`tháng ${+ym.slice(5)}/${ym.slice(0,4)}`;
+// Excel nhà trọ (cô dặn 13/12/2026): Times New Roman, chữ to hơn 4pt, in ngang vừa 1 trang; vẫn qua hàm định dạng chung rkXlsx
+// Cột tự giãn theo chữ, số dài nhất (không còn ######), các dòng bảng cao 20 như cô dặn
+function ntXls(sh,file){const n=sh.rows.length,h=sh.h||[],top=new Set((sh.merges||[]).filter(m=>m[0]===m[2]&&m[3]>m[1]).map(m=>m[0]));
+  sh.h=Array.from({length:n},(_,i)=>i<2?Math.round((h[i]||20)*1.3):Math.max(20,h[i]&&i===2?Math.round(h[i]*1.2):20));
+  const txt=v=>{v=v&&typeof v==='object'&&!(v instanceof Date)?v.v:v;return typeof v==='number'?Math.round(v).toLocaleString('en-US'):String(v??'')};
+  const W=(sh.widths||[]).slice();sh.rows.forEach((r,i)=>{if(top.has(i))return;r.forEach((v,c)=>{const L=Math.max(...txt(v).split('\n').map(t=>t.length));const w=Math.min(60,L*1.25+3);if(!(W[c]>=w))W[c]=w})});
+  sh.widths=W.map(w=>Math.round((w||8)*10)/10);
+  sh.landscape=true;sh.onePage=true;return rkXlsx([sh],file,{font:'Times New Roman',plus:4})}
 const ntYmAdd=(ym,n)=>{const d=new Date(+ym.slice(0,4),+ym.slice(5)-1+n,1);return`${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`};
 const ntDay=(ym,d)=>{const L=new Date(+ym.slice(0,4),+ym.slice(5),0).getDate();return ym+'-'+String(Math.min(L,Math.max(1,+d||10))).padStart(2,'0')};
 const ntHow=h=>h==='CK'?'Chuyển khoản':h==='TM'?'Tiền mặt':'Không rõ';
@@ -19781,7 +19789,9 @@ const NT_CSS=`<style>
 .nttb{font-size:12pt;color:var(--ink)}.nttb th{font-weight:700;vertical-align:middle;white-space:nowrap;background:#efe6f6}
 .nttb td{vertical-align:middle}.nttb td.n,.nttb th.n{text-align:right;white-space:nowrap}
 .nttb input.ni{width:84px;text-align:right;padding:4px 6px;font-weight:600;box-sizing:border-box}.nttb input.ni.w{width:112px}.nttb input.nt{width:100%;min-width:140px;padding:4px 6px;box-sizing:border-box}
-.nttb tr.dirty td{background:#fff8e1}.nttb input.miss{border:2px solid #e0a100;background:#fffbe6}.nttb tr.sel td{background:#f3ecfa}.nttb .tg{display:inline-block;padding:1px 10px;border-radius:999px;font-weight:700;font-size:11pt;white-space:nowrap}
+.nttb tr.dirty td{background:#fff8e1}.nttb input.ni{border:0;background:transparent;box-shadow:none;outline:0;padding:4px 6px;border-radius:4px}.nttb input.ni:focus{background:#fff;box-shadow:0 0 0 2px #7a4f9e}
+.nttb input.ni.miss{background:#ffe0a8}.nttb tbody tr[data-ntrow]{cursor:pointer}.nttb tbody tr[data-ntrow]:hover td{background:#f3ecfa}.nttb tbody tr.sel td,.nttb tbody tr.sel:hover td{background:#e4d3f3!important}
+.ntp select.nt-ym{font-size:15pt;font-weight:700;background:#fff8d6;border:1px solid #e0c060;padding:6px 10px}.nttb tr.sel td{background:#f3ecfa}.nttb .tg{display:inline-block;padding:1px 10px;border-radius:999px;font-weight:700;font-size:11pt;white-space:nowrap}
 .nttb .tg.on{background:#e3f6ea;color:#1b7a3d}.nttb .tg.off{background:#eee;color:#555}.nttb .tg.gan{background:#fff3cd;color:#8a5a00}.nttb .tg.het,.nttb .tg.no{background:#fde8e8;color:#c62828}
 .nttb td.con{color:#c62828;font-weight:700}.nttb td.da{color:#1b7a3d;font-weight:700}.nttb td.tong{font-weight:700}
 .nttb tfoot td{background:var(--sun-soft);font-weight:700}.nttb .act{display:flex;gap:4px;white-space:nowrap}.nttb .act .btn{padding:3px 10px;font-size:11pt;margin:0}
@@ -19816,10 +19826,10 @@ function ntVPhong(R,B){const st=ntS(),cfg=ntCfg(),ed=!!st.ed,F=ntFltR(R),on=R.fi
     <label class="w2">Tài khoản in trên phiếu<input data-ntc="tk" value="${esc(cfg.tk)}"></label><label>Điện thoại liên hệ<input data-ntc="dt" value="${esc(cfg.dt)}"></label>
     <label class="w2">Câu nhắc hạn nộp<input data-ntc="han" value="${esc(cfg.han)}"></label><label>Nơi ký phiếu<input data-ntc="noi" value="${esc(cfg.noi)}"></label><label>Chủ nhà (ký tên)<input data-ntc="chu" value="${esc(cfg.chu)}"></label></div>
     <p class="small muted" style="margin:6px 0 0">Đổi xong là tự lưu. Phòng nào giá khác thì ghi riêng ở phòng đó. Phiếu tháng đã ghi giữ nguyên đơn giá cũ.</p></details>`;
-  const R1=(r,i)=>{const k=r.k||{},h=ntHan(k),rent=!!k.ten,nb=B.filter(b=>b.room===r.id).length;return`<tr><td>${i+1}</td><td><b>${esc(r.ten)}</b></td><td>${esc(r.khu||'')}</td>
+  const R1=(r,i)=>{const k=r.k||{},h=ntHan(k),rent=!!k.ten,nb=B.filter(b=>b.room===r.id).length;return`<tr><td>${i+1}</td><td><b>${esc(r.ten)}</b></td>
     <td>${rent?'<span class="tg on">Đang thuê</span>':'<span class="tg off">Trống</span>'}</td><td>${esc(k.ten||'')}</td><td>${esc(k.sdt||'')}</td>
     <td>${hdD(k.vao)}</td><td>${k.hdDen?`<span class="tg ${h||'on'}" title="${h==='het'?'Đã hết hạn hợp đồng':h==='gan'?'Còn dưới 30 ngày':''}">${hdD(k.hdDen)}</span>`:''}</td>
-    <td class="n">${hdM(r.gia)}</td><td class="n">${r.rac?hdM(r.rac):'ĐV rác thu'}</td><td class="n">${rent&&k.coc?hdM(k.coc):''}</td><td>${r.dien2?'2 đồng hồ':''}</td><td>${esc((k.ck||[]).join(', '))}</td><td>${esc(r.note||'')}</td><td class="n">${nb||''}</td>
+    <td class="n">${hdM(r.gia)}</td><td class="n">${r.rac?hdM(r.rac):'ĐV rác thu'}</td><td class="n">${rent&&k.coc?hdM(k.coc):''}</td><td>${r.dien2?'2 đồng hồ':''}</td><td>${esc((k.ck||[]).join(', '))}</td><td class="n">${nb||''}</td>
     <td><div class="act"><button class="btn sm" data-nt="edit" data-id="${esc(r.id)}" ${ed?'disabled':''}>Sửa</button>${rent?`<button class="btn sm" data-nt="tra" data-id="${esc(r.id)}" ${ed?'disabled':''}>Trả phòng</button>`:`<button class="btn sm" data-nt="thue" data-id="${esc(r.id)}" ${ed?'disabled':''}>Cho thuê</button>`}<button class="btn sm b-del" data-nt="del" data-id="${esc(r.id)}" ${ed?'disabled':''}>${st.confirm===r.id?'Xóa?':'Xóa'}</button></div></td></tr>`};
   return`${ntVImp(R,B)}${ntVForm(R)}${ntVTra(R)}<div class="nt-kpi"><div><span>🏠 Tổng số phòng</span><b>${R.length}</b></div><div class="ok"><span>Đang thuê</span><b>${on.length}</b></div><div class="tr"><span>Phòng trống</span><b>${R.length-on.length}</b></div>
     <div><span>Tiền nhà mỗi tháng (đang thuê)</span><b>${hdM(on.reduce((s,r)=>s+ntN(r.gia),0))}</b></div>${han.length?`<div class="no"><span>⏰ Hợp đồng hết hạn, sắp hết hạn</span><b>${han.length}</b></div>`:''}</div>
@@ -19828,13 +19838,13 @@ function ntVPhong(R,B){const st=ntS(),cfg=ntCfg(),ed=!!st.ed,F=ntFltR(R),on=R.fi
     <input id="ntQ" placeholder="🔎 Tìm phòng, người thuê, SĐT, CCCD…" value="${esc(st.q)}" style="flex:1;min-width:240px">
     <select data-ntsel="tt"><option value="">Mọi phòng</option><option value="on"${st.tt==='on'?' selected':''}>Đang thuê</option><option value="off"${st.tt==='off'?' selected':''}>Phòng trống</option></select>
     <button class="btn c-xls" data-nt="xlsPhong" ${F.length?'':'disabled'}>📊 Xuất Excel</button>${isHT()?`<button class="btn" data-nt="imp" title="Nạp phòng, phiếu thu các tháng từ file dữ liệu (.json) chuyển từ file Excel nhà trọ cũ">📥 Nạp dữ liệu từ file</button><input type="file" id="ntImpF" accept=".json,application/json" hidden>`:''}</div>
-  ${F.length?`<div class="tablewrap"><table class="nttb"><thead><tr><th>STT</th><th>Phòng</th><th>Dãy, khu</th><th>Trạng thái</th><th>Họ tên người thuê</th><th>Điện thoại</th><th>Ngày vào</th><th>Hạn hợp đồng</th><th class="n">Tiền nhà</th><th class="n">Tiền rác</th><th class="n">Tiền cọc</th><th>Đồng hồ điện</th><th>Tên chuyển khoản</th><th>Ghi chú</th><th class="n">Số phiếu</th><th>Thao tác</th></tr></thead>
+  ${F.length?`<div class="tablewrap"><table class="nttb"><thead><tr><th>STT</th><th>Phòng</th><th>Trạng thái</th><th>Họ tên người thuê</th><th>Điện thoại</th><th>Ngày vào</th><th>Hạn hợp đồng</th><th class="n">Tiền nhà</th><th class="n">Tiền rác</th><th class="n">Tiền cọc</th><th>Đồng hồ điện</th><th>Tên chuyển khoản</th><th class="n">Số phiếu</th><th>Thao tác</th></tr></thead>
     <tbody>${F.map(R1).join('')}</tbody></table></div>`:`<div class="empty">${R.length?'Không có phòng nào khớp bộ lọc.':'Chưa có phòng nào. Bấm “Thêm phòng”, hoặc “Nạp dữ liệu từ file” để nạp dữ liệu từ file Excel nhà trọ cũ.'}</div>`}</section>`}
 function ntVForm(R){const st=ntS(),e=st.ed;if(!e)return'';const x=e.x,k=x.k||{},cfg=ntCfg();
   const I=(f,l,o='')=>`<label class="${o.includes('w2')?'w2':''}">${l}<input data-ntf="${f}" value="${esc(f.startsWith('k.')?k[f.slice(2)]??'':x[f]??'')}" ${o.replace('w2','')}></label>`;
   const M=(f,l,ph='')=>I(f,l,`class="n" data-ntm inputmode="numeric" placeholder="${ph}"`);const cu=(x.cu||[]).slice().reverse();
   return`<section class="sheet stack" style="border:2px solid #7a4f9e"><div class="nt-h">${e.id?(e.thue?'🔑 Cho thuê phòng ':'✏️ Sửa phòng ')+esc(x.ten):'➕ Thêm phòng'}</div>
-  ${e.thue?'':`<div class="nt-sec">Phòng</div><div class="ntf">${I('ten','Tên phòng','placeholder="Ví dụ: P1"')}${I('so','Thứ tự','class="n" inputmode="numeric"')}${I('khu','Dãy, khu (nếu có)')}${M('gia','Tiền nhà mỗi tháng (đ)')}${M('rac','Tiền rác mỗi tháng (đ)','0 = đơn vị rác thu')}
+  ${e.thue?'':`<div class="nt-sec">Phòng</div><div class="ntf">${I('ten','Tên phòng','placeholder="Ví dụ: P1"')}${I('so','Thứ tự','class="n" inputmode="numeric"')}${M('gia','Tiền nhà mỗi tháng (đ)')}${M('rac','Tiền rác mỗi tháng (đ)','0 = đơn vị rác thu')}
     ${I('ngay','Ngày thu hằng tháng','class="n" inputmode="numeric" placeholder="10"')}${M('dien','Giá điện riêng (đ/kWh)','Mặc định '+hdM(cfg.dien))}${M('nuoc','Giá nước riêng (đ/khối)','Mặc định '+hdM(cfg.nuoc))}
     <label class="ck"><input type="checkbox" data-ntf="dien2" ${x.dien2?'checked':''}> Có 2 đồng hồ điện</label>${I('note','Ghi chú','w2')}</div>`}
   <div class="nt-sec">Người đang thuê ${e.thue?'':'<span class="small muted" style="font-weight:400">(để trống Họ tên nếu phòng đang trống)</span>'}</div><div class="ntf">${I('k.ten','Họ tên người thuê')}${I('k.sdt','Điện thoại','inputmode="tel"')}${I('k.cccd','Số CCCD')}${I('k.que','Quê quán, thường trú')}
@@ -19856,16 +19866,20 @@ async function ntSaveRoom(){const st=ntS(),e=st.ed;if(!e||st.busy)return;const x
   if(k.ckTxt!=null)k.ck=[...new Set(String(k.ckTxt).split(/[,;\n]/).map(v=>v.trim()).filter(Boolean))];delete k.ckTxt;k.ck=k.ck||[];
   x.k=k.ten?k:null;delete x.id;st.busy=true;render();
   try{const ref=e.id?S.db.collection('ntRooms').doc(e.id):S.db.collection('ntRooms').doc();await ref.set({...x,at:x.at||new Date().toISOString(),upd:new Date().toISOString(),by:ntWho()});
+    // Họ tên người thuê một nguồn: đổi tên ở đây thì các phiếu của người này (tháng hiện tại trở đi, hoặc còn nợ) đổi theo
+    const o0=e.id&&R.find(r=>r.id===e.id),old=String(o0?.k?.ten||'').trim();
+    if(old&&x.k&&x.k.ten!==old){const t0=hdToday().slice(0,7),U=(ntBills()||[]).filter(b=>b.room===e.id&&String(b.khach||'').trim()===old&&(b.ym>=t0||ntN(b.con)>0));
+      for(let i=0;i<U.length;i+=400){const bt=S.db.batch();U.slice(i,i+400).forEach(b=>bt.update(S.db.collection('ntBills').doc(b.id),{khach:x.k.ten}));await bt.commit()}}
     st.msg=`Đã ghi phòng ${x.ten}${x.k?' · người thuê '+x.k.ten:''}.`;st.ed=null}catch(er){e.err=ntErr(er)}st.busy=false;render()}
 async function ntTraOk(){const st=ntS(),t=st.tra;if(!t||st.busy)return;const r=(ntRooms()||[]).find(o=>o.id===t.id);if(!r?.k)return;if(!t.ra){toast('Cô chọn ngày trả phòng');return}
   st.busy=true;render();try{await S.db.collection('ntRooms').doc(r.id).update({k:null,cu:[...(r.cu||[]),{...r.k,ra:t.ra,raNote:String(t.raNote||'').trim()}],upd:new Date().toISOString(),by:ntWho()});
     st.msg=`Đã ghi ${r.k.ten} trả phòng ${r.ten} ngày ${hdD(t.ra)}.`;st.tra=null}catch(er){st.err=ntErr(er)}st.busy=false;render()}
 async function ntXlsPhong(){const cfg=ntCfg(),F=ntFltR(ntRooms()||[]);
-  const H=['STT','Phòng','Dãy, khu','Trạng thái','Họ tên người thuê','Điện thoại','CCCD','Ngày vào','Hạn hợp đồng','Tiền nhà','Tiền rác','Tiền cọc','Đồng hồ điện','Ghi chú'],n=H.length;
+  const H=['STT','Phòng','Trạng thái','Họ tên người thuê','Điện thoại','CCCD','Ngày vào','Hạn hợp đồng','Tiền nhà','Tiền rác','Tiền cọc','Đồng hồ điện','Ghi chú'],n=H.length;
   const rows=[[`DANH SÁCH PHÒNG VÀ NGƯỜI THUÊ · ${String(cfg.ten||'NHÀ TRỌ').toUpperCase()}`],[`Xuất ngày ${hdD(hdToday())}`],H],sty=[2,15,4];
-  F.forEach((r,i)=>{const k=r.k||{};rows.push([i+1,r.ten,r.khu||'',k.ten?'Đang thuê':'Trống',k.ten||'',k.sdt||'',k.cccd||'',hdD(k.vao),hdD(k.hdDen),ntN(r.gia),r.rac?ntN(r.rac):'ĐV rác thu',k.ten?ntN(k.coc):'',r.dien2?'2 đồng hồ':'',r.note||'']);sty.push([7,7,8,7,8,8,8,7,7,10,10,10,7,8])});
-  rows.push(['','Tổng cộng','','','','','','','',F.reduce((s,r)=>s+ntN(r.gia),0),F.reduce((s,r)=>s+ntN(r.rac),0),F.reduce((s,r)=>s+(r.k?.ten?ntN(r.k.coc):0),0),'','']);sty.push([11,11,11,11,11,11,11,11,11,12,12,12,11,11]);
-  await rkXlsx([{name:'Phong',rows,sty,merges:[[0,0,0,n-1],[1,0,1,n-1]],widths:[6,9,12,11,24,13,15,11,12,13,12,13,12,26],h:[26,18,30],landscape:true,freeze:3,printRows:[2,2]}],`NhaTro_DanhSachPhong_${hdToday()}.xlsx`)}
+  F.forEach((r,i)=>{const k=r.k||{};rows.push([i+1,r.ten,k.ten?'Đang thuê':'Trống',k.ten||'',k.sdt||'',k.cccd||'',hdD(k.vao),hdD(k.hdDen),ntN(r.gia),r.rac?ntN(r.rac):'ĐV rác thu',k.ten?ntN(k.coc):'',r.dien2?'2 đồng hồ':'',r.note||'']);sty.push([7,7,7,8,8,8,7,7,10,10,10,7,8])});
+  rows.push(['','Tổng cộng','','','','','','',F.reduce((s,r)=>s+ntN(r.gia),0),F.reduce((s,r)=>s+ntN(r.rac),0),F.reduce((s,r)=>s+(r.k?.ten?ntN(r.k.coc):0),0),'','']);sty.push([11,11,11,11,11,11,11,11,12,12,12,11,11]);
+  await ntXls({name:'Phong',rows,sty,merges:[[0,0,0,n-1],[1,0,1,n-1]],widths:[6,9,11,24,13,15,11,12,13,12,13,12,26],h:[26,18,30],landscape:true,freeze:3,printRows:[2,2]},`NhaTro_DanhSachPhong_${hdToday()}.xlsx`)}
 // Nạp dữ liệu từ file .json (chuyển từ file Excel nhà trọ cũ): xem trước rồi mới ghi
 function ntVImp(R,B){const st=ntS(),m=st.imp;if(!m)return'';const old=new Set(B.map(b=>b.id)),ro=new Set(R.map(r=>r.id)),ow=m.bills.filter(b=>old.has(b.id)).length,owR=m.rooms.filter(r=>ro.has(r.id)).length;
   const ys=[...new Set(m.bills.map(b=>b.ym))].sort(),nT=m.bills.filter(b=>!(b.thu||[]).length).length;
@@ -19886,20 +19900,19 @@ function ntVThang(R,B){const st=ntS(),ym=st.ym,L=ntMonthRows(R,B,ym),two=L.some(
   const t0=hdToday().slice(0,7),ms=[...new Set([ntYmAdd(t0,1),t0,ym,...B.map(b=>b.ym)])].sort().reverse();
   const tot=L.reduce((a,o)=>{const c=ntCalc(o.x);a.tong+=c.tong;a.da+=c.da;a.con+=c.con;a.td+=c.td;a.tn+=c.tn;a.nha+=ntN(o.x.nhaTien);a.rac+=ntN(o.x.rac);a.kh+=c.kh;return a},{tong:0,da:0,con:0,td:0,tn:0,nha:0,rac:0,kh:0}),nd=L.filter(o=>o.dirty||!o.saved).length;
   const inp=(o,f,w='')=>{const v=o.x[f],m=['nhaTien','rac','dG','nG'].includes(f),ms=!o.saved&&(f==='dM'||f==='nM')&&(v===''||v==null)?' miss':'';return`<input class="ni ${w}${ms}" id="ntI_${o.id}_${f}" data-ntr="${esc(o.id)}" data-f="${f}" ${m?'data-ntm':''} value="${esc(v===''||v==null?'':m?hdM(v):v)}" inputmode="numeric">`};
-  const R1=(o,i)=>{const c=ntCalc(o.x),x=o.x,P=x.thu||[],last=P[P.length-1];return`<tr class="${o.dirty?'dirty':st.det===o.id?'sel':''}"><td>${i+1}</td><td><b>${esc(o.r.ten)}</b></td><td>${esc(x.khach||o.r.k?.ten||'')}</td>
+  const R1=(o,i)=>{const c=ntCalc(o.x),x=o.x,P=x.thu||[],last=P[P.length-1];return`<tr data-ntrow="${esc(o.id)}" class="${o.dirty?'dirty':''}${(st.sel||st.det)===o.id?' sel':''}"><td>${i+1}</td><td><b>${esc(o.r.ten)}</b></td><td>${esc(x.khach||o.r.k?.ten||'')}</td>
     <td class="n">${inp(o,'dC')}</td><td class="n">${inp(o,'dM')}</td>${two?(o.r.dien2||x.d2C!==''&&x.d2C!=null?`<td class="n">${inp(o,'d2C')}</td><td class="n">${inp(o,'d2M')}</td>`:'<td></td><td></td>'):''}<td class="n">${hdM(c.kwh+c.kwh2)}</td><td class="n">${hdM(c.td)}</td>
     <td class="n">${inp(o,'nC')}</td><td class="n">${inp(o,'nM')}</td><td class="n">${hdM(c.m3)}</td><td class="n">${hdM(c.tn)}</td>
-    <td class="n">${inp(o,'nhaTien','w')}</td><td class="n">${inp(o,'rac')}</td><td class="n" title="${esc((x.lines||[]).map(l=>l.nd+': '+hdM(l.tien)).join('\n'))}">${c.kh?hdM(c.kh):''}</td>
+    <td class="n">${inp(o,'nhaTien','w')}</td><td class="n">${inp(o,'rac')}</td>
     <td class="n tong">${hdM(c.tong)}</td><td class="n da">${c.da?hdM(c.da):''}</td><td class="n ${c.con>0?'con':''}">${hdM(c.con)}</td>
-    <td>${last?`${esc(ntHow(last.how))} ${hdD(last.ngay)}${P.length>1?` (+${P.length-1})`:''}`:''}</td>
-    <td><div class="act"><button class="btn sm pri" data-nt="det" data-id="${esc(o.id)}">${c.con>0&&o.saved?'💵 Thu tiền':'Chi tiết'}</button><button class="btn sm" data-nt="print" data-id="${esc(o.id)}" title="In phiếu thu tiền phòng">🖨</button></div></td></tr>`};
+    <td title="${esc(P.map(t=>hdD(t.ngay)+' · '+ntHow(t.how)+' · '+hdM(t.tien)).join('\n'))}">${P.map(t=>hdD(t.ngay)).join(', ')}</td></tr>`};
   return`${ntVDet(L)}<div class="nt-kpi"><div><span>Tổng phải thu ${ntYmTxt(ym)}</span><b>${hdM(tot.tong)}</b></div><div class="ok"><span>Đã thu</span><b>${hdM(tot.da)}</b></div><div class="no"><span>Còn phải thu</span><b>${hdM(tot.con)}</b></div><div><span>Tiền nhà · điện · nước</span><b style="font-size:14pt">${hdM(tot.nha)} · ${hdM(tot.td)} · ${hdM(tot.tn)}</b></div></div>
-  <section class="sheet stack"><div class="nt-bar"><span class="nt-h">📅 Tháng</span><select data-ntsel="ym">${ms.map(m=>`<option value="${m}"${m===ym?' selected':''}>${ntYmTxt(m)}</option>`).join('')}</select>
+  <section class="sheet stack"><div class="nt-bar"><span class="nt-h">📅 Tháng</span><select data-ntsel="ym" class="nt-ym">${ms.map(m=>`<option value="${m}"${m===ym?' selected':''}>Tháng ${+m.slice(5)}/${m.slice(0,4)}</option>`).join('')}</select>
     <button class="btn pri" data-nt="saveM" ${st.busy||!nd?'disabled':''}>🧮 ${st.confirm==='lap'?'Vẫn lập phiếu':'Lập phiếu'}${nd?` (${nd} phòng)`:''}</button>${Object.keys(st.dr).some(id=>id.startsWith(ym+'_'))?'<button class="btn" data-nt="undoM">Bỏ phần đang sửa</button>':''}
-    <span style="flex:1"></span><button class="btn" data-nt="printAll" ${L.some(o=>o.saved)?'':'disabled'}>🖨 In tất cả phiếu</button><button class="btn c-xls" data-nt="xlsThang" ${L.length?'':'disabled'}>📊 Xuất Excel</button></div>
-  <p class="small muted" style="margin:0">Mỗi dòng là một phiếu thu tiền phòng tháng ${+ym.slice(5)}. Tháng mới: tiền nhà mặc định từ ngày 10 tháng này đến ngày 10 tháng sau, số cũ lấy số mới của tháng trước, ô Điện mới, Nước mới để trống (viền cam) cho cô nhập. Nhập xong bấm “Lập phiếu”: app tính tiền điện, nước, tổng tiền và ghi phiếu. Dòng tô vàng là chưa ghi. Bấm “Thu tiền / Chi tiết” để ghi lần thu, sửa ngày tiền nhà và in phiếu. Tiền cọc khai ở tab Phòng và người thuê.</p>
-  ${L.length?`<div class="tablewrap"><table class="nttb"><thead><tr><th>STT</th><th>Phòng</th><th>Họ tên người thuê</th><th class="n">Điện cũ</th><th class="n">Điện mới</th>${two?'<th class="n">ĐH2 cũ</th><th class="n">ĐH2 mới</th>':''}<th class="n">Số kWh</th><th class="n">Tiền điện</th><th class="n">Nước cũ</th><th class="n">Nước mới</th><th class="n">Số khối</th><th class="n">Tiền nước</th><th class="n">Tiền nhà</th><th class="n">Tiền rác</th><th class="n">Khoản khác</th><th class="n">Tổng phải thu</th><th class="n">Đã thu</th><th class="n">Còn lại</th><th>Lần thu</th><th>Thao tác</th></tr></thead>
-    <tbody>${L.map(R1).join('')}</tbody><tfoot><tr><td></td><td colspan="2">Tổng cộng ${L.length} phòng</td><td></td><td></td>${two?'<td></td><td></td>':''}<td></td><td class="n">${hdM(tot.td)}</td><td></td><td></td><td></td><td class="n">${hdM(tot.tn)}</td><td class="n">${hdM(tot.nha)}</td><td class="n">${hdM(tot.rac)}</td><td class="n">${hdM(tot.kh)}</td><td class="n">${hdM(tot.tong)}</td><td class="n">${hdM(tot.da)}</td><td class="n">${hdM(tot.con)}</td><td></td><td></td></tr></tfoot></table></div>`
+    <span style="flex:1"></span><span class="small muted" id="ntSelLbl">${(()=>{const o=L.find(v=>v.id===st.sel);return o?'Đang chọn '+esc(o.r.ten):'Bấm chọn một dòng'})()}</span><button class="btn pri" data-nt="detSel">💵 Thu tiền / Chi tiết</button><button class="btn" data-nt="printSel">🖨 In phiếu</button><button class="btn" data-nt="printAll" ${L.some(o=>o.saved)?'':'disabled'}>🖨 In tất cả phiếu</button><button class="btn c-xls" data-nt="xlsThang" ${L.length?'':'disabled'}>📊 Xuất Excel</button></div>
+  <p class="small muted" style="margin:0">Mỗi dòng là một phiếu thu tiền phòng tháng ${+ym.slice(5)}. Tháng mới: tiền nhà mặc định từ ngày 10 tháng này đến ngày 10 tháng sau, số cũ lấy số mới của tháng trước, ô Điện mới, Nước mới để trống (ô màu cam nhạt) cho cô nhập. Nhập xong bấm “Lập phiếu”: app tính tiền điện, nước, tổng tiền và ghi phiếu. Dòng tô vàng là chưa ghi. Bấm chọn một dòng rồi bấm “Thu tiền / Chi tiết” để ghi lần thu, sửa ngày tiền nhà và in phiếu. Tiền cọc khai ở tab Phòng và người thuê.</p>
+  ${L.length?`<div class="tablewrap"><table class="nttb"><thead><tr><th>STT</th><th>Phòng</th><th>Họ tên người thuê</th><th class="n">Điện cũ</th><th class="n">Điện mới</th>${two?'<th class="n">ĐH2 cũ</th><th class="n">ĐH2 mới</th>':''}<th class="n">Số kWh</th><th class="n">Tiền điện</th><th class="n">Nước cũ</th><th class="n">Nước mới</th><th class="n">Số khối</th><th class="n">Tiền nước</th><th class="n">Tiền nhà</th><th class="n">Tiền rác</th><th class="n">Phải thu</th><th class="n">Đã thu</th><th class="n">Còn lại</th><th>Ngày thu</th></tr></thead>
+    <tbody>${L.map(R1).join('')}</tbody><tfoot><tr><td></td><td colspan="2">Tổng cộng ${L.length} phòng</td><td></td><td></td>${two?'<td></td><td></td>':''}<td></td><td class="n">${hdM(tot.td)}</td><td></td><td></td><td></td><td class="n">${hdM(tot.tn)}</td><td class="n">${hdM(tot.nha)}</td><td class="n">${hdM(tot.rac)}</td><td class="n">${hdM(tot.tong)}</td><td class="n">${hdM(tot.da)}</td><td class="n">${hdM(tot.con)}</td><td></td></tr></tfoot></table></div>`
   :`<div class="empty">Chưa có phòng đang thuê. Vào tab Phòng và người thuê để thêm phòng, người thuê.</div>`}</section>${ntVVcb(L,B)}`}
 // Khung chi tiết một phiếu: ngày tiền nhà, các khoản khác, ghi chú, các lần thu, in phiếu
 function ntVDet(L){const st=ntS(),o=L.find(v=>v.id===st.det);if(!o)return'';const x=o.x,c=ntCalc(x),p=st.pay||{};
@@ -19942,13 +19955,13 @@ async function ntDetSave(){const st=ntS(),id=st.det,p=st.pay||{};if(!id||st.busy
 async function ntPayDel(id,tid){const st=ntS(),r=(ntRooms()||[]).find(o=>o.id===id.slice(8)),o=r&&ntRow(r,id.slice(0,7),ntBills()||[]);if(!o?.saved)return;
   try{await ntSaveRows([id],{[id]:{thu:(o.x.thu||[]).filter(t=>t.id!==tid)}});st.msg='Đã xóa lần thu.'}catch(er){st.err=ntErr(er)}st.confirm=null;render()}
 async function ntXlsThang(){const st=ntS(),ym=st.ym,cfg=ntCfg(),L=ntMonthRows(ntRooms()||[],ntBills()||[],ym);
-  const H=['STT','Phòng','Người thuê','Điện cũ','Điện mới','Số kWh','Tiền điện','Nước cũ','Nước mới','Số khối','Tiền nước','Tiền nhà','Tiền rác','Khoản khác','Tổng phải thu','Đã thu','Còn lại','Hình thức','Ngày thu','Ghi chú'],n=H.length,money=new Set([6,10,11,12,13,14,15,16]);
+  const H=['STT','Phòng','Người thuê','Điện cũ','Điện mới','Số kWh','Tiền điện','Nước cũ','Nước mới','Số khối','Tiền nước','Tiền nhà','Tiền rác','Phải thu','Đã thu','Còn lại','Hình thức','Ngày thu','Ghi chú'],n=H.length,money=new Set([6,10,11,12,13,14,15]);
   const rows=[[`TỔNG HỢP NHÀ TRỌ ${ntYmTxt(ym).toUpperCase()} · ${String(cfg.ten||'').toUpperCase()}`],[`Xuất ngày ${hdD(hdToday())}`],H],sty=[2,15,4],T=Array(n).fill(0);
-  L.forEach((o,i)=>{const x=o.x,c=ntCalc(x),P=x.thu||[],dC=ntB(x.dC),dM=ntB(x.dM),v=[i+1,o.r.ten,x.khach||'',dC,dM,c.kwh+c.kwh2,c.td,ntB(x.nC),ntB(x.nM),c.m3,c.tn,ntN(x.nhaTien),ntN(x.rac),c.kh,c.tong,c.da,c.con,
+  L.forEach((o,i)=>{const x=o.x,c=ntCalc(x),P=x.thu||[],dC=ntB(x.dC),dM=ntB(x.dM),v=[i+1,o.r.ten,x.khach||'',dC,dM,c.kwh+c.kwh2,c.td,ntB(x.nC),ntB(x.nM),c.m3,c.tn,ntN(x.nhaTien),ntN(x.rac),c.tong,c.da,c.con,
       [...new Set(P.map(t=>ntHow(t.how)))].join(', '),P.map(t=>hdD(t.ngay)).join(', '),[(x.lines||[]).map(l=>l.nd).join('; '),x.note].filter(Boolean).join(' · ')];
-    rows.push(v);sty.push(v.map((_,j)=>j===0?7:j<3||j>=17?8:money.has(j)?10:9));money.forEach(j=>T[j]+=v[j])});
+    rows.push(v);sty.push(v.map((_,j)=>j===0?7:j<3||j>=16?8:money.has(j)?10:9));money.forEach(j=>T[j]+=v[j])});
   rows.push(H.map((_,j)=>j===1?'Tổng cộng':money.has(j)?T[j]:''));sty.push(H.map((_,j)=>money.has(j)?12:11));
-  await rkXlsx([{name:'T'+(+ym.slice(5))+'_'+ym.slice(0,4),rows,sty,merges:[[0,0,0,n-1],[1,0,1,n-1]],widths:H.map((h,j)=>j===0?5:j===1?8:j===2?20:j>=17?(j===19?26:12):money.has(j)?12:9),h:[26,18,32],landscape:true,freeze:3,printRows:[2,2]}],`NhaTro_TongHop_${ym}.xlsx`)}
+  await ntXls({name:'T'+(+ym.slice(5))+'_'+ym.slice(0,4),rows,sty,merges:[[0,0,0,n-1],[1,0,1,n-1]],widths:H.map((h,j)=>j===0?5:j===1?8:j===2?20:j>=16?(j===18?26:12):money.has(j)?12:9),h:[26,18,32],landscape:true,freeze:3,printRows:[2,2]},`NhaTro_TongHop_${ym}.xlsx`)}
 // In phiếu thu tiền phòng theo mẫu của cô (2 phiếu một trang A4)
 function ntPrint(ids){const st=ntS(),cfg=ntCfg(),B=ntBills()||[],R=ntRooms()||[],P=ids.map(id=>B.find(b=>b.id===id)).filter(Boolean);if(!P.length){toast('Chưa có phiếu đã ghi để in');return}
   const w=window.open('','_blank');if(!w){toast('Trình duyệt chặn cửa sổ in, cô cho phép cửa sổ bật lên rồi bấm lại');return}
@@ -20013,7 +20026,7 @@ function ntVBc(R,B){const st=ntS(),y=st.y,ys=[...new Set([hdToday().slice(0,4),y
   const P=ntPays(B,y).filter(p=>!st.sq||String(p.ngay).slice(0,7)===st.sq),tm=P.filter(p=>p.how==='TM').reduce((s,p)=>s+ntN(p.tien),0),ck=P.filter(p=>p.how==='CK').reduce((s,p)=>s+ntN(p.tien),0),kr=P.filter(p=>p.how!=='TM'&&p.how!=='CK').reduce((s,p)=>s+ntN(p.tien),0);
   const no=B.map(b=>({b,c:ntCalc(b)})).filter(o=>o.c.con>0).sort((a,b)=>a.b.ym.localeCompare(b.b.ym));
   return`<div class="nt-kpi"><div><span>Tổng phải thu năm ${y}</span><b>${hdM(all.tong)}</b></div><div class="ok"><span>Đã thu (phiếu năm ${y})</span><b>${hdM(all.da)}</b></div><div class="no"><span>Còn nợ (mọi tháng)</span><b>${hdM(no.reduce((s,o)=>s+o.c.con,0))}</b></div></div>
-  <section class="sheet stack"><div class="nt-bar"><span class="nt-h">📅 Năm</span><select data-ntsel="y">${ys.map(v=>`<option${v===y?' selected':''}>${v}</option>`).join('')}</select><span class="nt-h">· Phải thu theo phòng, tháng</span><span style="flex:1"></span><button class="btn c-xls" data-nt="xlsBc" ${rooms.length?'':'disabled'}>📊 Xuất Excel</button></div>
+  <section class="sheet stack"><div class="nt-bar"><span class="nt-h">📅 Năm</span><select data-ntsel="y" class="nt-ym">${ys.map(v=>`<option${v===y?' selected':''}>${v}</option>`).join('')}</select><span class="nt-h">· Phải thu theo phòng, tháng</span><span style="flex:1"></span><button class="btn c-xls" data-nt="xlsBc" ${rooms.length?'':'disabled'}>📊 Xuất Excel</button></div>
   <p class="small muted" style="margin:0">Mỗi ô là số phải thu của phiếu tháng đó; chữ đỏ là phiếu còn nợ (rê chuột xem đã thu, còn lại).</p>
   ${rooms.length?`<div class="tablewrap"><table class="nttb"><thead><tr><th>STT</th><th>Phòng</th>${M.map(m=>`<th class="n">T${+m.slice(5)}</th>`).join('')}<th class="n">Phải thu</th><th class="n">Đã thu</th><th class="n">Còn nợ</th></tr></thead>
   <tbody>${rooms.map((r,i)=>{const C=M.map(m=>cell(r,m)),t=C.reduce((s,c)=>s+(c?.tong||0),0),d=C.reduce((s,c)=>s+(c?.da||0),0);
@@ -20021,7 +20034,7 @@ function ntVBc(R,B){const st=ntS(),y=st.y,ys=[...new Set([hdToday().slice(0,4),y
   <tfoot><tr><td></td><td>Tổng cộng</td>${tM.map(o=>`<td class="n">${o.tong?hdM(o.tong):''}</td>`).join('')}<td class="n">${hdM(all.tong)}</td><td class="n">${hdM(all.da)}</td><td class="n">${hdM(all.tong-all.da)}</td></tr></tfoot></table></div>`
   :`<div class="empty">Chưa có phiếu nào trong năm ${y}.</div>`}</section>
   ${no.length?`<section class="sheet stack"><div class="nt-h">⚠️ Phiếu còn nợ (${no.length})</div><div class="tablewrap"><table class="nttb"><thead><tr><th>Tháng</th><th>Phòng</th><th>Người thuê</th><th class="n">Phải thu</th><th class="n">Đã thu</th><th class="n">Còn nợ</th><th>Thao tác</th></tr></thead><tbody>${no.map(o=>`<tr><td>${ymLabel(o.b.ym)}</td><td><b>${esc(o.b.rTen||'')}</b></td><td>${esc(o.b.khach||'')}</td><td class="n">${hdM(o.c.tong)}</td><td class="n da">${hdM(o.c.da)}</td><td class="n con">${hdM(o.c.con)}</td><td><button class="btn sm pri" data-nt="goDet" data-id="${esc(o.b.id)}">💵 Thu tiền</button></td></tr>`).join('')}</tbody></table></div></section>`:''}
-  <section class="sheet stack"><div class="nt-bar"><span class="nt-h">📒 Sổ quỹ nhà trọ năm ${y}</span><select data-ntsel="sq"><option value="">Cả năm</option>${M.map(m=>`<option value="${m}"${m===st.sq?' selected':''}>${ntYmTxt(m)}</option>`).join('')}</select><span style="flex:1"></span><button class="btn c-xls" data-nt="xlsSq" ${P.length?'':'disabled'}>📊 Xuất Excel</button></div>
+  <section class="sheet stack"><div class="nt-bar"><span class="nt-h">📒 Sổ quỹ nhà trọ năm ${y}</span><select data-ntsel="sq" class="nt-ym"><option value="">Cả năm</option>${M.map(m=>`<option value="${m}"${m===st.sq?' selected':''}>${ntYmTxt(m)}</option>`).join('')}</select><span style="flex:1"></span><button class="btn c-xls" data-nt="xlsSq" ${P.length?'':'disabled'}>📊 Xuất Excel</button></div>
   <div class="nt-kpi"><div class="ok"><span>Tổng đã thu</span><b>${hdM(tm+ck+kr)}</b></div><div><span>💵 Tiền mặt</span><b>${hdM(tm)}</b></div><div><span>🏦 Chuyển khoản</span><b>${hdM(ck)}</b></div>${kr?`<div class="tr"><span>Không rõ hình thức (file cũ)</span><b>${hdM(kr)}</b></div>`:''}</div>
   ${P.length?`<div class="tablewrap"><table class="nttb"><thead><tr><th>STT</th><th>Ngày thu</th><th>Phòng</th><th>Người nộp</th><th>Phiếu tháng</th><th>Hình thức</th><th class="n">Số tiền</th><th>Ghi chú</th></tr></thead><tbody>${P.map((p,i)=>`<tr><td>${i+1}</td><td>${hdD(p.ngay)}</td><td>${esc(p.b.rTen||'')}</td><td>${esc(p.b.khach||'')}</td><td>${ymLabel(p.b.ym)}</td><td>${ntHow(p.how)}</td><td class="n da">${hdM(p.tien)}</td><td>${esc(p.note||'')}</td></tr>`).join('')}</tbody>
   <tfoot><tr><td></td><td colspan="5">Cộng ${P.length} lần thu</td><td class="n">${hdM(tm+ck+kr)}</td><td></td></tr></tfoot></table></div>`:`<div class="empty">Chưa có lần thu nào.</div>`}</section>`}
@@ -20031,16 +20044,20 @@ async function ntXlsBc(){const st=ntS(),y=st.y,cfg=ntCfg(),R=ntRooms()||[],BY=(n
   rooms.forEach((r,i)=>{const C=M.map(m=>{const b=BY.find(o=>o.room===r.id&&o.ym===m);return b?ntCalc(b):null}),t=C.reduce((s,c)=>s+(c?.tong||0),0),d=C.reduce((s,c)=>s+(c?.da||0),0);
     const v=[i+1,r.ten+(r.k?.ten?' · '+r.k.ten:''),...C.map(c=>c?c.tong:''),t,d,t-d];rows.push(v);sty.push(v.map((_,j)=>j===0?7:j===1?8:10));v.forEach((a,j)=>{if(j>=2&&typeof a==='number')T[j]+=a})});
   rows.push(H.map((_,j)=>j===1?'Tổng cộng':j>=2?T[j]:''));sty.push(H.map((_,j)=>j>=2?12:11));
-  await rkXlsx([{name:'Nam '+y,rows,sty,merges:[[0,0,0,n-1],[1,0,1,n-1]],widths:H.map((_,j)=>j===0?5:j===1?24:j>=14?13:11),h:[26,18,24],landscape:true,freeze:3,printRows:[2,2]}],`NhaTro_BaoCao_${y}.xlsx`)}
+  await ntXls({name:'Nam '+y,rows,sty,merges:[[0,0,0,n-1],[1,0,1,n-1]],widths:H.map((_,j)=>j===0?5:j===1?24:j>=14?13:11),h:[26,18,24],landscape:true,freeze:3,printRows:[2,2]},`NhaTro_BaoCao_${y}.xlsx`)}
 async function ntXlsSq(){const st=ntS(),y=st.y,cfg=ntCfg(),P=ntPays(ntBills()||[],y).filter(p=>!st.sq||String(p.ngay).slice(0,7)===st.sq);
   const H=['STT','Ngày thu','Phòng','Người nộp','Phiếu tháng','Hình thức','Số tiền','Ghi chú'],n=H.length;
   const rows=[[`SỔ QUỸ NHÀ TRỌ ${st.sq?ntYmTxt(st.sq).toUpperCase():'NĂM '+y} · ${String(cfg.ten||'').toUpperCase()}`],[`Xuất ngày ${hdD(hdToday())}`],H],sty=[2,15,4];
   P.forEach((p,i)=>{rows.push([i+1,hdD(p.ngay),p.b.rTen||'',p.b.khach||'',ymLabel(p.b.ym),ntHow(p.how),ntN(p.tien),p.note||'']);sty.push([7,7,7,8,7,7,10,8])});
   const sum=h=>P.filter(h).reduce((s,p)=>s+ntN(p.tien),0);
   [['Tổng cộng',()=>true],['Trong đó tiền mặt',p=>p.how==='TM'],['Trong đó chuyển khoản',p=>p.how==='CK'],['Không rõ hình thức',p=>p.how!=='TM'&&p.how!=='CK']].forEach(([l,f])=>{rows.push(['',l,'','','','',sum(f),'']);sty.push([11,11,11,11,11,11,12,11])});
-  await rkXlsx([{name:'So quy',rows,sty,merges:[[0,0,0,n-1],[1,0,1,n-1]],widths:[6,12,8,22,11,14,14,36],h:[26,18,24],freeze:3,printRows:[2,2]}],`NhaTro_SoQuy_${st.sq||y}.xlsx`)}
+  await ntXls({name:'So quy',rows,sty,merges:[[0,0,0,n-1],[1,0,1,n-1]],widths:[6,12,8,22,11,14,14,36],h:[26,18,24],freeze:3,printRows:[2,2]},`NhaTro_SoQuy_${st.sq||y}.xlsx`)}
 
 /* ---- sự kiện ---- */
+// Bảng tiền phòng tháng: bấm vào dòng nào thì chọn (tô màu) dòng đó, nút Thu tiền / In phiếu phía trên làm theo dòng đang chọn
+document.addEventListener('click',e=>{const tr=e.target.closest('tr[data-ntrow]');if(!tr||S.view!=='nt'||e.target.closest('button'))return;const st=ntS(),id=tr.dataset.ntrow;if(st.sel===id)return;st.sel=id;
+  if(st.det&&st.det!==id){st.det=id;st.pay=null;render();return}
+  document.querySelectorAll('tr[data-ntrow].sel').forEach(r=>r.classList.remove('sel'));tr.classList.add('sel');const l=document.getElementById('ntSelLbl');if(l)l.textContent='Đang chọn '+(tr.children[1]?.textContent||'')});
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-nt]');if(!b||S.view!=='nt')return;const st=ntS(),a=b.dataset.nt,R=ntRooms()||[];
   if(a!=='del'&&a!=='payDel'&&a!=='saveM')st.confirm=null;
   if(a==='new'){st.ed={id:null,x:ntBlank(R)};st.tra=null;st.msg='';render();scrollTo(0,0);return}
@@ -20064,7 +20081,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-nt]'
   if(a==='saveM'){const L=ntMonthRows(R,ntBills()||[],st.ym).filter(o=>o.dirty||!o.saved);if(!L.length)return;
     // Lập phiếu: thiếu điện mới / nước mới thì nhắc trước, bấm lần nữa mới lập
     const bl=v=>v===''||v==null,miss=L.filter(o=>bl(o.x.dM)||bl(o.x.nM)||(o.r.dien2&&bl(o.x.d2M)));
-    if(miss.length&&st.confirm!=='lap'){st.confirm='lap';st.err=`Phòng ${miss.map(o=>o.r.ten).join(', ')} chưa nhập đủ Điện mới, Nước mới (ô viền cam). Cô nhập rồi bấm Lập phiếu, hoặc bấm “Vẫn lập phiếu” để lập luôn (phần thiếu tính 0).`;st.msg='';render();return}
+    if(miss.length&&st.confirm!=='lap'){st.confirm='lap';st.err=`Phòng ${miss.map(o=>o.r.ten).join(', ')} chưa nhập đủ Điện mới, Nước mới (ô màu cam nhạt). Cô nhập rồi bấm Lập phiếu, hoặc bấm “Vẫn lập phiếu” để lập luôn (phần thiếu tính 0).`;st.msg='';render();return}
     st.confirm=null;const T=L.reduce((a,o)=>{const c=ntCalc(o.x);a.n+=ntN(o.x.nhaTien);a.d+=c.td;a.w+=c.tn;a.t+=c.tong;return a},{n:0,d:0,w:0,t:0});
     st.busy=true;render();try{await ntSaveRows(L.map(o=>o.id));st.msg=`Đã lập ${L.length} phiếu ${ntYmTxt(st.ym)}: tiền phòng ${hdM(T.n)} đ, tiền điện ${hdM(T.d)} đ, tiền nước ${hdM(T.w)} đ, tổng tiền ${hdM(T.t)} đ. Bấm 🖨 In tất cả phiếu để in.`;st.err=''}catch(er){st.err=ntErr(er)}st.busy=false;render();return}
   if(a==='undoM'){Object.keys(st.dr).forEach(id=>{if(id.startsWith(st.ym+'_'))delete st.dr[id]});lastKey='';render();return}
@@ -20078,6 +20095,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-nt]'
   if(a==='payOk'){ntPayOk();return}
   if(a==='payDel'){const k='p'+b.dataset.t;if(st.confirm!==k){st.confirm=k;render();return}ntPayDel(b.dataset.id,b.dataset.t);return}
   if(a==='print'){ntPrint([b.dataset.id]);return}
+  if(a==='detSel'||a==='printSel'){const id=st.sel||st.det;if(!id){toast('Cô bấm chọn một dòng (một phòng) trước');return}
+    if(a==='printSel'){const o=ntMonthRows(R,ntBills()||[],st.ym).find(v=>v.id===id);if(!o?.saved||o.dirty){toast('Phiếu phòng này chưa ghi, cô bấm Lập phiếu trước rồi in');return}ntPrint([id]);return}
+    st.det=id;st.pay=null;render();scrollTo({top:0,behavior:'smooth'});return}
   if(a==='printAll'){ntPrint(ntMonthRows(R,ntBills()||[],st.ym).filter(o=>o.saved).map(o=>o.id));return}
   if(a==='vcbOk'){ntVcbOk([b.dataset.k]);return}
   if(a==='vcbAll'){const L=ntMonthRows(R,ntBills()||[],st.ym),V=ntVcbRows(st.ym,L);ntVcbOk((V?.rows||[]).filter(o=>!o.done&&(st.vsel[o.x.key]??o.guess)).map(o=>o.x.key));return}});
@@ -20092,7 +20112,7 @@ document.addEventListener('input',e=>{const t=e.target;if(S.view!=='nt')return;c
     if(ln[i]){ln[i][t.dataset.f]=t.dataset.f==='tien'?(/^\s*-/.test(t.value)?-ntN(t.value.replace('-','')):ntN(t.value)):t.value;st.dr[st.det]={...(st.dr[st.det]||{}),lines:ln};renderTyped()}}});
 document.addEventListener('focusout',e=>{const t=e.target;if(S.view!=='nt'||t.dataset?.ntm==null)return;hdFmt(t);t.dispatchEvent(new Event('input',{bubbles:true}))});
 document.addEventListener('change',async e=>{const t=e.target;if(S.view!=='nt')return;const st=ntS();
-  if(t.dataset.ntsel){st[t.dataset.ntsel]=t.value;if(t.dataset.ntsel==='ym'){st.det=null;st.pay=null}render();return}
+  if(t.dataset.ntsel){st[t.dataset.ntsel]=t.value;if(t.dataset.ntsel==='ym'){st.det=null;st.pay=null;st.sel=null}render();return}
   if(t.dataset.ntv!=null){st.vsel[t.dataset.ntv]=t.value;render();return}
   if(t.dataset.ntp==='how'){st.pay={...(st.pay||{}),how:t.value};return}
   if(t.dataset.ntf==='dien2'&&st.ed){st.ed.x.dien2=t.checked;return}
