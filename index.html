@@ -14345,12 +14345,26 @@ const TC_CSS=`<style>
 .tc-err{background:var(--rose-soft);color:var(--ink);padding:8px 10px;border-radius:8px;margin:0;font-weight:600}
 .tc-msg{background:var(--sun-soft);color:var(--ink);padding:8px 10px;border-radius:8px;margin:0}
 </style>`;
+// Khoản chi cố định hàng tháng của Sunrise (cô yêu cầu 14/12/2026): ngày 10 mỗi tháng, từ tháng 11/2026, tháng nào mở sổ cũng tự có sẵn.
+// Mã khoản cd_{ks}_{tháng}_{khoản}; mỗi tháng có 1 dấu ksCashMonth/fx_{ks}_{tháng} để cô xóa khoản nào thì app không tự thêm lại.
+const TC_FIXED={SUN:[['chung','Chung chi hàng tháng',2000000,'CP CHUNG',''],['luongPhuong','Lương Phương kế toán',4500000,'LƯƠNG','Phương'],['bhLan','Bảo hiểm chị Lan',1066000,'BẢO HIỂM','Lan']]};
+const TC_FIXED_FROM='2026-11';
+async function tcFixedEnsure(){const st=tcS(),mon=tcMonAll();if(!S.db||!mon||window.tcFxBusy)return;
+  const done=new Set(mon.filter(o=>/^fx_/.test(o.id)).map(o=>o.id)),cur=tcYm0(),to=[cur,st.ym||''].sort().pop(),lim=new Date(+cur.slice(0,4),+cur.slice(5)-1+12,1),mx=`${lim.getFullYear()}-${String(lim.getMonth()+1).padStart(2,'0')}`,top=to>mx?mx:to;
+  const todo=[];for(const k of Object.keys(TC_FIXED)){let y=+TC_FIXED_FROM.slice(0,4),m=+TC_FIXED_FROM.slice(5);for(;;){const ym=`${y}-${String(m).padStart(2,'0')}`;if(ym>top)break;if(!done.has(`fx_${k}_${ym}`)&&!(window.tcFxTried||{})[`fx_${k}_${ym}`])todo.push([k,ym]);if(++m>12){m=1;y++}}}
+  if(!todo.length)return;window.tcFxBusy=true;window.tcFxTried=window.tcFxTried||{};todo.forEach(([k,ym])=>window.tcFxTried[`fx_${k}_${ym}`]=1);
+  try{const now=new Date().toISOString();for(let i=0;i<todo.length;i+=30){const b=S.db.batch();
+      todo.slice(i,i+30).forEach(([k,ym])=>{TC_FIXED[k].forEach(([id,nd,tien,pl,nhan])=>b.set(S.db.collection('ksCashbook').doc(`cd_${k}_${ym}_${id}`),{ks:k,ngay:ym+'-10',loai:'chi',nd,phong:'',tien,nguoi:'Hoài',nhan,pl,nhap:'Tự động',note:'Khoản cố định hàng tháng',duyet:'da',nth:'Tự động',by:S.fbUser?.email||'',duyetBy:'Tự động',duyetAt:now,cdId:id,at:now}));
+        b.set(S.db.collection('ksCashMonth').doc(`fx_${k}_${ym}`),{fx:true,ks0:k,ym0:ym,at:now})});await b.commit()}
+    tcS().msg=`Đã thêm sẵn các khoản chi cố định ngày 10 hàng tháng (Chung chi, Lương Phương kế toán, Bảo hiểm chị Lan) cho ${todo.length} tháng.`}
+  catch(e){console.warn('tcFixed',e)}
+  window.tcFxBusy=false;renderSoon()}
 function vKstc(){const st=tcS(),k=st.ks;
   const head=`<div><h2>Khách sạn · Thu chi nội bộ</h2><p style="margin:.3em 0 0;color:var(--ink)">Sổ thu chi nội bộ riêng từng khách sạn. Chỉ người được cấp quyền ở Quản trị → Phân quyền (mặc định Hiệu trưởng, Kế toán) xem được.</p></div>
   <div class="row" style="gap:6px">${KS_LIST.map(([c,n])=>`<button class="btn ${c===k?'pri':''}" data-tc="ks" data-ks="${c}" ${st.ed?'disabled':''}>🏨 ${n}</button>`).join('')}</div>
   ${HPD.deny?.ks_tc?`<div class="sheet" style="background:var(--rose-soft)">Firebase chưa cho đọc sổ thu chi: cô dán bản firestore.rules mới vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.</div>`:''}`;
   const A=tcAll();if(A===undefined)return`<div class="stack tcp">${TC_CSS}${head}<div class="empty">Đang tải…</div></div>`;
-  const L=(A||[]).filter(x=>(x.ks||'BM')===k);
+  const L=(A||[]).filter(x=>(x.ks||'BM')===k);tcFixedEnsure();
   return`<div class="stack tcp">${TC_CSS}${head}${tcVImp(L)}${tcVForm(L)}${tcVList(L)}${tcVView(L)}</div>`}
 function tcVView(L){const st=tcS(),x=st.view?L.find(o=>o.id===st.view):null;if(!x)return'';
   const r=(a,b)=>`<dt>${a}</dt><dd>${b}</dd>`;
