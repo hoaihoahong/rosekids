@@ -21031,6 +21031,18 @@ const qyChiNguoi=c=>{const p=String(c.nguoi||c.tenDt||'').trim();if(p){const g=g
 // Cột Ngày, Số hóa đơn ở danh sách phiếu chi (cô yêu cầu 08/12/2026): Ngày là ngày trên hóa đơn của các đơn mua hàng trong phiếu;
 // phiếu nhập tay không có hóa đơn thì Ngày là ngày hệ thống lúc tạo phiếu (created), phiếu cũ chưa có created thì lấy Ngày chi
 const qyLocD=iso=>{const d=new Date(iso);return isNaN(d)?'':d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+// Chuyển CP KS (cô yêu cầu 14/12/2026): phiếu chi đang chọn → 1 khoản Chi bên Thu chi nội bộ (Quản trị khác) của Bình Minh hoặc Sunrise; người chi Hoài, phân loại ĐIỆN NƯỚC.
+// Mã khoản = qc_{id phiếu chi}: chuyển lại chỉ cập nhật (đổi khách sạn thì khoản chuyển sang khách sạn mới), không nhân đôi.
+async function qyChiKs(id){const c=(qyVouch()||[]).find(o=>o.id===id);if(!c)return;const st=qyS();
+  const tien=Math.round(+c.tien||0);if(!(tien>0)){toast('Phiếu chi chưa có số tiền.');return}
+  const ks=await askPick(`Chuyển phiếu chi ${c.so||''} (${hpMoney(tien)} đ) sang Thu chi nội bộ của khách sạn nào?`,KS_LIST.map(([k,n])=>[k,n,k==='SUN'?'pri':'']));if(!ks)return;
+  const kid='qc_'+c.id,ref=S.db.collection('ksCashbook').doc(kid);
+  try{const old=await ref.get(),o=old.exists?old.data():null;
+    if(o&&(o.duyet||'da')==='da'&&!isHT()){toast('Khoản này bên Thu chi nội bộ đã được duyệt, chỉ Hiệu trưởng chuyển lại được.');return}
+    const A=qyOrders()||[],ngay=qyChiHd(c,A).max||c.ngay||hdToday();
+    await ref.set({ks,ngay,loai:'chi',nd:String(c.lyDo||c.nd||'').trim()||('Chi phí khách sạn, phiếu '+(c.so||'')),phong:'',tien,nguoi:'Hoài',nhan:qyChiNguoi(c)||'',pl:'ĐIỆN NƯỚC',nhap:tcMe(),note:'Phiếu chi '+(c.so||''),chiId:c.id,...tcStamp(),at:o?.at||new Date().toISOString()});
+    toast(`Đã chuyển phiếu chi ${c.so||''} sang Thu chi nội bộ ${KS_NAME(ks)}: Chi ${hpMoney(tien)} đ, người chi Hoài, phân loại ĐIỆN NƯỚC.`+(o&&o.ks!==ks?` (Trước đó khoản này ở ${KS_NAME(o.ks)}, đã chuyển sang ${KS_NAME(ks)}.)`:''))}
+  catch(e){toast('Chưa chuyển được: '+(String(e?.code||'').includes('permission')?'tài khoản chưa có quyền Thu chi nội bộ.':e.message))}}
 function qyChiHd(c,A){if(c.src==='mua'){const D=qyChiDons(c,A||[]).slice().sort((a,b)=>String(a.ngay).localeCompare(String(b.ngay)));
     if(D.length){const ds=[...new Set(D.map(x=>x.ngay).filter(Boolean))],ns=[...new Set(D.flatMap(x=>String(x.soHd||'').split(/\s*,\s*/)).filter(Boolean))];
       return{ds:ds.length?ds:[c.ngay],ns,max:ds.length?ds[ds.length-1]:c.ngay}}}
@@ -21064,6 +21076,7 @@ function qyVChi(){const st=qyS(),dm=qyDm(),A=qyOrders(),V=qyVouch();if(!dm||!A||
     <span class="qy-sep"></span><button class="btn pri" data-qy="vSave"${dis(ed&&!st.busy,'Chưa mở phiếu nào')}>💾 Cất</button><button class="btn" data-qy="vCancel"${dis(ed,'Chưa mở phiếu nào')}>Thoát</button>
     <span class="qy-sep"></span>${L.length?'<button class="btn" data-qy="vXls" data-k="chi">Xuất Excel</button>':''}
     <button class="btn" data-qy="cQr" data-id="${esc(sel?.id||'')}"${dis(sel,noSel)} title="Chép ảnh mã QR chuyển khoản (số TK, số tiền, nội dung TT) của người nhận phiếu đang chọn để dán vào Zalo">📋 Copy QR thanh toán</button>
+    <button class="btn" data-qy="cKs" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed,ed?'Đang mở phiếu: Cất hoặc Thoát trước':noSel)} title="Chuyển phiếu chi đang chọn thành 1 khoản Chi bên Thu chi nội bộ của khách sạn Bình Minh hoặc Sunrise (người chi Hoài, phân loại ĐIỆN NƯỚC)">🏨 Chuyển CP KS</button>
     <button class="btn c-pdf" data-qy="cPrint" data-id="${esc(sel?.id||'')}"${dis(sel,noSel)} title="In phiếu chi đang chọn theo Mẫu số 02 - TT (Thông tư 99/2025/TT-BTC)">🖨 In phiếu</button>
     <span class="small muted">${sel?'':noSel}</span></div></section>`;
   const tbl=`<section class="sheet stack"><h3 style="margin:0">Danh sách phiếu chi (${L.length})</h3>${!L.length?'<div class="empty">Chưa có phiếu chi nào theo bộ lọc này.</div>':`<div class="tablewrap"><table class="qy-t qy-pk"><thead><tr><th>STT</th><th title="Ngày trên hóa đơn; phiếu nhập tay không có hóa đơn thì là ngày nhập phiếu">Ngày</th><th>Số hóa đơn</th><th>Lý do chi</th><th class="n">Số tiền</th><th>Quỹ chi</th><th>Loại</th><th>Phân loại chi</th><th>Nguồn</th><th>Người nhận</th><th>Người tạo</th><th>Số phiếu</th><th>Thủ quỹ</th><th>Trạng thái</th></tr></thead><tbody>
@@ -21838,6 +21851,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-qy]'
   if(a==='copy'){try{await navigator.clipboard.writeText(b.dataset.v);toast('Đã chép: '+b.dataset.v)}catch(er){toast(b.dataset.v)}return}
   if(a==='qrCopy'){qyQrCopy(b);return}
   if(a==='cQr'){qyChiQr(b.dataset.id);return}
+  if(a==='cKs'){qyChiKs(b.dataset.id);return}
   if(a==='cPrint'){qyChiPrint(b.dataset.id);return}});
 // Nút Copy QR thanh toán ở danh sách Chi tiền (cô yêu cầu 08/12/2026): phiếu đang chọn, người nhận có số TK + ngân hàng thì tạo nội dung TT, chép ảnh mã QR để dán Zalo
 function qyChiQr(id){const dm=qyDm(),A=qyOrders()||[],c=(qyVouch()||[]).find(x=>x.id===id);if(!dm||!c){toast('Cô chọn một phiếu chi trước');return}
