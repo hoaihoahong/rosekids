@@ -6419,7 +6419,7 @@ function nkiDraw(k,rows,from,logo,opt={}){
   return new Promise(res=>cv.toBlob(res,'image/png'))}
 /* Đọc lịch từ file Excel: chỉ ba sheet lịch chung, mỗi sheet một bảng như ảnh lịch (dòng "Thời gian | Thứ 2 | … | Thứ 7", rồi các dòng khung giờ).
    Sheet nhận ra lịch nào theo tên sheet hoặc dòng tiêu đề (hướng nghiệp / ra sân, KVC / năng khiếu). Sheet lịch riêng từng lớp (cột Thứ, Thời gian) bỏ qua.
-   Ô hướng nghiệp, ra sân: các lớp, cách nhau bằng xuống dòng hoặc dấu phẩy. Ô năng khiếu: dòng đầu là môn, dòng sau là các lớp, dòng còn lại là ghi chú.
+   Ô hướng nghiệp, ra sân: các lớp, cách nhau bằng xuống dòng, dấu phẩy hoặc dấu +. Ô năng khiếu: dòng đầu là môn, dòng sau là các lớp, dòng còn lại là ghi chú.
    Ghi vào ảnh lịch có đúng ngày "Áp dụng từ" ghi trong file; chưa có ảnh đó thì ghi vào ảnh đang áp dụng (tải ảnh mới lên sẽ chép bảng sang). */
 const nkXlKind=t=>{const n=hpNorm(t);return/huong nghiep/.test(n)?'huongnghiep':/ra san|kvc|khu vui choi/.test(n)?'rasan':/nang khieu/.test(n)?'nangkhieu':''};
 function nkXlMon(s){const n=hpNorm(s);return n.includes('aerobic')?'aerobic':n.includes('my thuat')?'mythuat':n.includes('tieng anh')?'tienganh':/toan/.test(n)?'toantuduy':''}
@@ -6427,19 +6427,22 @@ const nkXlCls=p=>{const x=String(p||'').trim(),c=x?ddFindCls(x):null;return c?c.
 function nkXlTarget(k){const fr=S.nk?.propXl?.from?.[k];
   const hit=fr&&S.nkPlans.filter(x=>x.year===S.year&&x.mon==='lich'&&x.kind===k&&x.files?.[0]&&x.from===fr).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''))[0];
   return hit||nkLichCur(k)}
-function nkXlSheet(aoa,kind,warn,sn){
+// merges: ô gộp của sheet (đã trừ hàng/cột bắt đầu), để cột "Thứ 5" gộp hai cột (hai lớp học song song) vẫn đọc đủ cả hai cột
+function nkXlSheet(aoa,kind,warn,sn,merges){
   const hi=aoa.findIndex(r=>/^thoi gian/.test(hpNorm(r[0]))&&r.slice(1).some(c=>/^thu\s*\d/.test(hpNorm(c))));if(hi<0)return null;
   const wdCol={};aoa[hi].forEach((c,i)=>{const m=hpNorm(c).match(/^thu\s*(\d)/);if(i&&m&&+m[1]>=2&&+m[1]<=7)wdCol[i]=+m[1]-1});
+  (merges||[]).forEach(g=>{if(g.s.r<=hi&&g.e.r>=hi&&wdCol[g.s.c]!=null)for(let c=g.s.c+1;c<=g.e.c;c++)wdCol[c]=wdCol[g.s.c]});
   const rows=[];
-  for(let i=hi+1;i<aoa.length;i++){const t=nkTNorm(aoa[i][0]);if(!t)break;
+  // Dòng "Buổi sáng", "Buổi chiều" chen giữa các khung giờ: bỏ qua, đọc tiếp; gặp dòng khác không có giờ (ghi chú, chân trang) thì dừng
+  for(let i=hi+1;i<aoa.length;i++){const t=nkTNorm(aoa[i][0]);if(!t){const n=hpNorm(aoa[i].join(' '));if(!n||/^\W*buoi (sang|chieu|trua|toi)\W*$/.test(n))continue;break}
     Object.entries(wdCol).forEach(([ci,wd])=>{const v=String(aoa[i][ci]??'').trim();if(!v||/^[-–—\s]+$/.test(v))return;
       const lines=v.split(/\n+/).map(x=>x.trim()).filter(Boolean),cell=`${sn}, ${nkWdName(wd)} ${nkT(t)}`;
       if(kind==='nangkhieu'){const mon=nkXlMon(lines[0]);if(!mon){warn.push(`${cell}: chưa nhận ra môn “${lines[0]}”`);return}
         const lop=[],note=[];const pm=lines[0].match(/\(([^)]+)\)/);if(pm)note.push(pm[1].trim());
-        lines.slice(1).forEach(l=>{const cs=l.split(/[,;]/).map(x=>x.trim()).filter(Boolean).map(nkXlCls);cs.length&&cs.every(Boolean)?lop.push(...cs):note.push(l)});
+        lines.slice(1).forEach(l=>{const cs=l.split(/[,;+]/).map(x=>x.trim()).filter(Boolean).map(nkXlCls);cs.length&&cs.every(Boolean)?lop.push(...cs):note.push(l)});
         if(!lop.length){warn.push(`${cell}: không thấy lớp nào`);return}
         rows.push({wd,t,mon,lop:[...new Set(lop)],note:note.join(', ')})}
-      else{const ps=lines.flatMap(l=>l.split(/[,;]/)).map(x=>x.trim()).filter(Boolean),lop=[],other=[];
+      else{const ps=lines.flatMap(l=>l.split(/[,;+]/)).map(x=>x.trim()).filter(Boolean),lop=[],other=[];
         ps.forEach(x=>{const c=nkXlCls(x);c?lop.push(c):other.push(x)});
         if(other.length)warn.push(`${cell}: chưa nhận ra lớp “${other.join(', ')}”`);
         if(lop.length)rows.push({wd,t,mon:NK_KIND[kind],lop:[...new Set(lop)],note:''})}})}
@@ -6449,7 +6452,8 @@ async function nkXlRead(f){const st=S.nk=S.nk||{};if(!f||nkLockMsg())return;
   try{const wb=XLSX.read(await f.arrayBuffer(),{type:'array'}),prop={},from={},warn=[];
     wb.SheetNames.forEach(sn=>{const aoa=XLSX.utils.sheet_to_json(wb.Sheets[sn],{header:1,defval:'',raw:false});
       const title=aoa.slice(0,6).map(r=>r.join(' ')).join(' '),kind=nkXlKind(sn)||nkXlKind(title);if(!kind||prop[kind])return;
-      const rows=nkXlSheet(aoa,kind,warn,sn);if(!rows)return;
+      const ws=wb.Sheets[sn],r0=ws['!ref']?XLSX.utils.decode_range(ws['!ref']).s:{r:0,c:0};
+      const rows=nkXlSheet(aoa,kind,warn,sn,(ws['!merges']||[]).map(g=>({s:{r:g.s.r-r0.r,c:g.s.c-r0.c},e:{r:g.e.r-r0.r,c:g.e.c-r0.c}})));if(!rows)return;
       if(!rows.length){warn.push(`Sheet ${sn}: không đọc được giờ nào`);return}
       prop[kind]=nkMarkOld(kind,rows);const m=hpNorm(title).match(/ap dung tu(?: ngay)?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})/);
       if(m)from[kind]=`${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}`});
