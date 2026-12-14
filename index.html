@@ -14376,7 +14376,7 @@ function tcVList(L){const st=tcS(),ed=!!st.ed;
     <button class="btn pri" data-tc="new" data-v="thu" ${ed?'disabled':''} style="background:#1b7a3d;border-color:#1b7a3d">➕ Thêm khoản thu</button><button class="btn pri" data-tc="new" data-v="chi" ${ed?'disabled':''} style="background:#c62828;border-color:#c62828">➕ Thêm khoản chi</button>
     <button class="btn" data-tc="edit" ${ed||!selX||selLk?'disabled':''} title="${selX?(selLk?'Khoản đã duyệt, chỉ Hiệu trưởng sửa được':'Sửa dòng đang chọn'):'Cô bấm chọn một dòng ở bảng bên dưới trước'}">✏️ Sửa</button><button class="btn b-del" data-tc="del" ${ed||!selX||selLk?'disabled':''} title="${selX?(selLk?'Khoản đã duyệt, chỉ Hiệu trưởng xóa được':'Xóa dòng đang chọn (bấm 1 lần là xóa luôn)'):'Cô bấm chọn một dòng ở bảng bên dưới trước'}">🗑 Xóa</button>
     <span style="flex:1"></span><button class="btn" data-tc="xls" ${M.length?'':'disabled'} title="Xuất Excel sổ thu chi khách sạn ${esc(KS_NAME(st.ks))}, ${tcYmTxt(st.ym)} (mỗi tháng 1 sheet)">📊 Xuất Excel</button>
-    <button class="btn" data-tc="imp" ${ed?'disabled':''} title="Nạp dữ liệu từ file Excel thu chi cũ (các sheet 7_Thu_Chi, 8_Thu_Chi…) vào khách sạn ${esc(KS_NAME(st.ks))}">📥 Nhập từ Excel</button><input type="file" id="tcImpF" accept=".xlsx,.xls" hidden>
+    <button class="btn" data-tc="imp" ${ed?'disabled':''} title="Nạp dữ liệu từ file Excel thu chi cũ (các sheet 7_Thu_Chi, 8_Thu_Chi…) vào khách sạn ${esc(KS_NAME(st.ks))}">📥 Nhập từ Excel</button><input type="file" id="tcImpF" accept=".xlsx,.xls" hidden><button class="btn" data-tc="impW" ${ed?'disabled':''} title="Chọn file Word ghi chép thu chi (ví dụ Thu_chi_SUN.docx). App tự tách ngày, thu/chi, số tiền, số phòng và phân loại, cho cô xem trước rồi mới nạp vào khách sạn ${esc(KS_NAME(st.ks))}">📄 Nhập từ Word (tự phân loại)</button><input type="file" id="tcImpW" accept=".docx" hidden>
     ${HT&&Mch.length?`<button class="btn" data-tc="okAll" ${ed||st.busy?'disabled':''} title="Duyệt tất cả ${Mch.length} khoản chờ duyệt ${tcYmTxt(st.ym)}">✔ Duyệt tất cả (${Mch.length})</button>`:''}
     ${HT?'':'<!--'}<button class="btn" data-tc="delM" ${ed||!st.ym||!M.length?'disabled':''} title="${st.ym?`Xóa toàn bộ ${M.length} khoản ${tcYmTxt(st.ym)} của khách sạn ${esc(KS_NAME(st.ks))}`:'Chọn một tháng để xóa cả tháng'}">🗑 Xóa cả tháng</button>${HT?'':'-->'}</div>
   ${st.delM&&st.delM===st.ks+'|'+st.ym&&M.length?`<div class="tc-err" style="display:flex;flex-wrap:wrap;gap:10px;align-items:center"><span>Xóa toàn bộ <b>${M.length}</b> khoản ${tcYmTxt(st.ym)} của khách sạn <b>${esc(KS_NAME(st.ks))}</b> (thu ${hdM(ti)}, chi ${hdM(tx)})? Xóa rồi không lấy lại được.</span><button class="btn b-del" data-tc="delMOk" ${st.busy?'disabled':''}>Xóa ${M.length} khoản</button><button class="btn" data-tc="delMX">Hủy</button></div>`:''}
@@ -14458,10 +14458,37 @@ async function tcImpRead(file){if(!await needLib('xlsx'))throw new Error('chưa 
       const g=k=>c[k]>=0?String(r[c[k]]??'').trim():'';
       out.push({row:hi+2+i,sheet:sn,ym,ngay:dd,loai:lt,nd,tien:Math.round(+tien||0),nguoi:g('nguoi'),nhan:g('nhan'),pl:tcPl(g('pl')),nhap:g('nhap'),note:g('note'),phong:g('phong')})})}
   return{rows:out,skip}}
+// ---- Nhập từ Word: file ghi chép thu chi dạng tin nhắn (mỗi dòng: ngày, chi/Ck, số tiền, nội dung). App tự tách dòng, đoán Thu/Chi, số tiền, số phòng, phân loại ----
+const TC_DOC_PL=[[/lương/i,'LƯƠNG'],[/máy lạnh/i,'MÁY LẠNH'],[/toll?et|toilet|bồn cầu|pin cửa|sửa|thay /i,'SỬA CHỮA'],[/nước suối|nước ngọt/i,'NƯỚC'],[/điện/i,'ĐIỆN NƯỚC'],[/chổi|nước giặt|tạp vụ|vệ sinh/i,'VS'],[/sữa tắm|dầu gội|chè|xôi|cúng|(^|\s)hoa(\s|$)/i,'CP CHUNG']];
+function tcDocParse(lines,year,nhap){const rows=[],skip=[],warn=[];let last=null;
+  const AMT=/\d{1,3}(?:\.\d{3})+|\d+(?:[.,]\d+)?\s*k\b|\d{5,}/gi,numOf=a=>/k$/i.test(a)?Math.round(parseFloat(a.replace(/\s*k$/i,'').replace(',','.'))*1000):+a.replace(/\./g,'');
+  lines.forEach((raw,i)=>{let t=String(raw||'').replace(/\[Hình ảnh\]/g,'').replace(/\s+/g,' ').trim();if(!t)return;const orig=t;
+    t=t.replace(/^(dạ|vâng)[\s,]+/i,'');
+    let d=null,notes=[];const m=t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{4}))?\s*/);
+    if(m){d={d:+m[1],m:+m[2],y:m[3]?+m[3]:year};t=t.slice(m[0].length);
+      if(last&&!m[3]&&d.m!==last.m&&new Date(d.y,d.m-1,d.d)<new Date(last.y,last.m-1,last.d)){notes.push(`Dòng gốc ghi ${d.d}/${d.m}, app đã đổi thành ${d.d}/${last.m}, cô kiểm tra lại`);d.m=last.m}
+      last=d}
+    else if(last){d=last;notes.push('Dòng gốc không ghi ngày, app lấy ngày của dòng trên')}
+    if(!d){skip.push(orig+' (không có ngày)');return}
+    const am=t.match(AMT)||[];let tien=0;if(am.length){tien=/\d\s*\+\s*\d/.test(t)&&am.length>1?am.reduce((s,a)=>s+numOf(a),0):numOf(am[0]);if(am.length>1&&tien!==numOf(am[0]))notes.push('Lương '+am.map(a=>a.trim()).join(' + ')+' = '+tien.toLocaleString('vi-VN'))}
+    let loai=/\b(ck|chuyển khoản)\b|^gửi\b|^phụ thu/i.test(t)?'thu':/^(chi|tt)\b/i.test(t)||tien?'chi':'';
+    if(!loai||!(tien>0)){skip.push(orig+(tien>0?' (không rõ thu hay chi)':' (không có số tiền)'));return}
+    let nd=t.replace(AMT,' ').replace(/^chi\s+/i,'').replace(/\s*:\s*/g,' ').replace(/[\s.+:]+$/,'').replace(/\s+/g,' ').trim();
+    const ph=[];nd=nd.replace(/\b(\d{3})(?:\s*,\s*(\d{3}))?\b/g,(x,a,b)=>{ph.push(a);if(b)ph.push(b);return x});
+    let pl=loai==='thu'?'DTKS':'';if(!pl)for(const[r,p]of TC_DOC_PL)if(r.test(nd)){pl=p;break}
+    const ym=`${d.y}-${String(d.m).padStart(2,'0')}`;
+    rows.push({row:i+1,sheet:'word',ym,ngay:`${ym}-${String(d.d).padStart(2,'0')}`,loai,nd,tien,nguoi:'Hiền',nhan:loai==='thu'?'Hoài':'',pl,nhap:nhap||'',note:notes.join('; '),phong:ph.join(', ')});
+    if(notes.length)warn.push(`${String(d.d).padStart(2,'0')}/${String(d.m).padStart(2,'0')} ${nd}: ${notes.join('; ')}`)});
+  return{rows,skip:skip.length,skipLines:skip,warn}}
+async function tcImpReadDocx(file){if(!await needLib('jszip'))throw new Error('chưa tải được thư viện đọc file');
+  const z=await JSZip.loadAsync(await file.arrayBuffer()),f=z.file('word/document.xml');if(!f)throw new Error('đây không phải file Word .docx');
+  const x=new DOMParser().parseFromString(await f.async('string'),'application/xml'),L=[...x.getElementsByTagName('w:p')].map(p=>[...p.getElementsByTagName('w:t')].map(t=>t.textContent).join(''));
+  const y=+(String(file.lastModified?new Date(file.lastModified).getFullYear():'')||new Date().getFullYear());return tcDocParse(L,Math.max(y,new Date().getFullYear()),tcMe())}
 function tcVImp(L){const I=tcS().imp;if(!I)return'';const has=new Set(L.map(x=>x.id)),nNew=I.rows.filter(r=>!has.has(r.id)).length,G={};I.rows.forEach(r=>{const o=G[r.ym]=G[r.ym]||{n:0,thu:0,chi:0};o.n++;o[r.loai]+=r.tien});
   return`<section class="sheet stack" style="background:var(--sun-soft)"><div class="tc-h">📥 Xem trước file “${esc(I.file)}” · nạp vào khách sạn ${esc(KS_NAME(tcS().ks))}</div>
   <p style="margin:0;color:var(--ink)">Sẽ nạp <b>${I.rows.length}</b> khoản (${nNew} mới, ${I.rows.length-nNew} đã nạp trước đây thì cập nhật lại).${I.skip?` Bỏ qua ${I.skip} dòng không ghi Thu hay Chi.`:''}</p>
   <div class="tablewrap"><table class="tctb" style="min-width:0"><thead><tr><th>Tháng</th><th class="n">Số khoản</th><th class="n">Tổng thu</th><th class="n">Tổng chi</th><th class="n">Còn lại</th></tr></thead><tbody>${Object.keys(G).sort().map(m=>`<tr><td>${tcYmTxt(m)}</td><td class="n">${G[m].n}</td><td class="n thu">${hdM(G[m].thu)}</td><td class="n chi">${hdM(G[m].chi)}</td><td class="n"><b>${hdM(G[m].thu-G[m].chi)}</b></td></tr>`).join('')}</tbody></table></div>
+  ${I.warn?.length?`<div class="tc-err" style="background:var(--sun-soft)"><b>Cô kiểm tra giúp ${I.warn.length} dòng app phải đoán:</b><br>${I.warn.map(esc).join('<br>')}</div>`:''}${I.skipLines?.length?`<div class="tc-err"><b>Chưa nạp ${I.skipLines.length} dòng (thiếu số tiền hoặc không rõ thu chi), cô tự thêm sau:</b><br>${I.skipLines.map(esc).join('<br>')}</div>`:''}
   <div class="row" style="gap:8px"><button class="btn pri" data-tc="impOk" ${tcS().busy||!I.rows.length?'disabled':''}>Nạp ${I.rows.length} khoản</button><button class="btn" data-tc="impX">Hủy</button></div></section>`}
 async function tcApprove(ids){const st=tcS();if(st.busy||!ids.length||!isHT())return;st.busy=true;render();
   try{for(let i=0;i<ids.length;i+=400){const b=S.db.batch();ids.slice(i,i+400).forEach(id=>b.update(S.db.collection('ksCashbook').doc(id),{duyet:'da',duyetBy:tcWho(),duyetAt:new Date().toISOString()}));await b.commit()}
@@ -14488,6 +14515,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-tc]'
   if(a==='pl'){st.pl=b.dataset.v;render();return}
   if(a==='xls'){tcXls().catch(err=>toast('Chưa xuất được: '+err.message));return}
   if(a==='imp'){const f=document.getElementById('tcImpF');if(f){f.value='';f.click()}return}
+  if(a==='impW'){const f=document.getElementById('tcImpW');if(f){f.value='';f.click()}return}
   if(a==='impX'){st.imp=null;render();return}
   if(a==='impOk'){tcImpSave();return}
   if(a==='delM'){st.delM=st.ks+'|'+st.ym;st.confirm=null;render();return}
@@ -14544,6 +14572,9 @@ document.addEventListener('change',async e=>{const t=e.target,st=tcS();
       .catch(err=>{st.msg='Chưa lưu được Tổng thu Skyhotel: '+tcErr(err);render()});return}
   if(t.dataset?.tcsel==='tt'){st.tt=t.value;render();return}
   if(t.dataset?.tcf==='ngay'&&st.ed){st.ed.x.ngay=t.value;return}
+  if(t.id==='tcImpW'&&t.files?.[0]){const f=t.files[0];try{const r=await tcImpReadDocx(f);if(!r.rows.length){toast('Không nhận ra dòng thu chi nào trong file Word.');return}
+    r.rows.forEach(x=>x.id=('imp_'+st.ks+'_'+x.ym+'_word_'+f.name.replace(/\.[^.]+$/,'')+'_'+x.row).replace(/[\/\s.#$\[\]]+/g,'_').slice(0,140));st.imp={file:f.name,...r};render();scrollTo(0,0)}
+    catch(err){toast('Chưa đọc được file Word: '+err.message)}return}
   if(t.id==='tcImpF'&&t.files?.[0]){const f=t.files[0];try{const r=await tcImpRead(f);if(!r.rows.length){toast('File không có sheet nào có cột Ngày, Thu-Chi, Nội dung, Số tiền.');return}
     r.rows.forEach(x=>x.id=('imp_'+st.ks+'_'+x.ym+'_'+x.sheet+'_'+x.row).replace(/[\/\s.#$\[\]]+/g,'_').slice(0,140));st.imp={file:f.name,...r};render();scrollTo(0,0)}
     catch(err){toast('Chưa đọc được file: '+err.message)}}});
