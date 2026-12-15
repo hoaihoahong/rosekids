@@ -9558,7 +9558,9 @@ const RK_XB=[[0,0,0,'','general','center'],[0,0,0,'','left','center',1],[2,0,0,'
   [6,3,1,'','center','center',1],[6,0,0,'','left','center'],[11,0,1,'','center','center'],
   // 49–56: Báo cáo lợi nhuận khách sạn (mẫu cô gửi 15/12/2026, dùng với plus:5 → chữ 13/14/15): 49 nhãn 14 trái, 50 số 14 trái, 51 số 14 đậm trái, 52 đầu bảng 14 đậm nền xanh nhạt có khung,
   // 53 tiêu đề 15 đậm giữa, 54 tên khách sạn 13 đậm trái, 55 nhãn tổng 13 đậm trái có khung, 56 tiền tổng 13 đậm phải có khung
-  [3,0,0,'','left','center'],[3,0,0,'#,##0','left','center'],[16,0,0,'#,##0','left','center'],[16,2,1,'','center','center',1],[17,0,0,'','center','center'],[1,0,0,'','left','center'],[1,0,1,'','left','center',1],[1,0,1,'#,##0','right','center']];
+  [3,0,0,'','left','center'],[3,0,0,'#,##0','left','center'],[16,0,0,'#,##0','left','center'],[16,2,1,'','center','center',1],[17,0,0,'','center','center'],[1,0,0,'','left','center'],[1,0,1,'','left','center',1],[1,0,1,'#,##0','right','center'],
+  // 57–58: số 14 nền vàng, số 14 đậm nền vàng (Lợi nhuận/2, CK Quyên Tuấn)
+  [3,5,0,'#,##0','left','center'],[16,5,0,'#,##0','left','center']];
 async function rkXlsx(sheets,file,opt){if(!await needLib('jszip')||!window.JSZip){toast('Chưa tải được thư viện Excel, kiểm tra mạng rồi thử lại');return}
   const x=v=>String(v??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;').replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g,'');
   const cn=c=>{let s='';c++;while(c>0){const m=(c-1)%26;s=String.fromCharCode(65+m)+s;c=Math.floor((c-1)/26)}return s};
@@ -14371,27 +14373,38 @@ const tcLnSkip=x=>x.loai==='thu'&&/ck bidv/.test(tcNoAcc(x.nd).trim().replace(/\
 function tcLnData(L){const st=tcS(),M=L.filter(x=>String(x.ngay||'').slice(0,7)===st.ym&&tcOk(x)&&!tcLnSkip(x)).sort(tcSort);
   const T=M.filter(x=>x.loai==='thu'),C=M.filter(x=>x.loai==='chi'),thu=tcSum(M,'thu'),chi=tcSum(M,'chi'),may=tcLnNum(st.ks,st.ym,'dtMay')||0,ton=tcLnNum(st.ks,st.ym,'lnTon')||0,ln=may+thu-chi;
   return{M,T,C,thu,chi,may,ton,ln,ln2:ln/2,ck:ton+ln/2}}
-async function tcLnXls(){const st=tcS();if(!st.ym){toast('Chọn một tháng trước.');return}const L=(tcAll()||[]).filter(x=>(x.ks||'BM')===st.ks),D=tcLnData(L);
-  const rows=[],sty=[],h=[],e6=Array(6).fill('');
-  const add=(r,s,ht)=>{rows.push(r);sty.push(s);h.push(ht)};
-  add([`Khách sạn ${KS_NAME(st.ks)}`,'',`BÁO CÁO THU CHI THÁNG ${+st.ym.slice(5)} -${st.ym.slice(0,4)}`,'','',''],[54,54,53,53,53,53],30);
-  add(e6,0,18.75);
-  const S=(l,v,b)=>add(['','',l,v,'',''],[0,0,49,b?51:50,0,0],18.75);
-  S('Doanh thu trên máy:',D.may);S('Tổng thu:',D.thu);S('Tổng chi',D.chi);S('Tổng lợi nhuận',D.ln);S('Lợi nhuận/2',D.ln2);S('Dư tháng trước:',D.ton);S('CK Quyên Tuấn:',D.ck,1);
-  const tab=(ti,R,lt,tot)=>{add(['','','','','',''],0,18.75);add([ti,'','','','',''],[54,54,54,54,54,54],20.1);add(['STT','Ngày','Nội dung','Số tiền','Phân loại',''],[52,52,52,52,52,0],20.1);
-    R.forEach((x,i)=>add([i+1,hdD(x.ngay),x.nd||'',+x.tien||0,tcPl(x.pl),''],[7,8,8,10,8,0],20.1));add(['','',tot,tcSum(R,lt),'',''],[55,55,55,56,55,0],20.1)};
-  tab('DANH SÁCH THU',D.T,'thu','TỔNG THU:');tab('DANH SÁCH CHI',D.C,'chi','TỔNG CHI:');
-  await rkXlsx([{name:'BC Loi nhuan',rows,sty,h,merges:[[0,2,0,5]],widths:[10.7,16.3,64.5,20.3,18,14],landscape:true,onePage:true}],`BC_Loi_nhuan_${st.ks}_${st.ym}.xlsx`,{font:'Times New Roman',plus:5});
+// Mẫu BC (cô gửi lại 16/12/2026): tên KS + tiêu đề, 2 cột nhãn/số ở trên (DT trên máy, Tổng HĐ, Tổng thu, Tổng chi | Tổng lợi nhuận, Lợi nhuận/2, Dư tháng trước, CK Quyên Tuấn), rồi bảng Thu, bảng Chi.
+function tcLnModel(){const st=tcS(),L=(tcAll()||[]).filter(x=>(x.ks||'BM')===st.ks),D=tcLnData(L);
+  return{D,st,title:`BÁO CÁO THU CHI THÁNG ${+st.ym.slice(5)} -${st.ym.slice(0,4)}`,ksn:`KHÁCH SẠN ${KS_NAME(st.ks).toUpperCase()}`,tong:D.may+D.thu,
+    L:[['DT trên máy',D.may],['Tổng HĐ',D.thu],['Tổng thu',D.may+D.thu,1],['Tổng chi',D.chi]],R:[['Tổng lợi nhuận',D.ln],['Lợi nhuận/2',D.ln2,'y'],['Dư tháng trước',D.ton],['CK Quyên Tuấn',D.ck,'yb']]}}
+// số dòng chữ ước tính khi ngắt theo từ (chữ Times New Roman 13, cột Nội dung rộng ~40): để dòng cao vừa đủ, chữ nhảy xuống nhìn rõ
+const tcLnLines=(t,k)=>{let n=1,cur=0;for(const w of String(t||'').split(/\s+/).filter(Boolean)){const l=w.length;if(cur&&cur+1+l>k){n++;cur=l}else cur+=cur?1+l:l;if(cur>k){n+=Math.ceil(cur/k)-1;cur=cur%k||k}}return n};
+async function tcLnXls(){const st=tcS();if(!st.ym){toast('Chọn một tháng trước.');return}const M=tcLnModel(),D=M.D,L=(tcAll()||[]).filter(x=>(x.ks||'BM')===st.ks);
+  const rows=[],sty=[],h=[],add=(r,s,ht)=>{rows.push(r);sty.push(s);h.push(ht)},E=['','','','','',''];
+  add([M.ksn,M.title,'','','',''],[54,53,53,53,0,0],30);add(E,0,18.75);
+  for(let i=0;i<4;i++){const a=M.L[i],b=M.R[i];add([a[0],a[1],b[0],b[1],'',''],[a[2]?51:49,a[2]?51:50,49,b[2]==='yb'?58:b[2]==='y'?57:50,0,0],18.75)}
+  const tab=(ti,R,lt,tot)=>{add([ti,'','','','',''],[54,54,54,54,54,54],20.1);add(['STT','Ngày','Nội dung','Số tiền','Phân loại',''],[52,52,52,52,52,0],20.1);
+    R.forEach((x,i)=>add([i+1,hdD(x.ngay),x.nd||'',+x.tien||0,tcPl(x.pl),''],[7,8,8,10,8,0],(n=>n>1?n*17+4:20.1)(tcLnLines(x.nd,34))));add(['','',tot,tcSum(R,lt),'',''],[55,55,55,56,55,0],20.1)};
+  tab('DANH SÁCH THU',D.T,'thu','TỔNG THU:');add(E,0,18.75);tab('DANH SÁCH CHI',D.C,'chi','TỔNG CHI:');
+  await rkXlsx([{name:'BC Loi nhuan',rows,sty,h,merges:[[0,1,0,3]],widths:[23.8,14.1,40.3,16.1,14.7,14],landscape:true,onePage:true}],`BC_Loi_nhuan_${st.ks}_${st.ym}.xlsx`,{font:'Times New Roman',plus:5});
   // báo cho cô biết khoản nào không vào báo cáo để đối chiếu
   const mo=L.filter(x=>String(x.ngay||'').slice(0,7)===st.ym),bo=mo.filter(x=>tcOk(x)&&tcLnSkip(x)),cho=mo.filter(x=>!tcOk(x));
   toast(`Đã xuất BC Lợi nhuận: ${D.T.length} khoản thu (${hdM(D.thu)}), ${D.C.length} khoản chi (${hdM(D.chi)}).`+(bo.length?` Bỏ ${bo.length} khoản thu CK BIDV (${hdM(tcSum(bo,'thu'))}).`:'')+(cho.length?` Chưa tính ${cho.length} khoản Chờ duyệt.`:''))}
+// Xem BC ngay trên màn hình (không xuất Excel): cùng số liệu và bố cục với file Excel, các bảng hiện hết, không phải cuộn trong bảng
+function tcVLn(){const st=tcS();if(!st.ln||!st.ym)return'';const M=tcLnModel(),D=M.D,n=v=>hdM(Math.round(v));
+  const tb=(R,lt,id,tot)=>`<div class="tablewrap tc-wrap" style="max-height:none;overflow:visible"><table class="tctb" data-cw="${id}" style="width:100%"><thead><tr><th style="width:70px">STT</th><th style="width:110px">Ngày</th><th>Nội dung</th><th class="n" style="width:150px">Số tiền</th><th style="width:120px">Phân loại</th></tr></thead><tbody>${R.length?R.map((x,i)=>`<tr><td>${i+1}</td><td style="white-space:nowrap">${hdD(x.ngay)}</td><td>${esc(x.nd||'')}</td><td class="n ${lt}">${hdM(x.tien)}</td><td>${esc(tcPl(x.pl))}</td></tr>`).join(''):'<tr><td colspan="5" style="color:#888;text-align:center">Không có khoản nào.</td></tr>'}</tbody><tfoot><tr><td colspan="3">${tot}</td><td class="n ${lt}">${hdM(tcSum(R,lt))}</td><td></td></tr></tfoot></table></div>`;
+  const sc=(a,c)=>`<td style="padding:5px 12px;${a[2]==='y'||a[2]==='yb'?'background:#ffff00;':''}${a[2]===1||a[2]==='yb'?'font-weight:700':''}">${a[0]}</td><td class="n" style="padding:5px 12px;${a[2]==='y'||a[2]==='yb'?'background:#ffff00;':''}${a[2]===1||a[2]==='yb'?'font-weight:700':''}">${n(a[1])}</td>`;
+  return`<div class="tc-ov" data-tc="lnX"><div class="tc-dlg" style="max-width:1100px;width:96vw;max-height:96vh;font-family:'Times New Roman',serif"><div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><b style="flex:1;font-size:14pt">${esc(M.ksn)}</b><button class="btn" data-tc="lnXls">📊 Xuất Excel</button><button class="btn" data-tc="lnX">Thoát</button></div>
+  <h2 style="text-align:center;margin:4px 0 10px">${esc(M.title)}</h2>
+  <table class="tctb" data-nofix style="width:100%;max-width:820px;margin:0 auto 12px;font-size:13pt"><tbody>${[0,1,2,3].map(i=>`<tr>${sc(M.L[i])}${sc(M.R[i])}</tr>`).join('')}</tbody></table>
+  <div class="tc-h" style="margin:6px 0">DANH SÁCH THU</div>${tb(D.T,'thu','ks-tcln-thu','TỔNG THU:')}<div class="tc-h" style="margin:12px 0 6px">DANH SÁCH CHI</div>${tb(D.C,'chi','ks-tcln-chi','TỔNG CHI:')}</div></div>`}
 function vKstc(){const st=tcS(),k=st.ks;
   const head=`<div><h2>Khách sạn · Thu chi nội bộ</h2><p style="margin:.3em 0 0;color:var(--ink)">Sổ thu chi nội bộ riêng từng khách sạn. Chỉ người được cấp quyền ở Quản trị → Phân quyền (mặc định Hiệu trưởng, Kế toán) xem được.</p></div>
   <div class="row" style="gap:6px">${KS_LIST.map(([c,n])=>`<button class="btn ${c===k?'pri':''}" data-tc="ks" data-ks="${c}" ${st.ed?'disabled':''}>🏨 ${n}</button>`).join('')}</div>
   ${HPD.deny?.ks_tc?`<div class="sheet" style="background:var(--rose-soft)">Firebase chưa cho đọc sổ thu chi: cô dán bản firestore.rules mới vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.</div>`:''}`;
   const A=tcAll();if(A===undefined)return`<div class="stack tcp">${TC_CSS}${head}<div class="empty">Đang tải…</div></div>`;
   const L=(A||[]).filter(x=>(x.ks||'BM')===k);tcFixedEnsure();
-  return`<div class="stack tcp">${TC_CSS}${head}${tcVImp(L)}${tcVForm(L)}${tcVList(L)}${tcVView(L)}${tcVRpt(L)}</div>`}
+  return`<div class="stack tcp">${TC_CSS}${head}${tcVImp(L)}${tcVForm(L)}${tcVList(L)}${tcVView(L)}${tcVRpt(L)}${tcVLn(L)}</div>`}
 // Xuất báo cáo: xem ngay trên màn hình dạng trang A4 gọn (khung PDF), bấm In / Lưu PDF để in hoặc lưu file PDF; theo tháng và bộ lọc đang chọn
 function tcRptHtml(L){const st=tcS(),F=tcFilter(L).sort(tcSort),M=L.filter(x=>!st.ym||String(x.ngay||'').slice(0,7)===st.ym),Mok=M.filter(tcOk),ti=tcSum(Mok,'thu'),tx=tcSum(Mok,'chi'),sk=tcSky(st.ks,st.ym),has=st.ym?tcHasSky(st.ks,st.ym):sk>0,fi=tcSum(F,'thu'),fx=tcSum(F,'chi');
   const flt=[st.lt==='thu'?'chỉ khoản thu':st.lt==='chi'?'chỉ khoản chi':'',st.pl?'phân loại '+st.pl:'',st.tt==='cho'?'chờ duyệt':st.tt==='da'?'đã duyệt':'',st.q.trim()?'tìm "'+st.q.trim()+'"':''].filter(Boolean).join(', ');
@@ -14448,7 +14461,7 @@ function tcVList(L){const st=tcS(),ed=!!st.ed;
     <button class="btn" data-tc="edit" ${ed||!selX||selLk?'disabled':''} title="${selX?(selLk?'Khoản đã duyệt, chỉ Hiệu trưởng sửa được':'Sửa dòng đang chọn'):'Cô bấm chọn một dòng ở bảng bên dưới trước'}">✏️ Sửa</button><button class="btn b-del" data-tc="del" ${ed||!selX||selLk?'disabled':''} title="${selX?(selLk?'Khoản đã duyệt, chỉ Hiệu trưởng xóa được':'Xóa dòng đang chọn (bấm 1 lần là xóa luôn)'):'Cô bấm chọn một dòng ở bảng bên dưới trước'}">🗑 Xóa</button>
     <span style="flex:1"></span><button class="btn" data-tc="xls" ${M.length?'':'disabled'} title="Xuất Excel sổ thu chi khách sạn ${esc(KS_NAME(st.ks))}, ${tcYmTxt(st.ym)} (mỗi tháng 1 sheet)">📊 Xuất Excel</button>
     <button class="btn" data-tc="rpt" ${M.length?'':'disabled'} title="Xem báo cáo thu chi gọn như trang PDF, bấm In / Lưu PDF để lưu file">📄 Xuất BC</button>
-    <button class="btn" data-tc="ln" ${st.ym?'':'disabled'} title="${st.ym?`Xuất Excel báo cáo lợi nhuận khách sạn ${esc(KS_NAME(st.ks))} ${tcYmTxt(st.ym)}`:'Chọn một tháng để xuất báo cáo lợi nhuận'}">💹 BC Lợi nhuận</button>
+    <button class="btn" data-tc="ln" ${st.ym?'':'disabled'} title="${st.ym?`Xuất Excel báo cáo lợi nhuận khách sạn ${esc(KS_NAME(st.ks))} ${tcYmTxt(st.ym)}`:'Chọn một tháng để xuất báo cáo lợi nhuận'}">💹 Xuất Excel BC Lợi nhuận</button><button class="btn" data-tc="lnV" ${st.ym?'':'disabled'} title="Xem ngay báo cáo lợi nhuận trên màn hình, không xuất Excel">👁 Xem BC Lợi nhuận</button>
     <button class="btn" data-tc="imp" ${ed?'disabled':''} title="Nạp dữ liệu từ file Excel thu chi cũ (các sheet 7_Thu_Chi, 8_Thu_Chi…) vào khách sạn ${esc(KS_NAME(st.ks))}">📥 Nhập từ Excel</button><input type="file" id="tcImpF" accept=".xlsx,.xls" hidden><button class="btn" data-tc="impW" ${ed?'disabled':''} title="Chọn file Word ghi chép thu chi (ví dụ Thu_chi_SUN.docx). App tự tách ngày, thu/chi, số tiền, số phòng và phân loại, cho cô xem trước rồi mới nạp vào khách sạn ${esc(KS_NAME(st.ks))}">📄 Nhập từ Word (tự phân loại)</button><input type="file" id="tcImpW" accept=".docx" hidden>
     ${HT&&Mch.length?`<button class="btn" data-tc="okAll" ${ed||st.busy?'disabled':''} title="Duyệt tất cả ${Mch.length} khoản chờ duyệt ${tcYmTxt(st.ym)}">✔ Duyệt tất cả (${Mch.length})</button>`:''}
     ${HT?'':'<!--'}<button class="btn" data-tc="delM" ${ed||!st.ym||!M.length?'disabled':''} title="${st.ym?`Xóa toàn bộ ${M.length} khoản ${tcYmTxt(st.ym)} của khách sạn ${esc(KS_NAME(st.ks))}`:'Chọn một tháng để xóa cả tháng'}">🗑 Xóa cả tháng</button>${HT?'':'-->'}</div>
@@ -14582,6 +14595,9 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-tc]'
   if(a==='ks'){st.ks=b.dataset.ks;st.pl='';st.confirm=null;st.imp=null;st.delM=null;st.msg='';render();return}
   if(a==='new'){st.ed={id:null,x:tcBlank(st.ks,b.dataset.v)};st.msg='';st.confirm=null;render();scrollTo(0,0);setTimeout(()=>document.querySelector(`[data-tcf="${b.dataset.v==='thu'?'tThu':'tChi'}"]`)?.focus(),50);return}
   if(a==='rpt'){st.rpt=true;render();return}
+  if(a==='lnV'){st.ln=true;render();return}
+  if(a==='lnX'){if(e.target!==b&&b.classList.contains('tc-ov'))return;st.ln=false;render();return}
+  if(a==='lnXls'){tcLnXls().catch(err=>toast('Chưa xuất được: '+err.message));return}
   if(a==='ln'){tcLnXls().catch(err=>toast('Chưa xuất được: '+err.message));return}
   if(a==='rptX'){if(e.target!==b&&b.classList.contains('tc-ov'))return;st.rpt=false;render();return}
   if(a==='rptPrint'){const f=document.getElementById('tcRptFrame');try{f.contentWindow.focus();f.contentWindow.print()}catch(err){toast('Không in được, cô thử lại')}return}
@@ -14616,7 +14632,7 @@ document.addEventListener('contextmenu',e=>{if(S.view!=='kstc')return;const r=e.
   const m=document.createElement('div');m.id='tcCtx';m.style.cssText=`position:fixed;left:${Math.min(e.clientX,innerWidth-200)}px;top:${Math.min(e.clientY,innerHeight-60)}px;z-index:9999;background:#fff;border:1px solid #ccc;border-radius:8px;box-shadow:0 4px 14px rgba(0,0,0,.18);padding:4px;min-width:170px;font-size:.95rem;color:#222`;
   const b=document.createElement('button');b.type='button';b.textContent=lk?'✏️ Sửa (đã duyệt, chỉ Hiệu trưởng)':'✏️ Sửa';b.disabled=!!lk;b.style.cssText='display:block;width:100%;text-align:left;border:0;background:none;padding:8px 12px;border-radius:6px;cursor:pointer';
   b.onclick=()=>{tcCtxClose();document.querySelector('[data-tc="edit"]')?.click()};m.appendChild(b);document.body.appendChild(m)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.view==='kstc'){const st=tcS();if(st.view||st.rpt){st.view=null;st.rpt=false;render()}}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&S.view==='kstc'){const st=tcS();if(st.view||st.rpt||st.ln){st.view=null;st.rpt=false;st.ln=false;render()}}});
 document.addEventListener('input',e=>{const t=e.target,st=tcS();
   if(t.id==='tcQ'){st.q=t.value;renderTyped();return}
   if(t.dataset?.tcsky!=null||t.dataset?.tcln!=null)return;
