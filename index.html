@@ -14771,7 +14771,7 @@ function hdCalcLine(l){const N=f=>hrN(l[f])||0,M=l.man||{},o=(k,v)=>hdHas(M,k)?+
   const vatTl=N('vatTl'),vatThem=o('vatThem',Math.max(0,Math.round(vatTl*cl/100)));
   return{dem,gia,xu,tt,vat8,cl,tongHd,vatTl,vatThem}}
 function hdCalc(x){if(!Array.isArray(x.lines)||x.lines.some(l=>!('tt' in l)||!('vatTl' in l))||x.vatTl!=null)x=hdUp(x);
-  const M=x.man||{},o=(k,v)=>hdHas(M,k)?+M[k]:v,paid=k=>!['chua','khong'].includes(x[k]||'chua');
+  const M=x.man||{},o=(k,v)=>hdHas(M,k)?+M[k]:v,paid=k=>hdPaid(x,k);
   const Ls=x.lines.map(hdCalcLine),T={};for(const k of HD_LSUM)T[k]=Ls.reduce((s,l)=>s+(l[k]||0),0);
   const vatThem=T.vatThem;
   // Khoản (4)(5)(6)(7): không làm tròn hàng nghìn, giữ số lẻ đến đồng (cô yêu cầu 04/12/2026)
@@ -14780,6 +14780,8 @@ function hdCalc(x){if(!Array.isArray(x.lines)||x.lines.some(l=>!('tt' in l)||!('
   const ph3=o('ph3',RK(T.tt+T.vat8+(x.sG==='khong'?0:vatThem))-daThu),ksCk=x.ckLai==='khong'&&!x.ckAuto?0:o('ksCk',tongHd-ph3-daThu);// (7) cô chọn Không cần hoàn thì = 0
   return{...T,tongHd,lines:Ls,thanh:T.tt+T.vat8,daThu,ph3,ksCk,ckCn:x.cachTt==='cty'?0:o('ckCn',ph3),ckCty:x.cachTt==='cn'?0:o('ckCty',tongHd),con:ph3}}
 const hdIsMan=(x,k)=>hdHas(x.man,k);
+// Đã thu khoản k: có Ngày TT (dòng Ngày TT dưới Hình thức TT, cô yêu cầu 15/12/2026) thì coi như đã thu đủ (1)(2)(3); bản ghi cũ vẫn theo trạng thái TT đã lưu
+const hdPaid=(x,k)=>(!!x.ngayTt&&x[k]!=='khong')||!['chua','khong'].includes(x[k]||'chua');
 // gõ số tiền: tự thêm dấu chấm ngăn cách hàng nghìn, giữ vị trí con trỏ
 function hdFmt(el,neg){const v=el.value,pos=el.selectionStart??v.length,nb=v.slice(0,pos).replace(/\D/g,'').length,sg=neg&&/^\s*-/.test(v)?'-':'',d=v.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
   const out=sg+(d?(+d).toLocaleString('vi-VN'):'');el.value=out;let k=0,i=0;while(i<out.length&&k<nb){if(/\d/.test(out[i]))k++;i++}if(nb===0)i=sg.length;try{el.setSelectionRange(i,i)}catch(e){}return out}
@@ -14899,20 +14901,21 @@ function hdVForm(){const st=hdS(),e=st.ed;if(!e)return'';const x=e.x;if(!x.sE||x
   ${x.lines.map((l,i)=>`<tr><td><div class="stt"><b>${i+1}</b>${n>1?`<button type="button" class="btn sm b-del" data-hd="delLine" data-i="${i}" title="Xóa dòng phòng này">✕</button>`:''}</div></td>${V(lv(i,'phong',{list:'hdRoomList'}))}${V(lv(i,'dem',{r:1}))}${V(lv(i,'gia',{money:1}))}<td class="hpink">${la(i,'xu').replace('title="Tự tính, cô sửa tay được','title="Số tiền XHĐ: tự tính = Số đêm × Đơn giá, cô nhập/sửa tay được')}</td>${V(lv(i,'tt',{money:1}))}${V(la(i,'vat8'))}${V(la(i,'cl'))}${V(la(i,'tongHd'))}${V(lv(i,'vatTl',{r:1}))}${V(la(i,'vatThem'))}</tr>`).join('')}
   <tr><td class="hsum" colspan="2" style="text-align:left">Tổng cộng</td>${S('dem')}<td class="hsum"></td>${S('xu')}${S('tt')}${S('vat8')}${S('cl')}${S('tongHd')}<td class="hsum"></td>${S('vatThem')}</tr>
   <tr>${B(11)}</tr>
-  <tr><td class="hth" colspan="4">Khoản thu</td><td class="hth" style="text-align:right">Số tiền</td><td class="hth">Trạng thái TT</td><td class="hth" colspan="2">Ngày TT</td><td class="hth" colspan="3">Ghi chú</td></tr>
-  <tr>${L('(1) Tiền phòng TT',4)}<td class="hnum" id="hds_tt">${hdM(c.tt)}</td>${V(sel('sA'))}${DT('sA')}${GC('sA')}</tr>
-  <tr>${L('(2) VAT 8%',4)}<td class="hnum" id="hds_vat8">${hdM(c.vat8)}</td>${V(sel('sB'))}${DT('sB')}${GC('sB')}</tr>
-  <tr>${L('(3) VAT thu thêm',4)}<td class="hnum" id="hds_vatThem">${hdM(c.vatThem)}</td>${V(sel('sG',HD_PTG))}${DT('sG')}${GC('sG')}</tr>
-  <tr>${LB('<b>(4) Tổng = (1) + (2) + (3) - Đã thu</b>','daThu')}${V(au('daThu'))}${V(sel('sE',HD_PTE))}${DT('sE')}${GC('sE')}</tr>
-  <tr>${LB('<b>(5) Tổng = (1) + (2) + (3) - Chưa thu</b>','ph3')}${V(au('ph3'))}${V(sel('sD'))}${DT('sD')}${GC('sD')}</tr>
-  <tr>${L('<b>(6) Tổng XHĐ</b>',4)}<td class="hnum" id="hds_tongHd">${hdM(c.tongHd)}</td>${V(sel('sH'))}${DT('sH')}${GC('sH')}</tr>
-  <tr>${LB('<b>(7) Tổng hoàn tiền lại khách</b>','ksCk')}${V(au('ksCk'))}${V(sel('ckLai',HD_CKL))}${DT('ckLai')}${GC('ckLai')}</tr>
+  <tr><td class="hth" colspan="4">Khoản thu</td><td class="hth" style="text-align:right">Số tiền</td>${B(6)}</tr>
+  <tr>${L('(1) Tiền phòng TT',4)}<td class="hnum" id="hds_tt">${hdM(c.tt)}</td>${B(6)}</tr>
+  <tr>${L('(2) VAT 8%',4)}<td class="hnum" id="hds_vat8">${hdM(c.vat8)}</td>${B(6)}</tr>
+  <tr>${L('(3) VAT thu thêm',4)}<td class="hnum" id="hds_vatThem">${hdM(c.vatThem)}</td>${B(6)}</tr>
+  <tr>${LB('<b>(4) Tổng = (1) + (2) + (3) - Đã thu</b>','daThu')}${V(au('daThu'))}${B(6)}</tr>
+  <tr>${LB('<b>(5) Tổng = (1) + (2) + (3) - Chưa thu</b>','ph3')}${V(au('ph3'))}${B(6)}</tr>
+  <tr>${L('<b>(6) Tổng XHĐ</b>',4)}<td class="hnum" id="hds_tongHd">${hdM(c.tongHd)}</td>${B(6)}</tr>
+  <tr>${LB('<b>(7) Tổng hoàn tiền lại khách</b>','ksCk')}${V(au('ksCk'))}${B(6)}</tr>
   <tr><td class="hsec" colspan="11">${esc(hdSecTit(x))}</td></tr>
-  <tr><td class="hl" colspan="3"${x.ttTm?' style="background:#fde8ee"':''}><div class="lb"><label class="ck"><input type="checkbox" data-hdtm="1" ${x.ttTm?'checked':''}> Khách TT Tiền mặt</label></div></td><td class="hnum" title="= số tiền khoản (4) Đã thu">${x.ttTm?hdM(c.daThu):''}</td><td colspan="4"></td><td colspan="3"${x.gtSky?' style="background:#e6fcf5"':''}><div class="lb" style="justify-content:flex-end"><label class="ck" title="Tích vào thì ở danh sách hóa đơn mới bật nút Kết chuyển sang Thu chi nội bộ"><input type="checkbox" data-hdsky="1" ${x.gtSky?'checked':''}> <b>Giảm trừ SkyHotel</b></label></div></td></tr>
+  <tr><td class="hl" colspan="3"${x.ttTm?' style="background:#fde8ee"':''}><div class="lb"><label class="ck"><input type="checkbox" data-hdtm="1" ${x.ttTm?'checked':''}> Khách TT Tiền mặt</label></div></td><td class="hnum" title="= số tiền khoản (4) Đã thu">${x.ttTm?hdM(c.daThu):''}</td><td colspan="7"></td></tr>
   <tr><td class="hl" colspan="3"${x.cachTt==='cn'?' style="background:#fde8ee"':''}><div class="lb"><label class="ck"><input type="checkbox" data-hdc="cn" ${x.cachTt==='cn'?'checked':''}> Khách CK Cá nhân</label>${rs('ckCn')}</div></td>${x.cachTt==='cty'?V(''):V(au('ckCn'))}
-    <td class="hl" colspan="2"${x.cachTt==='cty'?' style="background:#fde8ee"':''}><div class="lb" style="justify-content:flex-end">${rs('ckCty')}<label class="ck"><input type="checkbox" data-hdc="cty" ${x.cachTt==='cty'?'checked':''}> Khách CK Công ty</label></div></td>${x.cachTt==='cn'?V('',2):V(au('ckCty'),2)}<td colspan="3"></td></tr>
+    <td class="hl" colspan="2"${x.cachTt==='cty'?' style="background:#fde8ee"':''}><div class="lb" style="justify-content:flex-end">${rs('ckCty')}<label class="ck"><input type="checkbox" data-hdc="cty" ${x.cachTt==='cty'?'checked':''}> Khách CK Công ty</label></div></td>${x.cachTt==='cn'?V('',2):V(au('ckCty'),2)}<td class="hl" style="background:#e6fcf5;text-align:right" title="Có Ngày TT thì khoản (1), (2), (3) tính là đã thu"><b>Ngày TT</b></td>${V(inp('ngayTt',{type:'date'}),2)}</tr>
   <tr>${L('Số TK của khách:',3)}${V(inp('tkSo'),2)}${L('Ngân hàng')}${V(inp('tkNh'))}${L('Tên TK')}${V(inp('tkTen'),3)}</tr>
   <tr>${L('Ghi chú',3)}<td colspan="8">${hdTtNote(x).length?`<div class="small" style="background:#fafafa;padding:2px 4px;margin-bottom:3px">${hdTtNote(x).map(esc).join('<br>')}</div>`:''}${inp('note')}</td></tr>
+  <tr>${L('Ảnh phiếu CK',3)}<td colspan="8">${hdImgBox(x)}</td></tr>
   </tbody></table></div><datalist id="hdRoomList">${R.map(r=>`<option value="${esc(r.name)}">`).join('')}</datalist>
   ${e.warn?`<div class="sheet" style="background:#fff3c4;border:1.5px solid #e0b100;margin:0"><b>⚠ Bạn cần kiểm tra và cập nhật lại các trạng thái TT liên quan.</b><div class="small" style="margin-top:4px">Tổng XHĐ đang là “${esc(HD_PTL(x.sH))}”. Cô xem lại trạng thái TT của Tiền phòng TT, VAT 8%, VAT thu thêm rồi bấm “Đã kiểm tra, ghi”.</div><div class="row" style="gap:6px;margin-top:8px"><button class="btn pri" data-hd="saveOk">Đã kiểm tra, ghi</button><button class="btn" data-hd="warnX">Để em xem lại</button></div></div>`:''}
   ${e.info?`<p class="small" style="margin:0;background:#e3f6ea;color:#1b5e33;padding:6px 8px;border-radius:8px">${esc(e.info)}</p>`:''}${e.err?`<p class="small" style="margin:0;color:var(--rose)">${esc(e.err)}</p>`:''}
@@ -14990,7 +14993,7 @@ function hdVList(L){const st=hdS(),q=st.q.trim().toLowerCase(),ed=!!st.ed;
   <select id="hdPtSel"><option value="">Hình thức TT: tất cả</option>${HD_PT.slice(1).map(([v,l])=>`<option value="${v}"${st.pt===v?' selected':''}>${l}</option>`).join('')}</select>
   <button class="btn" data-hd="listXls" title="Xuất Excel toàn bộ kết quả tìm kiếm" ${F.length?'':'disabled'}>📊 Xuất Excel</button>
   <button class="btn" data-hd="misa" title="Chọn 1 hoặc nhiều file hóa đơn MISA (PDF hoặc XML). 1 file: mở phiếu để kiểm tra rồi Ghi. Nhiều file: tự ghi hết vào danh sách." ${ed?'disabled':''}>📥 Tải hóa đơn MISA</button><input type="file" id="hdMisaF" multiple accept=".pdf,.xml,application/pdf,text/xml,application/xml" hidden>
-  <span id="hdAct" class="row" style="gap:4px"><button class="btn sm ok" data-hd="view"${idA} ${dis} title="Xem phiếu của dòng đang chọn${tip}">Xem</button><button class="btn sm" data-hd="edit"${idA} ${dis} title="Sửa dòng đang chọn${tip}">Sửa</button><button class="btn sm" data-hd="kc"${idA} style="background:${sxo?.kcAt?'#2b8a3e':'#1971c2'};border-color:${sxo?.kcAt?'#2b8a3e':'#1971c2'};color:#fff" title="${sxo?.kcAt?'Đã kết chuyển sang Thu chi nội bộ. Bấm để kết chuyển lại (cập nhật, không nhân đôi)':'Đẩy khoản Thu của dòng đang chọn sang Thu chi nội bộ (hóa đơn phải tích Giảm trừ SkyHotel)'+tip}" ${dis}>${sxo?.kcAt?'✓ Đã KC':'Kết chuyển'}</button><button class="btn sm b-del" data-hd="del"${idA} ${dis} title="${st.confirm===sx&&sx?'Bấm lần nữa để xóa':'Xóa dòng đang chọn'+tip}">${st.confirm===sx&&sx?'Xóa?':'Xóa'}</button></span>
+  <span id="hdAct" class="row" style="gap:4px"><button class="btn sm ok" data-hd="view"${idA} ${dis} title="Xem phiếu của dòng đang chọn${tip}">Xem</button><button class="btn sm" data-hd="edit"${idA} ${dis} title="Sửa dòng đang chọn${tip}">Sửa</button><button class="btn sm" data-hd="kc"${idA} style="background:${sxo?.kcAt?'#2b8a3e':'#1971c2'};border-color:${sxo?.kcAt?'#2b8a3e':'#1971c2'};color:#fff" title="${sxo?.kcAt?'Đã kết chuyển sang Thu chi nội bộ. Bấm để kết chuyển lại (cập nhật, không nhân đôi)':'Đẩy khoản Thu của dòng đang chọn sang Thu chi nội bộ'+tip}" ${dis}>${sxo?.kcAt?'✓ Đã KC':'Kết chuyển'}</button><button class="btn sm b-del" data-hd="del"${idA} ${dis} title="${st.confirm===sx&&sx?'Bấm lần nữa để xóa':'Xóa dòng đang chọn'+tip}">${st.confirm===sx&&sx?'Xóa?':'Xóa'}</button></span>
   <button class="btn pri" data-hd="new" ${ed?'disabled':''}>Thêm hóa đơn</button></div></div>
   ${st.msg?`<p class="small" style="margin:0;background:var(--sun-soft);padding:6px 8px;border-radius:8px">${esc(st.msg)}</p>`:''}
   ${F.length?`<div class="tablewrap" style="max-height:70vh"><style>.hdtb tbody tr[data-hdrow]{cursor:default}.hdtb tbody tr.hdsel td{background:#fff1d6!important;box-shadow:inset 0 1px 0 #e0a100,inset 0 -1px 0 #e0a100}.hdtb td.num{text-align:right;white-space:nowrap}.hdtb th.num{text-align:right}.hdtb th,.hdtb td{padding:5px 3px}.hdtb .hdtag{padding:1px 5px!important}.hdtb .hdact{display:flex;gap:3px;align-items:center;white-space:nowrap}.hdtb .hdact .btn{padding:1px 5px;margin:0;font-size:9pt;line-height:1.5}.hdtb .hdact .hddel{font-size:8pt;padding:0 4px;font-weight:500;justify-self:center}</style><table class="hdtb" data-cw="ks-hdlist6" style="font-size:9.5pt;width:100%"><thead><tr><th style="width:40px">STT</th><th>CTY</th><th>Trạng thái</th><th>Số HĐ</th><th>Ngày HĐ</th><th class="num">Thực tế</th><th class="num">Tiền trước thuế</th><th class="num">VAT</th><th class="num">Tổng HĐ</th><th class="num">Hoàn lại khách</th><th>CK lại khách</th><th>Hình thức TT</th><th>Kết chuyển</th><th>Liên hệ</th></tr></thead><tbody>
@@ -15024,17 +15027,17 @@ function hdPhieu(x){x=hdUp(x);const c=hdCalc(x),k=x.kh||{},cell=(t,v,c1)=>({v:v?
     ['STT','Phòng','Số đêm','Đơn giá','Số tiền XHĐ','Tiền phòng TT','VAT (8%)','Chênh lệch','Tổng HĐ','% VAT BS','VAT thu thêm'].map(Y),
     ...c.lines.map((l,i)=>[cell('st',i+1),cell('st',x.lines[i].phong),N(l.dem),N(l.gia),N(l.xu),N(l.tt),G(l.vat8),G(l.cl),N(l.tongHd),N(l.vatTl),G(l.vatThem)]),
     [cell('ths','Tổng cộng',2),N(c.dem),E(),N(c.xu),N(c.tt),G(c.vat8),G(c.cl),N(c.tongHd),E(),G(c.vatThem)],
-    [cell('th','Khoản thu',4),cell('th','Số tiền'),cell('th','Trạng thái TT'),cell('th','Ngày TT',2),cell('th','Ghi chú',3)],
-    [cell('tb','(1) Tiền phòng TT',4),cell('tbn',c.tt),ST('sA'),PD('sA'),GN('sA')],
-    [cell('tb','(2) VAT 8%',4),cell('tbn',c.vat8),ST('sB'),PD('sB'),GN('sB')],
-    [cell('tb','(3) VAT thu thêm',4),cell('tbn',c.vatThem),ST('sG'),PD('sG'),GN('sG')],
-    [cell('tb','(4) Tổng = (1) + (2) + (3) - Đã thu',4),N(c.daThu),ST('sE'),PD('sE'),GN('sE')],
-    [cell('tb','(5) Tổng = (1) + (2) + (3) - Chưa thu',4),N(c.ph3),ST('sD'),PD('sD'),GN('sD')],
-    [cell('tb','(6) Tổng XHĐ',4),N(c.tongHd),ST('sH'),PD('sH'),GN('sH')],
-    [cell('tb','(7) Tổng hoàn tiền lại khách',4),N(c.ksCk),cell('st',hdCkTxt(x,c)),PD('ckLai'),GN('ckLai')],
+    [cell('th','Khoản thu',4),cell('th','Số tiền'),...Es(6)],
+    [cell('tb','(1) Tiền phòng TT',4),cell('tbn',c.tt),...Es(6)],
+    [cell('tb','(2) VAT 8%',4),cell('tbn',c.vat8),...Es(6)],
+    [cell('tb','(3) VAT thu thêm',4),cell('tbn',c.vatThem),...Es(6)],
+    [cell('tb','(4) Tổng = (1) + (2) + (3) - Đã thu',4),N(c.daThu),...Es(6)],
+    [cell('tb','(5) Tổng = (1) + (2) + (3) - Chưa thu',4),N(c.ph3),...Es(6)],
+    [cell('tb','(6) Tổng XHĐ',4),N(c.tongHd),...Es(6)],
+    [cell('tb','(7) Tổng hoàn tiền lại khách',4),N(c.ksCk),...Es(6)],
     [cell('sec',hdSecTit(x),11)],
     [L(`${x.ttTm?'☑':'☐'} Khách TT Tiền mặt`,3),x.ttTm?N(c.daThu):T(''),...Es(7)],
-    [L(`${ck('cn')} Khách CK Cá nhân`,3),x.cachTt==='cn'?N(c.ckCn):T(''),L(`${ck('cty')} Khách CK Công ty`,2),cty?cell('num',Math.round(+c.ckCty||0),2):T('',2),...Es(3)],
+    [L(`${ck('cn')} Khách CK Cá nhân`,3),x.cachTt==='cn'?N(c.ckCn):T(''),L(`${ck('cty')} Khách CK Công ty`,2),cty?cell('num',Math.round(+c.ckCty||0),2):T('',2),...(x.ngayTt?[L('Ngày TT'),T(hdD(x.ngayTt),2)]:Es(3))],
     [L('Số TK của khách:',3),T(x.tkSo,2),L('Ngân hàng'),T(x.tkNh),L('Tên TK'),T(x.tkTen,3)],
     ...(hdTtNote(x).length?hdTtNote(x):['']).map((t,i)=>[L(i?'':'Ghi chú',3),T(t,8)])]}
 // phần gửi khách: từ dòng Hình thức TT trở xuống
@@ -15043,7 +15046,7 @@ const hdPhieuRows=(x,part)=>{const R=hdPhieu(x);if(part!=='kh')return R;const i=
   const c=hdCalc(hdUp(x)),row=(l,v)=>[{v:l,t:'lbl',c:4},{v:Math.round(+v||0),t:'num',c:1},...Array.from({length:6},()=>({v:'',t:'e',c:1}))];
   // cắt còn 9 cột (A–I) như mẫu: bớt ô trống / thu hẹp ô cuối mỗi dòng
   const cut=r=>{r=r.map(o=>({...o}));let n=r.reduce((a,o)=>a+(o.c||1),0);while(n>HD_KHC&&r.length){const l=r[r.length-1];if((l.c||1)>1)l.c--;else r.pop();n--}return r};
-  const L=(v,n)=>({v,t:'lbl',c:n}),N=v=>({v:Math.round(+v||0),t:'num',c:1}),xu=hdUp(x),phong=(xu.sA||'chua')==='chua'?c.tt:0,thue=c.ph3-phong;// chỉ tính khoản Chưa TT; thuế = (5) - phòng để cộng khớp
+  const L=(v,n)=>({v,t:'lbl',c:n}),N=v=>({v:Math.round(+v||0),t:'num',c:1}),xu=hdUp(x),phong=hdPaid(xu,'sA')?0:c.tt,thue=c.ph3-phong;// chỉ tính khoản Chưa TT; thuế = (5) - phòng để cộng khớp
   
   // 1 hàng: Tiền phòng = (1) | Tiền thuế = VAT 8% + VAT thu thêm | Số tiền phòng và thuế = (5)
   return[R[i],[L('Tiền phòng',3),N(phong),L('Tiền thuế',1),N(thue),L('Số tiền phòng và thuế',2),N(c.ph3)],row('Số tiền hoàn lại khách',c.ksCk),...R.slice(i+1)].map(cut)};
@@ -15124,7 +15127,7 @@ async function hdKhEnsure(x){if(x.khId)return'';const L=khAll()||[],kh=x.kh||{},
   catch(err){return` Chưa thêm được khách vào danh sách Khách hàng (${err.code==='permission-denied'?'tài khoản chưa có quyền ghi Khách hàng':err.message}).`}}
 // Kết chuyển: đẩy hóa đơn sang Thu chi nội bộ (ksCashbook) của khách sạn tương ứng, là 1 khoản Thu.
 // Mã khoản = hd_{id hóa đơn} nên kết chuyển lại chỉ cập nhật, không nhân đôi. Số tiền = (6) Tổng XHĐ − (7) hoàn lại khách.
-async function hdKc(id){const st=hdS(),x0=(hdAll()||[]).find(o=>o.id===id);if(!x0||st.busy)return;const x=hdUp(x0),c=hdCalc(x),kid='hd_'+id;if(!x.gtSky){toast('Hóa đơn này chưa tích Giảm trừ SkyHotel nên chưa kết chuyển được.');return}
+async function hdKc(id){const st=hdS(),x0=(hdAll()||[]).find(o=>o.id===id);if(!x0||st.busy)return;const x=hdUp(x0),c=hdCalc(x),kid='hd_'+id;
   const old=(tcAll()||[]).find(o=>o.id===kid);if(old&&old.duyet==='da'&&!isHT()){toast('Khoản này bên Thu chi nội bộ đã được duyệt, chỉ Hiệu trưởng kết chuyển lại được.');return}
   const rooms=hdRooms(x),ten=x.kh?.ten||'',tien=Math.max(0,Math.round(c.tt));// số tiền kết chuyển = Tiền phòng TT (cô yêu cầu 14/12/2026)
   const rec={ks:x.ks||st.ks,ngay:x.ngayTt||x.ngayPh||hdToday(),loai:'thu',nd:`Tiền phòng ${rooms} của ${ten}`+(x.soHd?` - HĐ số ${x.soHd}`:''),phong:rooms,tien,nguoi:old?.nguoi||'Hiền',nhan:'',pl:old?.pl||'DTKS',nhap:tcMe(),note:'',hdId:id,...tcStamp(),at:new Date().toISOString()};
@@ -15135,7 +15138,7 @@ async function hdKc(id){const st=hdS(),x0=(hdAll()||[]).find(o=>o.id===id);if(!x
   st.busy=false;render()}
 async function hdSave(force,opt={}){const st=hdS(),e=st.ed;if(!e||st.busy)return;const x={...e.x};
   for(const k of ['vt','nlh','dtNlh','soHd','tkSo','tkTen','tkNh','note','ckNgay','ngayTt','dA','dB','dG','dE','dD'])x[k]=String(x[k]??'').trim();
-  for(const k of HD_ST)x[k]=x[k]||'chua';if(x.sE==='chua')x.sE='tm';x.ttTm=!!x.ttTm;x.gtSky=!!x.gtSky;x.gc=Object.fromEntries(Object.entries(x.gc||{}).map(([k,v])=>[k,String(v||'').trim()]).filter(([,v])=>v));x.ckLai=['da','khong'].includes(x.ckLai)?x.ckLai:'chua';for(const[k,d]of Object.entries(HD_SD))if(!hdHasD(k,x[k]))x[d]='';delete x.vatTl;
+  for(const k of HD_ST)x[k]=x[k]||'chua';if(x.sE==='chua')x.sE='tm';x.ttTm=!!x.ttTm;x.gtSky=!!x.gtSky;x.gc=Object.fromEntries(Object.entries(x.gc||{}).map(([k,v])=>[k,String(v||'').trim()]).filter(([,v])=>v));x.ckLai=['da','khong'].includes(x.ckLai)?x.ckLai:'chua';for(const[k,d]of Object.entries(HD_SD))if(k!=='sH'&&!hdHasD(k,x[k]))x[d]='';x.ckImg=(x.ckImg||[]).filter(Boolean);delete x.vatTl;
   let Ls=(x.lines||[]).map(l=>{const m={};for(const k of HD_LAUTO)if(hdHas(l.man,k))m[k]=+l.man[k];
     return{phong:String(l.phong??'').trim(),dem:hrN(l.dem)||0,gia:hrN(l.gia)||0,tt:hrN(l.tt)||0,vatTl:hrN(l.vatTl)||0,man:m}});
   Ls=Ls.filter(l=>l.phong||l.dem||l.gia||l.tt||Object.keys(l.man).length);if(!Ls.length)Ls=[{phong:'',dem:0,gia:0,tt:0,vatTl:8,man:{}}];x.lines=Ls;
@@ -15149,7 +15152,6 @@ async function hdSave(force,opt={}){const st=hdS(),e=st.ed;if(!e||st.busy)return
   // Tên viết tắt: trống thì lấy theo MST khách hàng (danh mục hoặc hóa đơn cũ); không có thì nhắc nhập
   if(!x.vt){x.vt=hdVtByMst(x.kh?.mst)||hdVtOf(x.khId);if(x.vt)e.x.vt=x.vt;else if(!opt.noVt){e.err='Khách hàng này chưa có Tên viết tắt (không tìm thấy theo MST). Cô nhập Tên viết tắt rồi bấm Ghi nhé.';render();setTimeout(()=>document.querySelector('[data-hdf="vt"]')?.focus(),50);return}}
   if(x.den&&x.di&&x.di<x.den){e.err='Ngày checkout đang trước ngày checkin.';render();return}
-  if(x.sH!=='chua'&&!force){e.warn=true;e.err='';render();return}
   e.warn=false;
   for(const k of ['khTxt','phong','tienTt','tienXuat','sC','daTtPhong','daTtThue','ttTrang','tienCl','tt1','tt2','tt3','pt1','pt2','pt3'])delete x[k];st.busy=true;render();
   hdCkAuto(x,hdCalc(x));// giữ ckAuto: phân biệt Không cần hoàn tự đặt với cô tự chọn
@@ -15159,6 +15161,23 @@ async function hdSave(force,opt={}){const st=hdS(),e=st.ed;if(!e||st.busy)return
     if(opt.stay){Object.assign(e.x,{khId:x.khId,kh:x.kh,vt:x.vt});e.id=e.id||ref.id;e.dup=false;e.err='';e.warn=false;toast(`Đã ghi hóa đơn ${x.soHd||''} của ${x.kh.ten}.`)}else st.ed=null}
   catch(err){e.err='Chưa ghi được: '+hdErr(err)}
   st.busy=false;render()}
+// Ảnh phiếu CK của hóa đơn (cô yêu cầu 15/12/2026): dán Ctrl+V hoặc chọn ảnh, nén JPEG lưu Storage khachsan/{ks}/hoadon/ (luật mục khachsan),
+// hóa đơn chỉ giữ đường dẫn ở ckImg:[path]. Mỗi ảnh có nút Copy ảnh (dán vào Zalo) và Xóa.
+function hdImgBox(x){const P=x.ckImg||[],busy=hdS().imgBusy;
+  return`<div class="row" style="gap:8px;align-items:flex-start;flex-wrap:wrap">${P.map((p,i)=>`<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-start">${tuAttThumb(p,150).replace('data-tu="attView"','data-hd="imgView"')}<div class="row" style="gap:4px"><button type="button" class="btn sm" data-hd="imgCopy" data-i="${i}" title="Copy ảnh này để dán vào Zalo, Messenger…">📋 Copy ảnh</button><button type="button" class="btn sm b-del" data-hd="imgDel" data-i="${i}" title="Bỏ ảnh này khỏi hóa đơn">✕</button></div></div>`).join('')}
+  <div id="hdImgDrop" tabindex="0" style="border:2px dashed #e599b5;border-radius:8px;padding:10px 14px;min-width:260px;background:#fff7fa;color:#a61e4d;cursor:text">${busy?'Đang lưu ảnh…':'<b>Bấm vào đây rồi Ctrl+V</b> để dán ảnh phiếu CK'}<div class="small muted" style="margin-top:4px">hoặc <label style="text-decoration:underline;cursor:pointer">chọn ảnh từ máy<input type="file" accept="image/*" data-hdimg="1" style="display:none"></label></div></div></div>`}
+async function hdImgTake(f){const st=hdS(),e=st.ed;if(!e||!f||st.imgBusy)return;const sto=mcStore();if(!sto){toast('Chưa kết nối được kho ảnh, tải lại trang rồi thử lại');return}
+  st.imgBusy=true;render();
+  try{const{blob}=await mcShrink(f,1800,.85),path=`khachsan/${st.ks}/hoadon/${e.id||'moi'}_${Date.now()}_${Math.random().toString(36).slice(2,6)}.jpg`;
+    await sto.ref(path).put(blob,{contentType:'image/jpeg',customMetadata:{by:S.meId||''}});e.x.ckImg=[...(e.x.ckImg||[]),path];toast('Đã thêm ảnh phiếu CK, cô bấm Ghi để lưu vào hóa đơn.')}
+  catch(er){console.warn(er);toast(/unauthori/.test(er?.code||'')?'Tài khoản chưa có quyền lưu ảnh vào kho Khách sạn (cần quyền menu Báo giá và hợp đồng).':'Chưa lưu được ảnh: '+(er?.message||er))}
+  st.imgBusy=false;render()}
+async function hdImgCopy(path){try{if(!navigator.clipboard||!window.ClipboardItem)throw new Error('trình duyệt không hỗ trợ chép ảnh, cô dùng Chrome hoặc Edge');
+    const png=(async()=>{const u=TU_ATT[path]||await mcStore().ref(path).getDownloadURL(),b=await (await fetch(u)).blob(),bm=await createImageBitmap(b),cv=document.createElement('canvas');cv.width=bm.width;cv.height=bm.height;cv.getContext('2d').drawImage(bm,0,0);
+      return await new Promise((res,rej)=>cv.toBlob(x=>x?res(x):rej(new Error('không tạo được ảnh')),'image/png'))})();
+    await navigator.clipboard.write([new ClipboardItem({'image/png':png})]);toast('Đã copy ảnh phiếu CK, cô mở Zalo bấm Ctrl+V để dán.')}
+  catch(er){console.warn(er);toast('Chưa copy được ảnh: '+(er?.message||er))}}
+document.addEventListener('paste',e=>{if(S.view!=='kshd'||!hdS().ed)return;const it=[...(e.clipboardData?.items||[])].find(i=>i.type.startsWith('image/'));if(!it)return;e.preventDefault();hdImgTake(it.getAsFile())});
 const hdFormX=()=>{const st=hdS(),x={...st.ed.x,ks:st.ks},t=String(x.khTxt||'').trim();if(!x.kh&&t)x.kh={ten:t};return x};
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-hd]');if(!b||b.disabled)return;const a=b.dataset.hd,st=hdS();if(a!=='del')st.confirm=null;
   if(a==='ks'){st.ks=b.dataset.ks;st.ym='';st.view=null;render();return}
@@ -15167,10 +15186,13 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hd]'
   if(a==='new'){st.view=null;st.ed={id:null,x:hdBlank(st.ks)};st.msg='';render();scrollTo(0,0);return}
   if(a==='edit'||a==='dup'){const x=(hdAll()||[]).find(o=>o.id===b.dataset.id);if(x){st.view=null;const y={...hdBlank(st.ks),...hdUp(x)};
     // Copy thành hóa đơn mới: bỏ Số HĐ, ngày phát hành, mọi trạng thái về Chưa TT / Chưa CK, ngày TT/CK để trống, bỏ số sửa tay ở vùng tổng
-    if(a==='dup'){y.soHd='';y.ngayPh='';y.gc={};for(const k of HD_ST)y[k]='chua';y.ckLai='chua';for(const d of Object.values(HD_SD))y[d]='';y.man={};delete y.id;delete y.at;delete y.by;delete y.kcAt}y.lines=y.lines.map(l=>{const o={...l,man:{...l.man}};for(const k of ['dem','gia','tt'])o[k]=+o[k]?String(o[k]):'';o.vatTl=String(o.vatTl??'');return o});y.khTxt=x.kh?(x.khId?bgKhLabel(x.kh):x.kh.ten||''):'';st.ed={id:a==='dup'?null:x.id,x:y,dup:a==='dup'};st.msg='';render();scrollTo(0,0)}return}
+    if(a==='dup'){y.soHd='';y.ngayPh='';y.gc={};for(const k of HD_ST)y[k]='chua';y.ckLai='chua';for(const d of Object.values(HD_SD))y[d]='';y.ckImg=[];y.man={};delete y.id;delete y.at;delete y.by;delete y.kcAt}y.lines=y.lines.map(l=>{const o={...l,man:{...l.man}};for(const k of ['dem','gia','tt'])o[k]=+o[k]?String(o[k]):'';o.vatTl=String(o.vatTl??'');return o});y.khTxt=x.kh?(x.khId?bgKhLabel(x.kh):x.kh.ten||''):'';st.ed={id:a==='dup'?null:x.id,x:y,dup:a==='dup'};st.msg='';render();scrollTo(0,0)}return}
   if(a==='reset'){e.preventDefault();if(st.ed){delete st.ed.x.man[b.dataset.k];render()}return}
+  if(a==='imgView'){e.preventDefault();const p=b.dataset.path,cu=TU_ATT[p];try{window.open(cu||await mcStore().ref(p).getDownloadURL(),'_blank')}catch(er){toast('Chưa mở được ảnh')}return}
+  if(a==='imgCopy'){const p=st.ed?.x.ckImg?.[+b.dataset.i];if(p)hdImgCopy(p);return}
+  if(a==='imgDel'){if(st.ed){st.ed.x.ckImg=(st.ed.x.ckImg||[]).filter((_,i)=>i!==+b.dataset.i);render()}return}
   // Copy thành HĐ mới ngay trong màn Sửa: chép từ dữ liệu đang hiện trên form
-  if(a==='dupF'){if(!st.ed)return;const y=JSON.parse(JSON.stringify(st.ed.x));y.soHd='';y.ngayPh='';y.gc={};for(const k of HD_ST)y[k]='chua';y.ckLai='chua';for(const d of Object.values(HD_SD))y[d]='';y.man={};delete y.id;delete y.at;delete y.by;delete y.kcAt;st.ed={id:null,x:y,dup:true};st.msg='';toast('Đã copy thành hóa đơn mới. Cô nhập Số HĐ rồi bấm Ghi.');render();scrollTo(0,0);return}
+  if(a==='dupF'){if(!st.ed)return;const y=JSON.parse(JSON.stringify(st.ed.x));y.soHd='';y.ngayPh='';y.gc={};for(const k of HD_ST)y[k]='chua';y.ckLai='chua';for(const d of Object.values(HD_SD))y[d]='';y.ckImg=[];y.man={};delete y.id;delete y.at;delete y.by;delete y.kcAt;st.ed={id:null,x:y,dup:true};st.msg='';toast('Đã copy thành hóa đơn mới. Cô nhập Số HĐ rồi bấm Ghi.');render();scrollTo(0,0);return}
   if(a==='cancel'){if(st.ed?.ks0)st.ks=st.ed.ks0;st.ed=null;render();return}
   if(a==='save'){hdSave(false,{stay:1});return}
   if(a==='saveOk'){hdSave(true,{stay:1});return}
@@ -15226,7 +15248,7 @@ document.addEventListener('change',e=>{const t=e.target,st=hdS();
   if(t.id==='hdKs'&&st.ed){if(!st.ed.ks0)st.ed.ks0=st.ks;st.ks=t.value;st.ed.x.ks=t.value;render();return}
   if(t.dataset?.hdg&&st.ed){const x=st.ed.x;x.gc={...(x.gc||{}),[t.dataset.hdg]:t.value};return}
   if(t.dataset?.hdtm&&st.ed){st.ed.x.ttTm=t.checked;render();return}
-  if(t.dataset?.hdsky&&st.ed){st.ed.x.gtSky=t.checked;render();return}
+  if(t.dataset?.hdimg&&st.ed&&t.files?.[0]){hdImgTake(t.files[0]);t.value='';return}
   if(t.dataset?.hdc&&st.ed){const x=st.ed.x;x.cachTt=t.checked?t.dataset.hdc:'';if(x.man){if(x.cachTt==='cty')delete x.man.ckCn;if(x.cachTt==='cn')delete x.man.ckCty}render();return}
   if(t.dataset?.hdf&&st.ed&&(HD_ST.includes(t.dataset.hdf)||t.dataset.hdf==='ckLai')){st.ed.x[t.dataset.hdf]=t.value;if(t.dataset.hdf==='sH')st.ed.warn=false;if(t.dataset.hdf==='ckLai')delete st.ed.x.ckAuto;const dk=HD_SD[t.dataset.hdf];if(dk)st.ed.x[dk]=hdHasD(t.dataset.hdf,t.value)?(st.ed.x[dk]||hdToday()):'';render();return}
   if(t.dataset?.hdf&&st.ed&&!t.dataset.hdm)st.ed.x[t.dataset.hdf]=t.value;
