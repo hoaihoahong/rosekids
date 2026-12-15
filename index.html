@@ -14370,8 +14370,12 @@ async function tcFixedEnsure(){const st=tcS(),mon=tcMonAll();if(!S.db||!mon||win
 // bấm nút BC Lợi nhuận là xuất Excel ngay (qua rkXlsx, chữ Times New Roman như mẫu). Chỉ tính khoản Đã duyệt; thu có nội dung chứa "CK BIDV" không đưa vào báo cáo; phần Thu và phần Chi là 2 bảng riêng.
 const tcLnNum=(ks,ym,f)=>{const o=(tcMonAll()||[]).find(o=>o.ks===ks&&o.ym===ym);return o&&o[f]!=null&&o[f]!==''?+o[f]:null};
 const tcLnSkip=x=>x.loai==='thu'&&/ck bidv/.test(tcNoAcc(x.nd).trim().replace(/\s+/g,' '));
+// Sắp xếp (cô yêu cầu 16/12/2026): danh sách thu theo Tên viết tắt công ty (lấy ở hóa đơn đã kết chuyển, không có thì tách từ nội dung), cùng tên thì theo ngày; danh sách chi theo ngày rồi theo phân loại.
+function tcLnVt(x){const v=String((hdAll()||[]).find(o=>o.id===x.hdId)?.vt||'').trim();if(v)return v;const t=String(x.nd||''),m=t.match(/của\s+(.+?)\s*-\s*H[ĐD]\s*số/i);
+  return(m?m[1]:t.replace(/^tiền phòng\s*/i,'')).replace(/^(công ty|cty)\s+(tnhh\s+mtv|tnhh|cổ phần|cp)?\s*/i,'').trim()}
+const tcLnCmp=(a,b)=>String(a).localeCompare(String(b),'vi',{sensitivity:'base'});
 function tcLnData(L){const st=tcS(),M=L.filter(x=>String(x.ngay||'').slice(0,7)===st.ym&&tcOk(x)&&!tcLnSkip(x)).sort(tcSort);
-  const T=M.filter(x=>x.loai==='thu'),C=M.filter(x=>x.loai==='chi'),thu=tcSum(M,'thu'),chi=tcSum(M,'chi'),may=tcLnNum(st.ks,st.ym,'dtMay')||0,ton=tcLnNum(st.ks,st.ym,'lnTon')||0,ln=may+thu-chi;
+  const T=M.filter(x=>x.loai==='thu').map(x=>[tcLnVt(x),x]).sort((a,b)=>tcLnCmp(a[0],b[0])||tcSort(a[1],b[1])).map(a=>a[1]),C=M.filter(x=>x.loai==='chi').sort((a,b)=>String(a.ngay||'').localeCompare(String(b.ngay||''))||tcLnCmp(tcPl(a.pl),tcPl(b.pl))||tcSort(a,b)),thu=tcSum(M,'thu'),chi=tcSum(M,'chi'),may=tcLnNum(st.ks,st.ym,'dtMay')||0,ton=tcLnNum(st.ks,st.ym,'lnTon')||0,ln=may+thu-chi;
   return{M,T,C,thu,chi,may,ton,ln,ln2:ln/2,ck:ton+ln/2}}
 // Mẫu BC (cô gửi lại 16/12/2026): tên KS + tiêu đề, 2 cột nhãn/số ở trên (DT trên máy, Tổng HĐ, Tổng thu, Tổng chi | Tổng lợi nhuận, Lợi nhuận/2, Dư tháng trước, CK Quyên Tuấn), rồi bảng Thu, bảng Chi.
 function tcLnModel(){const st=tcS(),L=(tcAll()||[]).filter(x=>(x.ks||'BM')===st.ks),D=tcLnData(L);
