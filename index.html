@@ -14407,7 +14407,7 @@ function tcVLn(){const st=tcS();if(!st.ln||!st.ym)return'';const M=tcLnModel(),D
   <div class="tc-h" style="margin:6px 0">DANH SÁCH THU</div>${tb(D.T,'thu','ks-tcln-thu','TỔNG THU:')}<div class="tc-h" style="margin:12px 0 6px">DANH SÁCH CHI</div>${tb(D.C,'chi','ks-tcln-chi','TỔNG CHI:')}</div></div>`}
 // BC Quỹ TM (cô yêu cầu 16/12/2026): xem trước rồi xuất Excel. Dòng đầu: Tổng thu Skyhotel, Tổng Hiền chi (cộng danh sách mục I), Tồn quỹ = Tổng thu Skyhotel − Tổng Hiền chi.
 // Mục I: các khoản chi Đã duyệt của tháng có Người thu/chi = Hiền: STT, Ngày, Nội dung, Số tiền chi.
-function tcQtmModel(){const st=tcS(),L=(tcAll()||[]).filter(x=>(x.ks||'BM')===st.ks&&String(x.ngay||'').slice(0,7)===st.ym&&tcOk(x)&&x.loai==='chi'&&tcNoAcc(String(x.nguoi||'').trim())==='hien').sort(tcSort);
+function tcQtmModel(){const st=tcS(),L=(tcAll()||[]).filter(x=>(x.ks||'BM')===st.ks&&String(x.ngay||'').slice(0,7)===st.ym&&tcOk(x)&&!x.koBcTm&&x.loai==='chi'&&tcNoAcc(String(x.nguoi||'').trim())==='hien').sort(tcSort);
   const sky=tcSky(st.ks,st.ym),chi=tcSum(L,'chi');return{st,L,sky,chi,ton:sky-chi,has:tcHasSky(st.ks,st.ym),ksn:`KHÁCH SẠN ${KS_NAME(st.ks).toUpperCase()}`,title:`BÁO CÁO QUỸ TIỀN MẶT THÁNG ${+st.ym.slice(5)} -${st.ym.slice(0,4)}`}}
 async function tcQtmXls(){const st=tcS();if(!st.ym){toast('Chọn một tháng trước.');return}const M=tcQtmModel(),rows=[],sty=[],h=[],add=(r,s,ht)=>{rows.push(r);sty.push(s);h.push(ht)};
   add([M.ksn,M.title,'',''],[54,53,53,53],30);add(['','','',''],0,18.75);
@@ -14464,6 +14464,7 @@ function tcVForm(L){const st=tcS(),e=st.ed;if(!e)return'';const x=e.x;
     ${inp('phong','Số phòng','','placeholder="Ví dụ: 201" autocomplete="off"')}
     ${inp('nhan','Người nhận','','list="tcNhL" autocomplete="off"')}
     ${inp('nhap','Người nhập liệu','','list="tcNpL" autocomplete="off"')}
+    <label class="w2" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" data-tcf="koBcTm"${x.koBcTm?' checked':''} style="width:auto"> Ko đưa vào BC TM</label>
     ${e.id?`<label>Khách sạn<select data-tcf="ks">${KS_LIST.map(([c,n])=>`<option value="${c}"${c===(x.ks||st.ks)?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`:''}
   </div>${dl('tcNhL',ppl('nhan'))}${dl('tcNpL',ppl('nhap'))}
   ${e.err?`<p class="tc-err">${esc(e.err)}</p>`:''}<p style="margin:0;color:var(--ink)">Mỗi lần ghi là một khoản: cô nhập <b style="color:#1b7a3d">Số tiền thu</b> hoặc <b style="color:#c62828">Số tiền chi</b> (bấm “Đổi thành khoản…” nếu chọn nhầm).${e.id?' Nếu ghi nhầm khách sạn, cô chọn lại ở ô <b>Khách sạn</b> rồi bấm Ghi.':''}</p>
@@ -14508,7 +14509,7 @@ function tcVList(L){const st=tcS(),ed=!!st.ed;
   :`<div class="empty" style="color:var(--ink)">${M.length?'Không có khoản nào khớp bộ lọc.':`Chưa có khoản thu chi nào ${tcYmTxt(st.ym)}. Bấm “Thêm khoản thu” hoặc “Thêm khoản chi”.`}</div>`}</section>`}
 const tcErr=e=>e.code==='permission-denied'?'Firebase chưa cho ghi, cô dán bản firestore.rules mới rồi thử lại.':e.message;
 async function tcSave(next){const st=tcS(),e=st.ed;if(!e||st.busy)return;const x={...e.x};
-  for(const k of ['nd','phong','nguoi','nhan','nhap','note'])x[k]=String(x[k]??'').trim();x.pl=tcPl(x.pl);{const a=hrN(x.tThu)||0,c=hrN(x.tChi)||0;if(a>0){x.loai='thu';x.tien=a}else if(c>0){x.loai='chi';x.tien=c}else x.tien=0}delete x.tThu;delete x.tChi;
+  for(const k of ['nd','phong','nguoi','nhan','nhap','note'])x[k]=String(x[k]??'').trim();x.pl=tcPl(x.pl);x.koBcTm=!!x.koBcTm;{const a=hrN(x.tThu)||0,c=hrN(x.tChi)||0;if(a>0){x.loai='thu';x.tien=a}else if(c>0){x.loai='chi';x.tien=c}else x.tien=0}delete x.tThu;delete x.tChi;
   if(!x.ngay){e.err='Cô nhập Ngày.';render();return}
   if(!x.nd){e.err='Cô nhập Nội dung.';render();return}
   if(!(x.tien>0)){e.err='Cô nhập Số tiền thu hoặc Số tiền chi.';render();return}
@@ -14668,7 +14669,7 @@ document.addEventListener('input',e=>{const t=e.target,st=tcS();
   if(t.dataset?.tcf&&st.ed){const f=t.dataset.tcf,x=st.ed.x;
     if(f==='tThu'||f==='tChi'){x[f]=t.value;const o=f==='tThu'?'tChi':'tThu',oe=document.querySelector(`[data-tcf="${o}"]`);
       if(hrN(x[f])){x[o]='';if(oe)oe.value='';x.loai=f==='tThu'?'thu':'chi';x.tien=hrN(x[f]);document.querySelectorAll('.tcf .tc-in').forEach(l=>l.classList.toggle('on',l.classList.contains(x.loai)))}else if(x.loai===(f==='tThu'?'thu':'chi'))x.tien='';}
-    else x[f]=t.value;if(st.ed.err){st.ed.err='';}}});
+    else if(t.type==='checkbox')x[f]=t.checked;else x[f]=t.value;if(st.ed.err){st.ed.err='';}}});
 document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.dataset?.tcsky!=null||e.target.dataset?.tcln!=null)){e.preventDefault();e.target.blur()}});
 // Ô Phân loại: vừa chọn trong danh sách, vừa gõ; gõ chữ nào thì danh sách lọc theo chữ đó, ↑ ↓ Enter để chọn
 function tcDd(t,show){let d=t.parentNode.querySelector('.tc-dd');if(!show){d?.remove();return}
