@@ -14369,7 +14369,10 @@ async function tcFixedEnsure(){const st=tcS(),mon=tcMonAll();if(!S.db||!mon||win
 // BC Lợi nhuận từng khách sạn (cô yêu cầu 15/12/2026, theo file mẫu BC_Loi_nhuan_SUN): 2 ô nhập "Dư tháng trước" và "Doanh thu trên máy" cố định trên màn hình Thu chi nội bộ, lưu ở ksCashMonth/{ks}_{ym} (lnTon, dtMay);
 // bấm nút BC Lợi nhuận là xuất Excel ngay (qua rkXlsx, chữ Times New Roman như mẫu). Chỉ tính khoản Đã duyệt; thu có nội dung chứa "CK BIDV" không đưa vào báo cáo; phần Thu và phần Chi là 2 bảng riêng.
 const tcLnNum=(ks,ym,f)=>{const o=(tcMonAll()||[]).find(o=>o.ks===ks&&o.ym===ym);return o&&o[f]!=null&&o[f]!==''?+o[f]:null};
-const tcLnSkip=x=>x.loai==='thu'&&/ck bidv/.test(tcNoAcc(x.nd).trim().replace(/\s+/g,' '));
+const tcLnSkipCk=x=>x.loai==='thu'&&/ck bidv/.test(tcNoAcc(x.nd).trim().replace(/\s+/g,' '));
+// khoản chi có Phân loại = QUỸ TM không đưa vào BC Lợi nhuận (cô yêu cầu 16/12/2026)
+const tcLnSkipQuy=x=>x.loai==='chi'&&tcNoAcc(tcPl(x.pl)).replace(/\s+/g,' ')==='quy tm';
+const tcLnSkip=x=>tcLnSkipCk(x)||tcLnSkipQuy(x);
 // Sắp xếp (cô yêu cầu 16/12/2026): danh sách thu theo Tên viết tắt công ty (lấy ở hóa đơn đã kết chuyển, không có thì tách từ nội dung), cùng tên thì theo ngày; danh sách chi theo ngày rồi theo phân loại.
 function tcLnVt(x){const v=String((hdAll()||[]).find(o=>o.id===x.hdId)?.vt||'').trim();if(v)return v;const t=String(x.nd||''),m=t.match(/của\s+(.+?)\s*-\s*H[ĐD]\s*số/i);
   return(m?m[1]:t.replace(/^tiền phòng\s*/i,'')).replace(/^(công ty|cty)\s+(tnhh\s+mtv|tnhh|cổ phần|cp)?\s*/i,'').trim()}
@@ -14392,8 +14395,8 @@ async function tcLnXls(){const st=tcS();if(!st.ym){toast('Chọn một tháng tr
   tab('DANH SÁCH THU',D.T,'thu','TỔNG THU:');add(E,0,18.75);tab('DANH SÁCH CHI',D.C,'chi','TỔNG CHI:');
   await rkXlsx([{name:'BC Loi nhuan',rows,sty,h,merges:[[0,1,0,3]],widths:[23.8,14.1,40.3,16.1,14.7,14],landscape:true,onePage:true}],`BC_Loi_nhuan_${st.ks}_${st.ym}.xlsx`,{font:'Times New Roman',plus:5});
   // báo cho cô biết khoản nào không vào báo cáo để đối chiếu
-  const mo=L.filter(x=>String(x.ngay||'').slice(0,7)===st.ym),bo=mo.filter(x=>tcOk(x)&&tcLnSkip(x)),cho=mo.filter(x=>!tcOk(x));
-  toast(`Đã xuất BC Lợi nhuận: ${D.T.length} khoản thu (${hdM(D.thu)}), ${D.C.length} khoản chi (${hdM(D.chi)}).`+(bo.length?` Bỏ ${bo.length} khoản thu CK BIDV (${hdM(tcSum(bo,'thu'))}).`:'')+(cho.length?` Chưa tính ${cho.length} khoản Chờ duyệt.`:''))}
+  const mo=L.filter(x=>String(x.ngay||'').slice(0,7)===st.ym),bo=mo.filter(x=>tcOk(x)&&tcLnSkipCk(x)),bq=mo.filter(x=>tcOk(x)&&tcLnSkipQuy(x)),cho=mo.filter(x=>!tcOk(x));
+  toast(`Đã xuất BC Lợi nhuận: ${D.T.length} khoản thu (${hdM(D.thu)}), ${D.C.length} khoản chi (${hdM(D.chi)}).`+(bo.length?` Bỏ ${bo.length} khoản thu CK BIDV (${hdM(tcSum(bo,'thu'))}).`:'')+(bq.length?` Bỏ ${bq.length} khoản chi QUỸ TM (${hdM(tcSum(bq,'chi'))}).`:'')+(cho.length?` Chưa tính ${cho.length} khoản Chờ duyệt.`:''))}
 // Xem BC ngay trên màn hình (không xuất Excel): cùng số liệu và bố cục với file Excel, các bảng hiện hết, không phải cuộn trong bảng
 function tcVLn(){const st=tcS();if(!st.ln||!st.ym)return'';const M=tcLnModel(),D=M.D,n=v=>hdM(Math.round(v));
   const tb=(R,lt,id,tot)=>`<div class="tablewrap tc-wrap" style="max-height:none;overflow:visible"><table class="tctb" data-cw="${id}" style="width:100%"><thead><tr><th style="width:70px">STT</th><th style="width:110px">Ngày</th><th>Nội dung</th><th class="n" style="width:150px">Số tiền</th><th style="width:120px">Phân loại</th></tr></thead><tbody>${R.length?R.map((x,i)=>`<tr><td>${i+1}</td><td style="white-space:nowrap">${hdD(x.ngay)}</td><td>${esc(x.nd||'')}</td><td class="n ${lt}">${hdM(x.tien)}</td><td>${esc(tcPl(x.pl))}</td></tr>`).join(''):'<tr><td colspan="5" style="color:#888;text-align:center">Không có khoản nào.</td></tr>'}</tbody><tfoot><tr><td colspan="3">${tot}</td><td class="n ${lt}">${hdM(tcSum(R,lt))}</td><td></td></tr></tfoot></table></div>`;
