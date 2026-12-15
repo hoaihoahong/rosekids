@@ -14276,7 +14276,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ksb]');if(
    Quyền: menu kstc ở Quản trị → Phân quyền (mặc định Hiệu trưởng, Kế toán); luật Firestore đọc cùng menus.kstc. */
 const TC_PL=['DTKS','VS','CP CHUNG','MÁY LẠNH','LƯƠNG','ĐIỆN NƯỚC','NƯỚC'];
 const tcYm0=()=>hdToday().slice(0,7);
-const tcS=()=>S.kstc=S.kstc||{ks:'SUN',ym:tcYm0(),lt:'',tt:'',pl:'',q:'',ed:null,confirm:null,sel:null,view:null,msg:'',busy:false,imp:null};
+const tcS=()=>S.kstc=S.kstc||{ks:'SUN',ym:tcYm0(),lt:'',tt:'',pl:'',ng:'',q:'',ed:null,confirm:null,sel:null,view:null,msg:'',busy:false,imp:null};
 const tcAll=()=>hpGet('ks_tc',db=>db.collection('ksCashbook'));
 // Số liệu theo tháng do cô nhập: ksCashMonth/{ks}_{yyyy-mm} = {ks, ym, sky (Tổng thu Skyhotel), by, at}
 const tcMonAll=()=>hpGet('ks_tcm',db=>db.collection('ksCashMonth'));
@@ -14290,7 +14290,7 @@ const TC_NG=['Hiền','Hoài'];
 const tcNoAcc=v=>String(v||'').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/đ/g,'d');
 const tcSort=(a,b)=>String(a.ngay||'').localeCompare(String(b.ngay||''))||String(a.at||'').localeCompare(String(b.at||''));
 function tcFilter(L){const st=tcS(),q=st.q.trim().toLowerCase();
-  return L.filter(x=>(!st.ym||String(x.ngay||'').slice(0,7)===st.ym)&&(!st.lt||x.loai===st.lt)&&(!st.tt||(st.tt==='da')===tcOk(x))&&(!st.pl||tcPl(x.pl)===st.pl)
+  return L.filter(x=>(!st.ym||String(x.ngay||'').slice(0,7)===st.ym)&&(!st.lt||x.loai===st.lt)&&(!st.tt||(st.tt==='da')===tcOk(x))&&(!st.pl||tcPl(x.pl)===st.pl)&&(!st.ng||String(x.nguoi||'').trim()===st.ng)
     &&(!q||[x.nd,x.phong,x.nguoi,x.nhan,x.pl,x.nhap,x.nth,x.note,hdM(x.tien)].some(v=>String(v||'').toLowerCase().includes(q)))).sort((a,b)=>tcSort(b,a))}
 // Duyệt: Hiệu trưởng thêm/sửa thì Đã duyệt; tài khoản khác thêm/sửa thì Chờ duyệt (bản ghi cũ không có trạng thái coi là Đã duyệt)
 const tcOk=x=>(x.duyet||'da')==='da';
@@ -14453,6 +14453,7 @@ function tcVList(L){const st=tcS(),ed=!!st.ed;
   const M=L.filter(x=>!st.ym||String(x.ngay||'').slice(0,7)===st.ym),F=tcFilter(L);
   const Mok=M.filter(tcOk),Mch=M.filter(x=>!tcOk(x)),ti=tcSum(Mok,'thu'),tx=tcSum(Mok,'chi'),HT=isHT();
   const plOpts=[...new Set(M.map(x=>tcPl(x.pl)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));if(st.pl&&!plOpts.includes(st.pl))plOpts.push(st.pl);
+  const ngOpts=[...new Set(M.map(x=>String(x.nguoi||'').trim()).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));if(st.ng&&!ngOpts.includes(st.ng))ngOpts.push(st.ng);
   const R=(x,i)=>`<tr data-tcrow="${esc(x.id)}" class="${st.sel===x.id?'tcsel':''}" title="Bấm chọn dòng · bấm đúp để xem chi tiết · bấm phải để sửa"><td>${i+1}</td><td style="white-space:nowrap">${hdD(x.ngay)}</td><td><span class="tg ${x.loai}">${x.loai==='thu'?'Thu':'Chi'}</span></td><td>${esc(x.nd||'')}${x.note?` (${esc(x.note)})`:''}</td><td>${esc(x.phong||'')}</td>
     <td class="n thu">${x.loai==='thu'?hdM(x.tien):''}</td><td class="n chi">${x.loai==='chi'?hdM(x.tien):''}</td><td>${esc(tcPl(x.pl))}</td><td><div class="act">${tcOk(x)?'<span class="tg ok">✔ Đã duyệt</span>':`<span class="tg cho">⏳ Chờ duyệt</span>${HT?`<button class="btn sm" data-tc="ok" data-id="${esc(x.id)}" ${ed||st.busy?'disabled':''}>Duyệt</button>`:''}`}</div></td>
     <td>${esc(x.nguoi||'')}</td><td>${esc(x.nhan||'')}</td><td>${esc(x.nhap||'')}</td>
@@ -14478,6 +14479,7 @@ function tcVList(L){const st=tcS(),ed=!!st.ed;
     <div class="con"><span>Còn lại (Thu − Chi đã duyệt)</span><b class="${ti-tx<0?'am':''}">${hdM(ti-tx)}</b></div>`})()}${Mch.length?`<div class="cho"><span>⏳ Chờ duyệt: ${Mch.length} khoản</span><b>${[tcSum(Mch,'thu')?'+'+hdM(tcSum(Mch,'thu')):'',tcSum(Mch,'chi')?'−'+hdM(tcSum(Mch,'chi')):''].filter(Boolean).join(' / ')}</b></div>`:''}</div>
   <div class="tc-bar"><select data-tcsel="lt"><option value="">Thu và chi</option><option value="thu"${st.lt==='thu'?' selected':''}>Chỉ khoản thu</option><option value="chi"${st.lt==='chi'?' selected':''}>Chỉ khoản chi</option></select>
     <select data-tcsel="pl"><option value="">Phân loại: Tất cả</option>${plOpts.map(v=>`<option value="${esc(v)}"${st.pl===v?' selected':''}>Phân loại: ${esc(v)}</option>`).join('')}</select>
+    <select data-tcsel="ng"><option value="">Người thu/chi: Tất cả</option>${ngOpts.map(v=>`<option value="${esc(v)}"${st.ng===v?' selected':''}>Người thu/chi: ${esc(v)}</option>`).join('')}</select>
     <select data-tcsel="tt"><option value="">Trạng thái: Tất cả</option><option value="cho"${st.tt==='cho'?' selected':''}>Trạng thái: Chờ duyệt</option><option value="da"${st.tt==='da'?' selected':''}>Trạng thái: Đã duyệt</option></select></div>
   <div class="tc-bar"><input id="tcQ" placeholder="🔎 Tìm theo nội dung, người thu/chi, người nhận, ghi chú…" value="${esc(st.q)}" style="width:340px;max-width:100%"></div>
   ${st.msg?`<p class="tc-msg">${esc(st.msg)}</p>`:''}
@@ -14596,7 +14598,7 @@ async function tcImpSave(){const st=tcS(),I=st.imp;if(!I||st.busy)return;st.busy
     const ms=[...new Set(I.rows.map(r=>r.ym))].sort();st.msg=`Đã nạp ${I.rows.length} khoản từ file ${I.file}.`;st.ym=ms[ms.length-1]||st.ym;st.imp=null}
   catch(err){st.msg='Chưa nạp được: '+tcErr(err)}st.busy=false;render()}
 document.addEventListener('click',async e=>{const b=e.target.closest('[data-tc]');if(!b)return;const st=tcS(),a=b.dataset.tc;
-  if(a==='ks'){st.ks=b.dataset.ks;st.pl='';st.confirm=null;st.imp=null;st.delM=null;st.msg='';render();return}
+  if(a==='ks'){st.ks=b.dataset.ks;st.pl='';st.ng='';st.confirm=null;st.imp=null;st.delM=null;st.msg='';render();return}
   if(a==='new'){st.ed={id:null,x:tcBlank(st.ks,b.dataset.v)};st.msg='';st.confirm=null;render();scrollTo(0,0);setTimeout(()=>document.querySelector(`[data-tcf="${b.dataset.v==='thu'?'tThu':'tChi'}"]`)?.focus(),50);return}
   if(a==='rpt'){st.rpt=true;render();return}
   if(a==='lnV'){st.ln=true;render();return}
@@ -14661,9 +14663,10 @@ document.addEventListener('input',e=>{if(e.target.dataset?.tcpl!=null)tcDd(e.tar
 document.addEventListener('focusout',e=>{const t=e.target,st=tcS();if(t.dataset?.tcpl!=null){tcDd(t,false);if(st.ed){const v=tcPl(t.value),m=(window.tcPlOpts||TC_PL).find(o=>tcNoAcc(o)===tcNoAcc(v));t.value=m||v;st.ed.x.pl=t.value}return}if(t.dataset?.tcsky!=null||t.dataset?.tcln!=null){hdFmt(t);return}
   const f=t.dataset?.tcf;if((f==='tThu'||f==='tChi')&&st.ed){hdFmt(t);t.dispatchEvent(new Event('input',{bubbles:true}))}});
 document.addEventListener('change',async e=>{const t=e.target,st=tcS();
-  if(t.dataset?.tcsel==='ym'){st.ym=t.value;st.pl='';st.sel=null;st.delM=null;render();return}
+  if(t.dataset?.tcsel==='ym'){st.ym=t.value;st.pl='';st.ng='';st.sel=null;st.delM=null;render();return}
   if(t.dataset?.tcsel==='lt'){st.lt=t.value;render();return}
   if(t.dataset?.tcsel==='pl'){st.pl=t.value;render();return}
+  if(t.dataset?.tcsel==='ng'){st.ng=t.value;render();return}
   if(t.dataset?.tcsky!=null){const id=t.dataset.tcsky,[ks,ym]=id.split('_'),v=hrN(t.value);
     S.db.collection('ksCashMonth').doc(id).set({ks,ym,sky:v==null?null:v,by:S.fbUser?.email||'',nth:tcWho(),at:new Date().toISOString()},{merge:true})
       .then(()=>{st.msg=`Đã lưu Tổng thu Skyhotel ${tcYmTxt(ym)}: ${v==null?'(trống)':hdM(v)}.`;render()})
