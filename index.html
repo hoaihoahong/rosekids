@@ -14365,22 +14365,22 @@ async function tcFixedEnsure(){const st=tcS(),mon=tcMonAll();if(!S.db||!mon||win
   catch(e){console.warn('tcFixed',e)}
   window.tcFxBusy=false;renderSoon()}
 // BC Lợi nhuận từng khách sạn (cô yêu cầu 15/12/2026, theo file mẫu BC_Loi_nhuan_SUN): 2 ô nhập "Dư tháng trước" và "Doanh thu trên máy" cố định trên màn hình Thu chi nội bộ, lưu ở ksCashMonth/{ks}_{ym} (lnTon, dtMay);
-// bấm nút BC Lợi nhuận là xuất Excel ngay (qua rkXlsx, chữ Times New Roman như mẫu). Chỉ tính khoản Đã duyệt; thu có nội dung bắt đầu "CK BIDV" không đưa vào báo cáo.
+// bấm nút BC Lợi nhuận là xuất Excel ngay (qua rkXlsx, chữ Times New Roman như mẫu). Chỉ tính khoản Đã duyệt; thu có nội dung chứa "CK BIDV" không đưa vào báo cáo; phần Thu và phần Chi là 2 bảng riêng.
 const tcLnNum=(ks,ym,f)=>{const o=(tcMonAll()||[]).find(o=>o.ks===ks&&o.ym===ym);return o&&o[f]!=null&&o[f]!==''?+o[f]:null};
-const tcLnSkip=x=>x.loai==='thu'&&/^ck bidv/.test(tcNoAcc(x.nd).trim().replace(/\s+/g,' '));
+const tcLnSkip=x=>x.loai==='thu'&&/ck bidv/.test(tcNoAcc(x.nd).trim().replace(/\s+/g,' '));
 function tcLnData(L){const st=tcS(),M=L.filter(x=>String(x.ngay||'').slice(0,7)===st.ym&&tcOk(x)&&!tcLnSkip(x)).sort(tcSort);
-  const thu=tcSum(M,'thu'),chi=tcSum(M,'chi'),may=tcLnNum(st.ks,st.ym,'dtMay')||0,ton=tcLnNum(st.ks,st.ym,'lnTon')||0,ln=may+thu-chi;
-  return{M,thu,chi,may,ton,ln,ln2:ln/2,ck:ton+ln/2}}
+  const T=M.filter(x=>x.loai==='thu'),C=M.filter(x=>x.loai==='chi'),thu=tcSum(M,'thu'),chi=tcSum(M,'chi'),may=tcLnNum(st.ks,st.ym,'dtMay')||0,ton=tcLnNum(st.ks,st.ym,'lnTon')||0,ln=may+thu-chi;
+  return{M,T,C,thu,chi,may,ton,ln,ln2:ln/2,ck:ton+ln/2}}
 async function tcLnXls(){const st=tcS();if(!st.ym){toast('Chọn một tháng trước.');return}const L=(tcAll()||[]).filter(x=>(x.ks||'BM')===st.ks),D=tcLnData(L);
-  const N=D.M.length,rows=[],sty=[],h=[],e6=Array(6).fill('');
+  const rows=[],sty=[],h=[],e6=Array(6).fill('');
   const add=(r,s,ht)=>{rows.push(r);sty.push(s);h.push(ht)};
   add([`Khách sạn ${KS_NAME(st.ks)}`,'',`BÁO CÁO THU CHI THÁNG ${+st.ym.slice(5)} -${st.ym.slice(0,4)}`,'','',''],[54,54,53,53,53,53],30);
   add(e6,0,18.75);
   const S=(l,v,b)=>add(['','',l,v,'',''],[0,0,49,b?51:50,0,0],18.75);
   S('Doanh thu trên máy:',D.may);S('Tổng thu:',D.thu);S('Tổng chi',D.chi);S('Tổng lợi nhuận',D.ln);S('Lợi nhuận/2',D.ln2);S('Dư tháng trước:',D.ton);S('CK Quyên Tuấn:',D.ck,1);
-  add(['STT','Ngày','Nội dung','Thu','Chi','Phân loại'],52,20.1);
-  D.M.forEach((x,i)=>add([i+1,hdD(x.ngay),x.nd||'',x.loai==='thu'?+x.tien||0:'',x.loai==='chi'?+x.tien||0:'',tcPl(x.pl)],[7,8,8,10,10,8],20.1));
-  add(['','','TỔNG:',D.thu,D.chi,''],[55,55,55,56,56,55],20.1);
+  const tab=(ti,R,lt,tot)=>{add(['','','','','',''],0,18.75);add([ti,'','','','',''],[54,54,54,54,54,54],20.1);add(['STT','Ngày','Nội dung','Số tiền','Phân loại',''],[52,52,52,52,52,0],20.1);
+    R.forEach((x,i)=>add([i+1,hdD(x.ngay),x.nd||'',+x.tien||0,tcPl(x.pl),''],[7,8,8,10,8,0],20.1));add(['','',tot,tcSum(R,lt),'',''],[55,55,55,56,55,0],20.1)};
+  tab('DANH SÁCH THU',D.T,'thu','TỔNG THU:');tab('DANH SÁCH CHI',D.C,'chi','TỔNG CHI:');
   await rkXlsx([{name:'BC Loi nhuan',rows,sty,h,merges:[[0,2,0,5]],widths:[10.7,16.3,64.5,20.3,18,14],landscape:true,onePage:true}],`BC_Loi_nhuan_${st.ks}_${st.ym}.xlsx`,{font:'Times New Roman',plus:5})}
 function vKstc(){const st=tcS(),k=st.ks;
   const head=`<div><h2>Khách sạn · Thu chi nội bộ</h2><p style="margin:.3em 0 0;color:var(--ink)">Sổ thu chi nội bộ riêng từng khách sạn. Chỉ người được cấp quyền ở Quản trị → Phân quyền (mặc định Hiệu trưởng, Kế toán) xem được.</p></div>
