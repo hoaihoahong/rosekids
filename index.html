@@ -18625,10 +18625,10 @@ function kpVDishes(cfg){const st=kpS(),D=kpDishes()||[],FM=kpFoodMap()||{};const
     <td class="wr small">${(d.items||[]).map(it=>`${esc(FM[it.f]?.name||'?')} ${kpF(+it.g||0,1)}g${it.gNt!=null&&it.gNt!==''?` (NT ${kpF(+it.gNt,1)}g)`:''}`).join('; ')||'<span class="muted">Chưa có định lượng</span>'}</td>
     <td class="wr small">${esc(d.main||'')}</td>
     <td class="c" style="white-space:nowrap"><button class="btn sm" data-kp="dEd" data-id="${esc(d.id)}">Sửa</button> <button class="btn sm warn" data-kp="dDel" data-id="${esc(d.id)}">${st.confirm==='d'+d.id?'Bấm lần nữa':'Xóa'}</button></td></tr>`).join('');
-  return`${kpVDishForm()}${kpVDAuto()}${kpVDDup()}<section class="sheet stack"><div class="kp-bar"><label>Tìm món<input data-kpk="dq" data-kpf="dq" value="${esc(st.dq)}" placeholder="Tên món…"></label>
+  return`${kpVDishForm()}${kpVDXls()}${kpVDAuto()}${kpVDDup()}<section class="sheet stack"><div class="kp-bar"><label>Tìm món<input data-kpk="dq" data-kpf="dq" value="${esc(st.dq)}" placeholder="Tên món…"></label>
       <label>Bữa<select data-kpf="dm"><option value="">Tất cả</option>${KP_MEALS.map(([k,l])=>`<option value="${k}"${k===st.dm?' selected':''}>${l}</option>`).join('')}</select></label>
       <label>Định lượng<select data-kpf="dk"><option value="">Tất cả</option><option value="no"${st.dk==='no'?' selected':''}>Chưa có định lượng (${D.filter(d=>!(d.items||[]).length).length})</option><option value="yes"${st.dk==='yes'?' selected':''}>Đã có định lượng</option></select></label><span style="flex:1"></span>
-      <button class="btn" data-kp="dDup" ${st.busy?'disabled':''}>🧹 Gộp món trùng</button><button class="btn" data-kp="dAuto" ${st.busy?'disabled':''}>🪄 Tự điền định lượng</button><button class="btn pri" data-kp="dNew">+ Thêm món</button></div>
+      <button class="btn" data-kp="dXls" title="Tải toàn bộ thư viện món ăn ra Excel (4 cột: STT, Tên món ăn, Bữa, Nguyên liệu chính) để cô xóa dòng trên Excel">📊 Xuất Excel</button><label class="btn" style="cursor:pointer" title="Nạp lại file Excel đã sửa: món không còn trong file bị xóa, món mới trong file được thêm; xem trước rồi mới ghi">📥 Nạp Excel<input type="file" accept=".xlsx,.xls" data-kpf="dXlsFile" hidden></label><button class="btn" data-kp="dDup" ${st.busy?'disabled':''}>🧹 Gộp món trùng</button><button class="btn" data-kp="dAuto" ${st.busy?'disabled':''}>🪄 Tự điền định lượng</button><button class="btn pri" data-kp="dNew">+ Thêm món</button></div>
     <div class="small muted">${D.length} món · đang hiện ${show.length}${L.length>show.length?` (gõ tên để tìm thêm)`:''}. Món có định lượng thực phẩm: khi chọn món trong Thực đơn ngày, app tự điền thực phẩm và g/trẻ.</div>
     ${show.length?`<div class="tablewrap"><table class="kp-t"><thead><tr><th>STT</th><th>Tên món ăn</th><th>Bữa</th><th>Thực phẩm (g/trẻ)</th><th>Nguyên liệu chính</th><th></th></tr></thead><tbody>${rows}</tbody></table></div>`:'<div class="empty">Chưa có món nào. Cô bấm Thêm món, hoặc nhận dữ liệu từ SC ở tab Thực phẩm.</div>'}</section>`}
 const KP_DTXT=[['main','Nguyên liệu chính',1],['cook','Cách chế biến',1],['malnu','Suy dinh dưỡng'],['fat','Dư cân, béo phì'],['allergy','Dị ứng thực phẩm'],['special','Chăm sóc đặc biệt'],['sampleDesc','Mô tả mẫu lưu'],['ck2a','Sổ 3 bước, bước 2A: kết quả kiểm tra'],['ck2aEq','Bước 2A: dụng cụ chế biến'],['ck2b','Bước 2B: kết quả kiểm tra']];
@@ -18645,6 +18645,37 @@ function kpVDishForm(){const st=kpS(),e=st.ded;if(!e)return'';const FM=kpFoodMap
     <p class="small muted" style="margin:0">g/trẻ là phần ăn được cho 1 trẻ. Bỏ trống ô Nhà trẻ thì dùng như Mẫu giáo.</p>
     ${e.err?`<div class="kp-errb">${esc(e.err)}</div>`:''}<div class="row" style="gap:8px"><button class="btn pri" data-kp="dSave" ${st.busy?'disabled':''}>💾 Ghi món</button><button class="btn" data-kp="dX">Hủy</button></div></section>`}
 
+/* ---- Xuất / nạp Excel thư viện món ăn (cô dặn 17/12/2026): xuất 4 cột như bảng (STT, Tên món ăn, Bữa, Nguyên liệu chính), cô xóa dòng trên Excel rồi nạp lại.
+   Nạp lại = thư viện chỉ còn các món có trong file (so theo tên món, không kể dấu, hoa thường); món còn giữ vẫn giữ định lượng thực phẩm;
+   cột Bữa, Nguyên liệu chính lấy theo file; tên mới trong file thì thêm món mới. Trước khi ghi lưu bản sao thư viện cũ (kpLib/dishesBak). ---- */
+async function kpDXlsOut(){const D=(kpDishes()||[]).slice().sort((a,b)=>a.name.localeCompare(b.name,'vi'));const ML=Object.fromEntries(KP_MEALS);
+  const rows=[[prm('tenTruong')||'Trường Mầm Non Hoa Hồng'],['THƯ VIỆN MÓN ĂN'],[`Ngày xuất: ${fmtD(new Date().toISOString().slice(0,10))} · ${D.length} món`],['STT','Tên món ăn','Bữa','Nguyên liệu chính']],sty=[17,2,15,4];
+  D.forEach((d,i)=>{rows.push([i+1,d.name,(d.meals||[]).map(k=>ML[k]||k).join(', '),d.main||'']);sty.push([7,8,8,8])});
+  await rkXlsx([{name:'Thu vien mon an',rows,sty,merges:[[0,0,0,3],[1,0,1,3],[2,0,2,3]],widths:[6,40,24,80],freeze:4,printRows:[3,3]}],`Thu_vien_mon_an_${new Date().toISOString().slice(0,10)}.xlsx`)}
+async function kpDXlsIn(file){const st=kpS();st.dxls=null;st.err='';if(!await needLib('xlsx'))return;
+  try{const wb=XLSX.read(await file.arrayBuffer(),{type:'array'}),g=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{header:1,raw:false,defval:''});
+    const h=g.findIndex(r=>r.some(c=>hpNorm(c)==='ten mon an'));if(h<0)throw new Error('không thấy dòng tiêu đề có cột “Tên món ăn”');
+    const H=g[h].map(c=>hpNorm(c)),cN=H.indexOf('ten mon an'),cB=H.indexOf('bua'),cM=H.indexOf('nguyen lieu chinh');
+    const MK=Object.fromEntries(KP_MEALS.map(([k,l])=>[hpNorm(l),k]));const F=new Map();
+    for(const r of g.slice(h+1)){const name=String(r[cN]||'').trim();if(!name)continue;const k=hpNorm(name);if(F.has(k))continue;
+      F.set(k,{name,meals:cB<0?null:String(r[cB]||'').split(/[,;]/).map(x=>MK[hpNorm(x)]).filter(Boolean),main:cM<0?null:String(r[cM]||'').trim()})}
+    if(!F.size)throw new Error('file không có món nào');
+    const D=kpDishes()||[],have=new Set(D.map(d=>hpNorm(d.name)));
+    st.dxls={file:file.name,keep:D.filter(d=>F.has(hpNorm(d.name))).length,del:D.filter(d=>!F.has(hpNorm(d.name))).map(d=>d.name).sort((a,b)=>a.localeCompare(b,'vi')),add:[...F.values()].filter(x=>!have.has(hpNorm(x.name))),F:[...F.entries()]}}
+  catch(e){st.err='Chưa đọc được file Excel: '+(e.message||e)}render()}
+function kpVDXls(){const st=kpS(),A=st.dxls;if(!A)return'';
+  return`<section class="sheet stack"><h3 style="margin:0">Nạp lại thư viện món ăn từ Excel</h3>
+    <div>File <b>${esc(A.file)}</b>: giữ <b>${A.keep}</b> món, xóa <b>${A.del.length}</b> món không còn trong file${A.add.length?`, thêm <b>${A.add.length}</b> món mới`:''}. Món giữ lại vẫn giữ định lượng thực phẩm; cột Bữa, Nguyên liệu chính lấy theo file. Trước khi ghi, app lưu bản sao thư viện cũ để khôi phục khi cần.</div>
+    ${A.del.length?`<details><summary>Xem ${A.del.length} món sẽ xóa</summary><div class="small">${A.del.map(esc).join('; ')}</div></details>`:''}
+    ${A.add.length?`<details><summary>Xem ${A.add.length} món sẽ thêm</summary><div class="small">${A.add.map(x=>esc(x.name)).join('; ')}</div></details>`:''}
+    <div class="row" style="gap:8px"><button class="btn pri" data-kp="dXlsSave" ${st.busy?'disabled':''}>📥 Ghi: xóa ${A.del.length} món${A.add.length?`, thêm ${A.add.length} món`:''}</button><button class="btn" data-kp="dXlsX">Hủy</button></div></section>`}
+async function kpDXlsSave(){const st=kpS(),A=st.dxls;if(!A)return;const F=new Map(A.F);let nd=0,na=0;st.busy=true;render();
+  try{await S.db.doc('kpLib/dishesBak').set({json:JSON.stringify(kpDishes()||[]),at:new Date().toISOString(),by:S.meId||''});
+    await kpListPut('dishes',L=>{const out=[],seen=new Set();nd=0;na=0;
+      for(const d of L){const k=hpNorm(d.name),x=F.get(k);if(!x||seen.has(k)){nd++;continue}seen.add(k);const o={...d};if(x.meals&&x.meals.length)o.meals=x.meals;if(x.main!=null)o.main=x.main;out.push(o)}
+      for(const [k,x] of F)if(!seen.has(k)){out.push({id:kpId('d'),name:x.name,meals:x.meals||[],items:[],main:x.main||''});na++}
+      return out});
+    st.dxls=null;st.msg=`Đã nạp thư viện món ăn từ Excel: xóa ${nd} món${na?`, thêm ${na} món mới`:''}.`}catch(e){st.err='Chưa ghi được: '+kpErr(e)}st.busy=false;render()}
 /* ---- Tự điền định lượng món ăn: ghép thực phẩm tươi trong các thực đơn đã có (nhận từ SC) với món theo tên món và nguyên liệu chính ---- */
 const KP_DA_WEAK=new Set(['thit','ca','rau','bot','dau','hanh','banh','nuoc','sua','bi','cu','la','hat','trai','qua','mi','bun','nam','xuong','gio','cha']);
 const KP_DA_UNIT=new Set(['kg','g','gr','goi','hop','chai','lon','bich','khay','vi','tui','lit','l','ml','cai','trai','qua','bo','con']);
@@ -19257,7 +19288,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kp]'
   if(a==='dNew'){st.ded={id:null,name:'',meals:[],items:[]};render();scrollTo(0,0);return}
   if(a==='dEd'){const d=(kpDishes()||[]).find(x=>x.id===b.dataset.id);if(d){st.ded=JSON.parse(JSON.stringify(d));render();scrollTo(0,0)}return}
   if(a==='dX'){st.ded=null;render();return}
-  if(a==='dDup'){kpDgStart();return}if(a==='dDupSave'){kpDgSave();return}if(a==='dDupOne'){const r=st.ddup?.rows[+b.dataset.i];if(r&&r.done==null){if(!r.ids.some(id=>id!==r.keep&&!r.off.includes(id))){st.msg='Dòng này chưa tick món nào để xóa.';render();return}kpDgSave(r,b)}return}if(a==='dDupX'){st.ddup=null;render();return}
+  if(a==='dXls'){kpDXlsOut();return}if(a==='dXlsSave'){kpDXlsSave();return}if(a==='dXlsX'){st.dxls=null;render();return}if(a==='dDup'){kpDgStart();return}if(a==='dDupSave'){kpDgSave();return}if(a==='dDupOne'){const r=st.ddup?.rows[+b.dataset.i];if(r&&r.done==null){if(!r.ids.some(id=>id!==r.keep&&!r.off.includes(id))){st.msg='Dòng này chưa tick món nào để xóa.';render();return}kpDgSave(r,b)}return}if(a==='dDupX'){st.ddup=null;render();return}
   if(a==='dDupAll'){const R=st.ddup?.rows||[],v=!R.every(r=>r.on);R.forEach(r=>r.on=v);render();return}
   if(a==='dAuto'){kpDaStart();return}if(a==='dAutoSave'){kpDaSave();return}if(a==='dAutoX'){st.dauto=null;render();return}
   if(a==='dAutoAll'){const R=(st.dauto?.rows||[]).filter(r=>r.items.length),v=!R.every(r=>r.on);R.forEach(r=>r.on=v);render();return}
@@ -19300,6 +19331,7 @@ document.addEventListener('change',async e=>{const t=e.target,st=kpS(),E=st.ed;i
     if(f==='date'){if(!t.value)return;if(!await kpLeave()){t.value=st.date;return}st.date=t.value;st.ed=null;st.confirm=null;st.msg='';render();return}
     if(f==='wk'){if(t.value){st.wk=kpMon(t.value);render()}return}
     if(f==='wkFile'){const fl=t.files&&t.files[0];t.value='';if(fl)kpWeekImport(fl);return}
+    if(f==='dXlsFile'){const fl=t.files&&t.files[0];t.value='';if(fl)kpDXlsIn(fl);return}
     if(f==='copyDate'||f==='copyG'){st[f]=t.value;return}
     if(f==='dm'||f==='dg'||f==='dk'||f==='ff'||f==='fsc'){st[f]=t.value;render();return}}
   if(t.dataset.kphdno&&E){E.m[t.dataset.kphdno]=t.value.trim();E.dirty=true;kpRender();return}
