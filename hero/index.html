@@ -110,13 +110,37 @@
 <script>
 // Hiệu ứng "Image Stream Hero": hai dải ảnh bay từ điểm tụ ra hai bên.
 // Chuyển thể từ component React image-stream-hero.tsx sang JavaScript thuần.
-(function () {
-  const IMAGES = [
-    { src: "a1.webp", alt: "Be Thao Nguyen" },
-    { src: "a2.webp", alt: "Hoang Ha xinh gai" },
-    { src: "a3.webp", alt: "KITTY xinh dep" },
-    { src: "a4.webp", alt: "Bo doi nhi dang yeu" },
-  ];
+//
+// ĐỔI ẢNH: chỉ cần chép ảnh (jpg, jpeg, png, webp, gif) vào thư mục hero/anh
+// trên GitHub. Trang tự đọc danh sách ảnh trong thư mục đó, không cần sửa file này.
+(async function () {
+  const REPO = "hoaihoahong/rosekids";
+  const FOLDER = "hero/anh";
+  const BRANCH = "main";
+  // Dùng khi không đọc được danh sách từ GitHub (mất mạng, quá giới hạn lượt gọi...).
+  const FALLBACK = ["a1.webp", "a2.webp", "a3.webp", "a4.webp"];
+  const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif)$/i;
+
+  async function listImages() {
+    try {
+      const res = await fetch(
+        "https://api.github.com/repos/" + REPO + "/contents/" + FOLDER + "?ref=" + BRANCH,
+        { headers: { Accept: "application/vnd.github+json" } }
+      );
+      if (!res.ok) throw new Error(res.status);
+      const names = (await res.json())
+        .filter(f => f.type === "file" && IMAGE_EXT.test(f.name))
+        .map(f => f.name)
+        .sort((a, b) => a.localeCompare(b, "vi", { numeric: true }));
+      if (names.length) return names;
+    } catch (e) { /* dùng danh sách dự phòng */ }
+    return FALLBACK;
+  }
+
+  const IMAGES = (await listImages()).map(name => ({
+    src: "anh/" + encodeURIComponent(name),
+    alt: "",
+  }));
   const CARDS = 9;   // số ảnh trên mỗi dải
   const SPEED = 18;  // giây để một ảnh đi hết hành lang
   const AXIS = 55;   // vị trí trục dọc, % chiều cao
