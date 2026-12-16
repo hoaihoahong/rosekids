@@ -18717,6 +18717,7 @@ const KP_DG_SPICE=/^(hanh|toi|gung|ot|sa|ngo|rau mui|thi la|tieu|nghe|bot ngot|h
 function kpDgFood(n){let w=kpDaWords(n);if(w.includes('thit'))w=w.filter(x=>x!=='heo');const k=w.slice(0,2).join(' ');return!k||KP_DG_SPICE.test(k)?'':k}
 // khóa thành phần của món: tập tên thực phẩm rút gọn (không kể gia vị, dầu, đường, nước); rỗng thì không so theo thực phẩm
 function kpDgFKey(d,FM){return[...new Set((d.items||[]).map(it=>kpDgFood(FM[it.f]?.name||'')).filter(Boolean))].sort().join(' + ')}
+// cô dặn (17/12/2026): cột Chọn mặc định để trống, cô tick từng nhóm; không có nút Chọn hết
 function kpDgRun(D,M,FM={}){const U={};for(const m of M)for(const x of m.dishes||[])if(x.d)U[x.d]=(U[x.d]||0)+1;
   // nhóm theo tên trùng hoặc thành phần thực phẩm trùng (gộp bắc cầu)
   const P={},fd=x=>{while(P[x]!==x){P[x]=P[P[x]];x=P[x]}return x},un=(a,b)=>{a=fd(a);b=fd(b);if(a!==b)P[b]=a};
@@ -18725,7 +18726,7 @@ function kpDgRun(D,M,FM={}){const U={};for(const m of M)for(const x of m.dishes|
   const B={};for(const d of D)(B[fd(d.id)]??=[]).push(d);
   const sc=d=>((d.items||[]).length?1e6:0)+(U[d.id]||0)*10+(String(d.main||'').trim()?5:0)-d.name.length/100;
   const rows=Object.values(B).filter(g=>g.length>1).map(g=>{g.sort((a,b)=>sc(b)-sc(a));const byName=new Set(g.map(d=>NK[d.id])).size<g.length,byFood=new Set(g.map(d=>FK[d.id]).filter(Boolean)).size<g.filter(d=>FK[d.id]).length;
-    return{ids:g.map(d=>d.id),names:g.map(d=>d.name),use:g.map(d=>U[d.id]||0),fk:g.map(d=>FK[d.id]),keep:g[0].id,off:[],why:(byName?'Tên':'')+(byName&&byFood?', ':'')+(byFood?'Thực phẩm':''),on:true}}).sort((a,b)=>a.names[0].localeCompare(b.names[0],'vi'));
+    return{ids:g.map(d=>d.id),names:g.map(d=>d.name),use:g.map(d=>U[d.id]||0),fk:g.map(d=>FK[d.id]),keep:g[0].id,off:[],why:(byName?'Tên':'')+(byName&&byFood?', ':'')+(byFood?'Thực phẩm':''),on:false}}).sort((a,b)=>a.names[0].localeCompare(b.names[0],'vi'));
   return{rows,ages:D.filter(d=>(d.ages||[]).length).length,num:D.filter(d=>kpDgClean(d.name)!==d.name).length}}
 async function kpDgStart(){const st=kpS(),D=kpDishes()||[];st.busy=true;st.ddup=null;render();
   try{const s=await S.db.collection('kpMenu').where('date','>=','2000-01-01').get();st.ddup=kpDgRun(D,s.docs.map(x=>x.data()),kpFoodMap()||{})}catch(e){st.err='Chưa đọc được thực đơn: '+kpErr(e)}st.busy=false;render()}
@@ -18739,7 +18740,7 @@ function kpVDDup(){const st=kpS(),A=st.ddup;if(!A)return'';const R=A.rows,sel=R.
       Cột Nhóm trẻ để trống cho tất cả ${D.length} món (1 món dùng được cho cả Nhà trẻ và Mẫu giáo). Trước khi ghi, app lưu bản sao thư viện cũ để khôi phục khi cần.</div>
     <div>${A.num?`<b>${A.num}</b> món có số thứ tự ở đầu tên sẽ được bỏ số. `:''}<b>${R.length}</b> nhóm trùng · đang chọn ${sel.length} nhóm · sẽ xóa <b>${del}</b> món, còn lại <b>${D.length-del}</b> món.</div>
     ${R.length?`<div class="tablewrap"><table class="kp-t"><thead><tr><th>STT</th><th>Chọn</th><th>Trùng theo</th><th>Giữ lại món</th><th>Các món sẽ xóa</th></tr></thead><tbody>${tr}</tbody></table></div>`:'<div class="empty">Không có món trùng.</div>'}
-    <div class="row" style="gap:8px"><button class="btn pri" data-kp="dDupSave" ${st.busy?'disabled':''}>🧹 Gộp ${sel.length} nhóm, xóa ${del} món${A.num?', bỏ số đầu tên':''} và để trống Nhóm trẻ</button><button class="btn" data-kp="dDupAll">Chọn hết / bỏ hết</button><button class="btn" data-kp="dDupX">Đóng</button></div></section>`}
+    <div class="row" style="gap:8px"><button class="btn pri" data-kp="dDupSave" ${st.busy?'disabled':''}>🧹 Gộp ${sel.length} nhóm, xóa ${del} món${A.num?', bỏ số đầu tên':''} và để trống Nhóm trẻ</button><button class="btn" data-kp="dDupX">Đóng</button></div></section>`}
 // cô dặn (17/12/2026): bấm Xóa ở từng dòng thì gộp, xóa ngay các món đã tick của dòng đó (làm đến đâu xóa đến đó); bản sao thư viện cũ chỉ lưu 1 lần mỗi lượt Gộp
 async function kpDgSave(one){const st=kpS(),A=st.ddup;if(!A)return;const sel=one?[one]:A.rows.filter(r=>r.on&&r.done==null),pairs=[];let n=0;st.busy=true;render();
   try{const old=kpDishes()||[];if(!A.bak){await S.db.doc('kpLib/dishesBak').set({json:JSON.stringify(old),at:new Date().toISOString(),by:S.meId||''});A.bak=true}
