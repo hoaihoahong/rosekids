@@ -2461,7 +2461,7 @@ function btnTint(root=document){root.querySelectorAll('.btn:not(.hm-ghost)').for
   const m=BTN_TINT.find(([,re])=>re.test(t));b.classList.remove(...BTN_CLS);if(m)b.classList.add(m[0]);})}
 new MutationObserver(()=>btnTint()).observe(document.documentElement,{childList:true,subtree:true,characterData:true});
 // Dữ liệu từ máy chủ về liên tục (mỗi bộ dữ liệu một lần): gom lại, vẽ một lần ở khung hình kế tiếp.
-function renderSoon(){if(!renderSoon.q)renderSoon.q=requestAnimationFrame(()=>{renderSoon.q=0;render(true)})}
+function renderSoon(){if(renderSoon.quiet>Date.now())return;if(!renderSoon.q)renderSoon.q=requestAnimationFrame(()=>{renderSoon.q=0;render(true)})}
 // Ô tìm kiếm: chờ cô gõ xong một nhịp mới lọc lại, không vẽ lại sau mỗi phím.
 function renderTyped(){clearTimeout(renderTyped.t);renderTyped.t=setTimeout(render,150)}
 function render(bg){
@@ -18742,15 +18742,17 @@ function kpVDDup(){const st=kpS(),A=st.ddup;if(!A)return'';const R=A.rows,sel=R.
     ${R.length?`<div class="tablewrap"><table class="kp-t"><thead><tr><th>STT</th><th>Chọn</th><th>Trùng theo</th><th>Giữ lại món</th><th>Các món sẽ xóa</th></tr></thead><tbody>${tr}</tbody></table></div>`:'<div class="empty">Không có món trùng.</div>'}
     <div class="row" style="gap:8px"><button class="btn pri" data-kp="dDupSave" ${st.busy?'disabled':''}>🧹 Gộp ${sel.length} nhóm, xóa ${del} món${A.num?', bỏ số đầu tên':''} và để trống Nhóm trẻ</button><button class="btn" data-kp="dDupX">Đóng</button></div></section>`}
 // cô dặn (17/12/2026): bấm Xóa ở từng dòng thì gộp, xóa ngay các món đã tick của dòng đó (làm đến đâu xóa đến đó); bản sao thư viện cũ chỉ lưu 1 lần mỗi lượt Gộp
-async function kpDgSave(one){const st=kpS(),A=st.ddup;if(!A)return;const sel=one?[one]:A.rows.filter(r=>r.on&&r.done==null),pairs=[];let n=0;st.busy=true;render();
+// cô dặn (17/12/2026): bấm Xóa ở 1 dòng thì chỉ cập nhật dòng đó, không vẽ lại cả trang (tạm ngưng vẽ lại khi Firebase báo dữ liệu mới)
+async function kpDgSave(one,btn){const st=kpS(),A=st.ddup;if(!A)return;const sel=one?[one]:A.rows.filter(r=>r.on&&r.done==null),pairs=[];let n=0;const tr=one&&btn?.closest('tr');
+  if(tr){btn.disabled=true;btn.textContent='Đang xóa…';renderSoon.quiet=Date.now()+60000}else{st.busy=true;render()}
   try{const old=kpDishes()||[];if(!A.bak){await S.db.doc('kpLib/dishesBak').set({json:JSON.stringify(old),at:new Date().toISOString(),by:S.meId||''});A.bak=true}
     await kpListPut('dishes',L=>{const M=Object.fromEntries(L.map(d=>[d.id,d])),rm=new Set();n=0;pairs.length=0;
       for(const r of sel){const keep=M[r.keep];if(!keep)continue;const G=r.ids.filter(id=>id!==r.keep&&!(r.off||[]).includes(id)&&M[id]).map(id=>M[id]);if(!G.length)continue;
         M[r.keep]=kpDgMerge(keep,G);for(const d of G){rm.add(d.id);pairs.push([d.id,r.keep]);n++}}
       return L.filter(d=>!rm.has(d.id)).map(d=>{const o=M[d.id];return{...o,name:kpDgClean(o.name),ages:[]}})});
     if(pairs.length)await kpListPut('dishMerge',a=>{const m=new Map(a);for(const [x,y] of pairs)m.set(x,y);for(const [x,y] of m)if(m.has(y))m.set(x,m.get(y));return[...m]});
-    if(one){one.done=n;A.num=0;st.msg=`Đã xóa ${n} món, giữ lại món ${kpDgClean(one.names[one.ids.indexOf(one.keep)])}.`}
-    else{st.ddup=null;st.msg=`Đã gộp, xóa ${n} món trùng, bỏ số thứ tự đầu tên; cột Nhóm trẻ để trống cho mọi món.`}}catch(e){st.err='Chưa ghi được: '+kpErr(e)}st.busy=false;render()}
+    if(one){one.done=n;A.num=0;if(tr){renderSoon.quiet=Date.now()+3000;const c=tr.cells;c[1].innerHTML='✓';c[4].innerHTML=`<span style="color:#15803d">Đã xóa ${n} món</span>`;return}st.msg=`Đã xóa ${n} món, giữ lại món ${kpDgClean(one.names[one.ids.indexOf(one.keep)])}.`}
+    else{st.ddup=null;st.msg=`Đã gộp, xóa ${n} món trùng, bỏ số thứ tự đầu tên; cột Nhóm trẻ để trống cho mọi món.`}}catch(e){renderSoon.quiet=0;st.err='Chưa ghi được: '+kpErr(e)}st.busy=false;render()}
 // món theo mã, kể cả mã cũ đã gộp vào món khác
 const kpDishById=id=>{const D=kpDishes()||[];let d=D.find(x=>x.id===id);if(!d&&id){const m=new Map(kpParse('dishMerge')||[]);const k=m.get(id);if(k)d=D.find(x=>x.id===k)}return d};
 /* ================= THỰC PHẨM ================= */
@@ -19255,7 +19257,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-kp]'
   if(a==='dNew'){st.ded={id:null,name:'',meals:[],items:[]};render();scrollTo(0,0);return}
   if(a==='dEd'){const d=(kpDishes()||[]).find(x=>x.id===b.dataset.id);if(d){st.ded=JSON.parse(JSON.stringify(d));render();scrollTo(0,0)}return}
   if(a==='dX'){st.ded=null;render();return}
-  if(a==='dDup'){kpDgStart();return}if(a==='dDupSave'){kpDgSave();return}if(a==='dDupOne'){const r=st.ddup?.rows[+b.dataset.i];if(r&&r.done==null){if(!r.ids.some(id=>id!==r.keep&&!r.off.includes(id))){st.msg='Dòng này chưa tick món nào để xóa.';render();return}kpDgSave(r)}return}if(a==='dDupX'){st.ddup=null;render();return}
+  if(a==='dDup'){kpDgStart();return}if(a==='dDupSave'){kpDgSave();return}if(a==='dDupOne'){const r=st.ddup?.rows[+b.dataset.i];if(r&&r.done==null){if(!r.ids.some(id=>id!==r.keep&&!r.off.includes(id))){st.msg='Dòng này chưa tick món nào để xóa.';render();return}kpDgSave(r,b)}return}if(a==='dDupX'){st.ddup=null;render();return}
   if(a==='dDupAll'){const R=st.ddup?.rows||[],v=!R.every(r=>r.on);R.forEach(r=>r.on=v);render();return}
   if(a==='dAuto'){kpDaStart();return}if(a==='dAutoSave'){kpDaSave();return}if(a==='dAutoX'){st.dauto=null;render();return}
   if(a==='dAutoAll'){const R=(st.dauto?.rows||[]).filter(r=>r.items.length),v=!R.every(r=>r.on);R.forEach(r=>r.on=v);render();return}
