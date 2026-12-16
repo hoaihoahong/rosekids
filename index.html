@@ -14416,10 +14416,53 @@ async function tcQtmXls(){const st=tcS();if(!st.ym){toast('Chọn một tháng t
   M.L.forEach((x,i)=>add([i+1,hdD(x.ngay),x.nd||'',+x.tien||0],[7,8,8,10],(n=>n>1?n*17+4:20.1)(tcLnLines(x.nd,40))));
   add(['','','TỔNG:',M.chi],[55,55,55,56],20.1);
   await rkXlsx([{name:'BC Quy TM',rows,sty,h,merges:[],widths:[8,11,40,17],landscape:true,onePage:true}],`BC_Quy_TM_${st.ks}_${st.ym}.xlsx`,{font:'Times New Roman',plus:5})}
+// Chốt BC TM (cô yêu cầu 16/12/2026): đánh dấu Báo cáo Quỹ TM của khách sạn + tháng đang xem là ĐÃ CHỐT, cho đính kèm file báo cáo có chữ ký (ảnh, PDF) lên app,
+// đồng thời sinh 1 khoản Thu ngày đầu tháng sau "Số dư tồn quỹ tháng trước" = Tổng thu Skyhotel − Tổng chi (tồn quỹ). Dấu chốt: ksCashMonth/chot_{ks}_{tháng}; khoản chuyển số dư: ksCashbook/tondk_{ks}_{tháng sau}.
+const tcChotId=(ks,ym)=>`chot_${ks}_${ym}`;
+const tcChotGet=()=>{const st=tcS();return st.ym?(tcMonAll()||[]).find(o=>o.id===tcChotId(st.ks,st.ym))||null:null};
+const tcNextYm=ym=>{const y=+ym.slice(0,4),m=+ym.slice(5);return m===12?`${y+1}-01`:`${y}-${String(m+1).padStart(2,'0')}`};
+function tcChotBar(M){const c=tcChotGet(),st=tcS(),HT=isHT(),on=!!c?.chot,F=c?.files||[],bz=st.chotBusy?' disabled':'';
+  const when=c?.at?hdD(String(c.at).slice(0,10)):'',nx=tcNextYm(st.ym);
+  if(!on)return`<div class="sheet" style="background:var(--sun-soft);margin:0 0 10px;padding:8px 12px"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><button class="btn pri" data-tc="chotDo"${bz} style="background:#b8000f;border-color:#b8000f">🔓 Chốt BC TM</button><span class="small">Chưa chốt. Bấm để đánh dấu báo cáo tháng này đã chốt; app tự sinh khoản “Số dư tồn quỹ tháng trước” (${M.has?hdM(Math.round(M.ton)):'chưa nhập Tổng thu Skyhotel'}) vào ngày 01/${nx.slice(5)}/${nx.slice(0,4)}.</span>${F.length?`<span class="small">Có ${F.length} file đính kèm từ lần chốt trước.</span>`:''}</div></div>`;
+  return`<div class="sheet" style="background:#e3f6ea;margin:0 0 10px;padding:8px 12px"><div class="row" style="gap:10px;align-items:center;flex-wrap:wrap"><b style="color:#1b7a3d">🔒 Đã chốt BC TM${when?' ngày '+esc(when):''}${c.nth?' · '+esc(c.nth):''}</b>
+    <button class="btn" data-tc="chotAtt"${bz}>📎 Đính kèm file báo cáo có chữ ký</button><input type="file" id="tcChotF" accept=".pdf,image/*" multiple hidden>${HT?`<button class="btn" data-tc="chotOpen"${bz} title="Mở chốt để sửa số liệu, chốt lại sau">Mở chốt</button>`:''}</div>
+    ${F.length?`<div class="row" style="gap:6px;flex-wrap:wrap;margin-top:6px">${F.map((f,i)=>`<span style="border:1px solid #9bd3ae;background:#fff;border-radius:999px;padding:2px 4px 2px 10px;display:inline-flex;gap:4px;align-items:center">📄 ${esc(f.name||'file')}<button class="btn sm" data-tc="chotView" data-i="${i}">Xem</button>${HT||f.by===(S.fbUser?.email||'')?`<button class="btn sm b-del" data-tc="chotDel" data-i="${i}"${bz}>Xóa</button>`:''}</span>`).join('')}</div>`:'<div class="small" style="margin-top:6px">Chưa có file đính kèm. Cô in báo cáo, ký, chụp hoặc quét rồi đính kèm ở đây.</div>'}</div>`}
+async function tcChotDo(){const st=tcS();if(!st.ym||st.chotBusy)return;const M=tcQtmModel(),ym=st.ym,nx=tcNextYm(ym),kid=`tondk_${st.ks}_${nx}`;
+  if(!M.has){toast('Cô nhập Tổng thu Skyhotel của tháng trước khi chốt.');return}
+  const ton=Math.round(M.ton);
+  if(!await askYes(`Chốt báo cáo Quỹ TM ${tcYmTxt(ym)} khách sạn ${KS_NAME(st.ks)}?\nSố dư tồn quỹ ${hdM(ton)} đ sẽ thành 1 khoản ${ton<0?'Chi':'Thu'} “Số dư tồn quỹ tháng trước” ngày 01/${nx.slice(5)}/${nx.slice(0,4)}.`,'Chốt'))return;
+  st.chotBusy=true;render();
+  try{const now=new Date().toISOString(),old=await S.db.collection('ksCashbook').doc(kid).get(),o=old.exists?old.data():null,b=S.db.batch();let ms='';
+    b.set(S.db.collection('ksCashMonth').doc(tcChotId(st.ks,ym)),{chot:true,ks0:st.ks,ym0:ym,at:now,by:S.fbUser?.email||'',nth:tcWho(),sky:M.sky,chi:M.chi,ton},{merge:true});
+    if(o&&(o.duyet||'da')==='da'&&!isHT())ms=' Khoản số dư bên tháng sau đã duyệt nên giữ nguyên, Hiệu trưởng cập nhật lại sau.';
+    else if(ton===0){if(o)b.delete(S.db.collection('ksCashbook').doc(kid));ms=' Số dư bằng 0 nên không sinh khoản.'}
+    else b.set(S.db.collection('ksCashbook').doc(kid),{ks:st.ks,ngay:nx+'-01',loai:ton<0?'chi':'thu',nd:`Số dư tồn quỹ tháng ${+ym.slice(5)}/${ym.slice(0,4)}`,phong:'',tien:Math.abs(ton),nguoi:'Hiền',nhan:'',pl:'TỒN QUỸ',nhap:tcMe(),note:'Tự sinh khi Chốt BC TM',koBcTm:true,koBcLn:true,tonDk:ym,...tcStamp(),at:o?.at||now});
+    await b.commit();st.msg=`Đã chốt BC TM ${tcYmTxt(ym)}.`+ms+' Cô đính kèm file báo cáo có chữ ký ở khung báo cáo.'}
+  catch(e){st.msg='Chưa chốt được: '+tcErr(e)}
+  st.chotBusy=false;render()}
+async function tcChotFiles(files){const st=tcS(),ym=st.ym,c=tcChotGet();if(!c?.chot||!files.length||st.chotBusy)return;const sto=mcStore();if(!sto){toast('Chưa kết nối được kho file, tải lại trang rồi thử lại');return}
+  st.chotBusy=true;render();const add=[];
+  try{for(const f of files){if(f.size>20*1024*1024){toast(`File ${f.name} lớn hơn 20 MB, bỏ qua.`);continue}
+      const ext=(f.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin',path=`khachsan/${st.ks}/thuchi/${ym}_${Date.now()}_${Math.random().toString(36).slice(2,6)}.${ext}`;
+      try{await sto.ref(path).put(f,{contentType:f.type||'application/octet-stream',customMetadata:{by:S.meId||'',name:f.name}})}catch(er){if(/unauthori/.test(er?.code||''))throw new Error('Tài khoản chưa có quyền lưu file vào kho Khách sạn (cần quyền menu Báo giá và hợp đồng).');throw er}
+      add.push({path,name:f.name,type:f.type||'',at:new Date().toISOString(),by:S.fbUser?.email||''})}
+    if(add.length){await S.db.collection('ksCashMonth').doc(tcChotId(st.ks,ym)).set({files:[...(c.files||[]),...add]},{merge:true});st.msg=`Đã đính kèm ${add.length} file báo cáo ${tcYmTxt(ym)}.`}}
+  catch(e){st.msg='Chưa đính kèm được: '+tcErr(e)}
+  st.chotBusy=false;render()}
+async function tcChotView(i){const f=(tcChotGet()?.files||[])[+i];if(!f)return;try{toast('Đang mở…');const u=await mcStore().ref(f.path).getDownloadURL(),b=await (await fetch(u)).blob(),ext=(f.path.split('.').pop()||'').toLowerCase();
+    qyAttOpen({name:f.name,type:f.type||b.type||({pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png'}[ext]||''),b64:String(await mcB64(b)).split(',')[1]||''})}
+  catch(er){console.warn(er);toast('Chưa mở được file: '+(er?.message||er))}}
+async function tcChotDel(i){const st=tcS(),c=tcChotGet(),f=(c?.files||[])[+i];if(!f||st.chotBusy)return;if(!isHT()&&f.by!==(S.fbUser?.email||'')){toast('Chỉ Hiệu trưởng hoặc người đính kèm xóa được file này.');return}
+  if(!await askYes(`Xóa file “${f.name}” đã đính kèm?`,'Xóa'))return;st.chotBusy=true;render();
+  try{await S.db.collection('ksCashMonth').doc(tcChotId(st.ks,st.ym)).set({files:c.files.filter((_,j)=>j!==+i)},{merge:true});try{await mcStore().ref(f.path).delete()}catch(_){}st.msg='Đã xóa file đính kèm.'}
+  catch(e){st.msg='Chưa xóa được: '+tcErr(e)}st.chotBusy=false;render()}
+async function tcChotOpen(){const st=tcS();if(!isHT()||!tcChotGet()?.chot||st.chotBusy)return;
+  if(!await askYes(`Mở chốt BC TM ${tcYmTxt(st.ym)}? Khoản Số dư tồn quỹ đã sinh ở tháng sau vẫn giữ, chốt lại sẽ cập nhật.`,'Mở chốt'))return;st.chotBusy=true;render();
+  try{await S.db.collection('ksCashMonth').doc(tcChotId(st.ks,st.ym)).set({chot:false,at:new Date().toISOString()},{merge:true});st.msg='Đã mở chốt.'}catch(e){st.msg='Chưa mở chốt được: '+tcErr(e)}st.chotBusy=false;render()}
 function tcVQtm(){const st=tcS();if(!st.qtm||!st.ym)return'';const M=tcQtmModel(),n=v=>hdM(Math.round(v));
   const kp=(a,b,c)=>`<tr><td style="padding:6px 12px;${c?'font-weight:700;':''}">${a}</td><td class="n" style="padding:6px 12px;${c?'font-weight:700;background:#ffff00':''}">${b}</td></tr>`;
   return`<div class="tc-ov" data-tc="qtmX"><div class="tc-dlg" style="max-width:1000px;width:96vw;max-height:96vh;font-family:'Times New Roman',serif"><div class="row" style="gap:8px;align-items:center;margin-bottom:8px"><b style="flex:1;font-size:14pt">${esc(M.ksn)}</b><button class="btn" data-tc="qtmXls">📊 Xuất Excel</button><button class="btn" data-tc="qtmX">Thoát</button></div>
-  <h2 style="text-align:center;margin:4px 0 10px">${esc(M.title)}</h2>
+  ${tcChotBar(M)}<h2 style="text-align:center;margin:4px 0 10px">${esc(M.title)}</h2>
   <table class="tctb" data-nofix style="width:100%;max-width:520px;margin:0 auto 12px;font-size:13pt"><tbody>${kp('Tổng thu Skyhotel',M.has?n(M.sky):'(chưa nhập)')}${kp('Tổng Hiền chi',n(M.chi))}${kp('Tồn quỹ',n(M.ton),1)}</tbody></table>
   <div class="tc-h" style="margin:6px 0">I. DANH SÁCH KHOẢN CHI</div><div class="tablewrap tc-wrap" style="max-height:none;overflow:visible"><table class="tctb" data-cw="ks-tcqtm" style="width:100%"><thead><tr><th style="width:70px">STT</th><th style="width:110px">Ngày</th><th>Nội dung</th><th class="n" style="width:150px">Số tiền chi</th></tr></thead><tbody>${M.L.length?M.L.map((x,i)=>`<tr><td>${i+1}</td><td style="white-space:nowrap">${hdD(x.ngay)}</td><td>${esc(x.nd||'')}</td><td class="n chi">${hdM(x.tien)}</td></tr>`).join(''):'<tr><td colspan="4" style="color:#888;text-align:center">Không có khoản chi nào của Hiền.</td></tr>'}</tbody><tfoot><tr><td colspan="3">TỔNG:</td><td class="n chi">${hdM(M.chi)}</td></tr></tfoot></table></div></div></div>`}
 function vKstc(){const st=tcS(),k=st.ks;
@@ -14487,7 +14530,7 @@ function tcVList(L){const st=tcS(),ed=!!st.ed;
     <button class="btn" data-tc="edit" ${ed||!selX||selLk?'disabled':''} title="${selX?(selLk?'Khoản đã duyệt, chỉ Hiệu trưởng sửa được':'Sửa dòng đang chọn'):'Cô bấm chọn một dòng ở bảng bên dưới trước'}">✏️ Sửa</button><button class="btn b-del" data-tc="del" ${ed||!selX||selLk?'disabled':''} title="${selX?(selLk?'Khoản đã duyệt, chỉ Hiệu trưởng xóa được':'Xóa dòng đang chọn (bấm 1 lần là xóa luôn)'):'Cô bấm chọn một dòng ở bảng bên dưới trước'}">🗑 Xóa</button>
     <span style="flex:1"></span><button class="btn" data-tc="xls" ${M.length?'':'disabled'} title="Xuất Excel sổ thu chi khách sạn ${esc(KS_NAME(st.ks))}, ${tcYmTxt(st.ym)} (mỗi tháng 1 sheet)">📊 Xuất Excel</button>
     <button class="btn" data-tc="rpt" ${M.length?'':'disabled'} title="Xem báo cáo thu chi gọn như trang PDF, bấm In / Lưu PDF để lưu file">📄 Xuất BC</button>
-    <button class="btn" data-tc="ln" ${st.ym?'':'disabled'} title="${st.ym?`Xuất Excel báo cáo lợi nhuận khách sạn ${esc(KS_NAME(st.ks))} ${tcYmTxt(st.ym)}`:'Chọn một tháng để xuất báo cáo lợi nhuận'}">💹 Xuất Excel BC Lợi nhuận</button><button class="btn" data-tc="lnV" ${st.ym?'':'disabled'} title="Xem ngay báo cáo lợi nhuận trên màn hình, không xuất Excel">👁 Xem BC Lợi nhuận</button><button class="btn" data-tc="qtm" ${st.ym?'':'disabled'} title="Báo cáo Quỹ tiền mặt: Tổng thu Skyhotel, Tổng Hiền chi, Tồn quỹ; xem trước rồi xuất Excel">💵 BC Quỹ TM</button>
+    <button class="btn" data-tc="ln" ${st.ym?'':'disabled'} title="${st.ym?`Xuất Excel báo cáo lợi nhuận khách sạn ${esc(KS_NAME(st.ks))} ${tcYmTxt(st.ym)}`:'Chọn một tháng để xuất báo cáo lợi nhuận'}">💹 Xuất Excel BC Lợi nhuận</button><button class="btn" data-tc="lnV" ${st.ym?'':'disabled'} title="Xem ngay báo cáo lợi nhuận trên màn hình, không xuất Excel">👁 Xem BC Lợi nhuận</button><button class="btn" data-tc="qtm" ${st.ym?'':'disabled'} title="Báo cáo Quỹ tiền mặt: Tổng thu Skyhotel, Tổng Hiền chi, Tồn quỹ; xem trước rồi xuất Excel">💵 BC Quỹ TM${tcChotGet()?.chot?' 🔒':''}</button>
     <button class="btn" data-tc="imp" ${ed?'disabled':''} title="Nạp dữ liệu từ file Excel thu chi cũ (các sheet 7_Thu_Chi, 8_Thu_Chi…) vào khách sạn ${esc(KS_NAME(st.ks))}">📥 Nhập từ Excel</button><input type="file" id="tcImpF" accept=".xlsx,.xls" hidden><button class="btn" data-tc="impW" ${ed?'disabled':''} title="Chọn file Word ghi chép thu chi (ví dụ Thu_chi_SUN.docx). App tự tách ngày, thu/chi, số tiền, số phòng và phân loại, cho cô xem trước rồi mới nạp vào khách sạn ${esc(KS_NAME(st.ks))}">📄 Nhập từ Word (tự phân loại)</button><input type="file" id="tcImpW" accept=".docx" hidden>
     ${HT&&Mch.length?`<button class="btn" data-tc="okAll" ${ed||st.busy?'disabled':''} title="Duyệt tất cả ${Mch.length} khoản chờ duyệt ${tcYmTxt(st.ym)}">✔ Duyệt tất cả (${Mch.length})</button>`:''}
     ${HT?'':'<!--'}<button class="btn" data-tc="delM" ${ed||!st.ym||!M.length?'disabled':''} title="${st.ym?`Xóa toàn bộ ${M.length} khoản ${tcYmTxt(st.ym)} của khách sạn ${esc(KS_NAME(st.ks))}`:'Chọn một tháng để xóa cả tháng'}">🗑 Xóa cả tháng</button>${HT?'':'-->'}</div>
@@ -14624,6 +14667,11 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-tc]'
   if(a==='rpt'){st.rpt=true;render();return}
   if(a==='qtm'){st.qtm=true;render();return}
   if(a==='qtmX'){if(e.target!==b&&b.classList.contains('tc-ov'))return;st.qtm=false;render();return}
+  if(a==='chotDo'){tcChotDo();return}
+  if(a==='chotAtt'){const f=document.getElementById('tcChotF');if(f){f.value='';f.click()}return}
+  if(a==='chotView'){tcChotView(b.dataset.i);return}
+  if(a==='chotDel'){tcChotDel(b.dataset.i);return}
+  if(a==='chotOpen'){tcChotOpen();return}
   if(a==='qtmXls'){tcQtmXls().catch(err=>toast('Chưa xuất được: '+err.message));return}
   if(a==='lnV'){st.ln=true;render();return}
   if(a==='lnX'){if(e.target!==b&&b.classList.contains('tc-ov'))return;st.ln=false;render();return}
@@ -14687,6 +14735,7 @@ document.addEventListener('input',e=>{if(e.target.dataset?.tcpl!=null)tcDd(e.tar
 document.addEventListener('focusout',e=>{const t=e.target,st=tcS();if(t.dataset?.tcpl!=null){tcDd(t,false);if(st.ed){const v=tcPl(t.value),m=(window.tcPlOpts||TC_PL).find(o=>tcNoAcc(o)===tcNoAcc(v));t.value=m||v;st.ed.x.pl=t.value}return}if(t.dataset?.tcsky!=null||t.dataset?.tcln!=null){hdFmt(t);return}
   const f=t.dataset?.tcf;if((f==='tThu'||f==='tChi')&&st.ed){hdFmt(t);t.dispatchEvent(new Event('input',{bubbles:true}))}});
 document.addEventListener('change',async e=>{const t=e.target,st=tcS();
+  if(t.id==='tcChotF'&&t.files?.length){tcChotFiles([...t.files]);return}
   if(t.dataset?.tcsel==='ym'){st.ym=t.value;st.pl='';st.ng='';st.sel=null;st.delM=null;render();return}
   if(t.dataset?.tcsel==='lt'){st.lt=t.value;render();return}
   if(t.dataset?.tcsel==='pl'){st.pl=t.value;render();return}
