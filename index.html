@@ -9187,7 +9187,7 @@ const HR_POS=['hiệu trưởng','kế toán','tphcns'];
 const KHV_POS=['marketing','tphcns','trưởng phòng hcns'];
 const KS_POS=['hiệu trưởng','kế toán'];
 // Các menu con kinh doanh của Khách sạn: [khóa view, tên menu]
-const KSB_MENUS=[['kskh','Khách hàng'],['ksbg','Báo giá và hợp đồng'],['kshd','Theo dõi hóa đơn'],['kscn','Công nợ'],['kstc','Thu chi nội bộ']];
+const KSB_MENUS=[['kskh','Khách hàng'],['ksbg','Báo giá và hợp đồng'],['kshd','Theo dõi hóa đơn'],['kscn','Theo dõi Thuế, BHXH'],['kstc','Thu chi nội bộ']];
 const R_ALL=['bgh','tct','gv','kt'],R_GV=['bgh','tct','gv'],R_FEE=['bgh','kt'],R_BGH=['bgh'];
 const pmKey=p=>String(p||'').trim().toLowerCase();
 function pmRole(pk,P=S.perms){if(pk==='hiệu trưởng')return'bgh';const r=P?.posRole?.[pk];return ROLES[r]?r:BGH_POSITIONS.includes(pk)?'bgh':pk==='kế toán'?'kt':'gv'}
@@ -14282,7 +14282,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('[data-ksb]');if(
 /* ---------- Khách sạn → Công nợ (menu kscn) ----------
    Cô yêu cầu 18/12/2026: 2 tab Nợ phải thu và Nợ phải trả, mỗi danh sách cho Thêm mới, Sửa, Xóa, đính kèm phiếu chuyển tiền.
    ksDebts/{id}: {ks ('BM'|'SUN'), loai ('thu' nợ phải thu | 'tra' nợ phải trả), nd (nội dung), pl (phân loại: BH, Phí CĐ, Thuế VAT, Thuế TNDN… hoặc cô tự gõ thêm),
-     tien (số tiền), thang (tháng phát sinh yyyy-mm), ngayNop (yyyy-mm-dd), tienNop (số tiền nộp), att:[đường dẫn Storage kscn/{ks}/…], note, at, upd, by, nth}
+     tien (số tiền), thang (tháng phát sinh yyyy-mm, hoặc quý yyyy-Q1…yyyy-Q4), ngayNop (yyyy-mm-dd), tienNop (số tiền nộp), att:[đường dẫn Storage kscn/{ks}/…], note, at, upd, by, nth}
    Còn nợ = Số tiền − Số tiền nộp (app tự tính). Bảng dùng bảng chung rkTbl (tự áp dụng), Xuất Excel qua hàm định dạng chung rkXlsx.
    Quyền: menu kscn ở Quản trị → Phân quyền (mặc định Hiệu trưởng, Kế toán); luật Firestore ksDebts và Storage kscn/ đọc cùng menus.kscn. */
 const CN_PL=['BH','Phí CĐ','Thuế VAT','Thuế TNDN'];
@@ -14291,23 +14291,28 @@ const cnS=()=>S.kscn=S.kscn||{ks:'SUN',tab:'thu',ym:'',pl:'',tt:'',q:'',ed:null,
 const cnAll=()=>hpGet('ks_cn',db=>db.collection('ksDebts'));
 const cnCon=x=>(+x.tien||0)-(+x.tienNop||0);
 const cnTabL=t=>(CN_TABS.find(o=>o[0]===t)||CN_TABS[0])[1];
+// Tháng PS: 'yyyy-mm' hoặc quý 'yyyy-Q1'…'yyyy-Q4' (cô yêu cầu 18/12/2026: thêm Q1, Q2, Q3, Q4)
 const cnYmL=ym=>ym?`${ym.slice(5)}/${ym.slice(0,4)}`:'';
+const cnIsQ=k=>/^\d{4}-Q[1-4]$/.test(k||'');
+// lọc theo quý: lấy khoản ghi đúng quý đó và các khoản ghi theo tháng thuộc quý đó
+const cnInK=(t,k)=>!k||t===k||(cnIsQ(k)&&/^\d{4}-\d{2}$/.test(t||'')&&t.slice(0,4)===k.slice(0,4)&&Math.ceil(+t.slice(5)/3)===+k.slice(6));
+const cnNextK=k=>cnIsQ(k)?(k.slice(6)==='4'?`${+k.slice(0,4)+1}-Q1`:`${k.slice(0,4)}-Q${+k.slice(6)+1}`):ymAdd(k,1);
 const cnPlN=v=>String(v||'').trim().replace(/\s+/g,' ');
 function cnFilter(L){const st=cnS(),q=st.q.trim().toLowerCase();
-  return L.filter(x=>(!st.ym||x.thang===st.ym)&&(!st.pl||cnPlN(x.pl)===st.pl)&&(!st.tt||(st.tt==='con'?cnCon(x)>0:cnCon(x)<=0))
+  return L.filter(x=>cnInK(x.thang,st.ym)&&(!st.pl||cnPlN(x.pl)===st.pl)&&(!st.tt||(st.tt==='con'?cnCon(x)>0:cnCon(x)<=0))
     &&(!q||[x.nd,x.pl,x.note,hdM(x.tien),hdM(x.tienNop)].some(v=>String(v||'').toLowerCase().includes(q))))
     .sort((a,b)=>String(b.thang||'').localeCompare(String(a.thang||''))||String(b.at||'').localeCompare(String(a.at||'')))}
 function vKscn(){const st=cnS(),k=st.ks;
-  const head=`<div><h2>Khách sạn · Công nợ</h2><p style="margin:.3em 0 0;color:var(--ink)">Theo dõi Nợ phải thu và Nợ phải trả riêng từng khách sạn. Chỉ người được cấp quyền ở Quản trị → Phân quyền (mặc định Hiệu trưởng, Kế toán) xem được.</p></div>
+  const head=`<div><h2>Khách sạn · Theo dõi Thuế, BHXH</h2><p style="margin:.3em 0 0;color:var(--ink)">Theo dõi Nợ phải thu và Nợ phải trả riêng từng khách sạn. Chỉ người được cấp quyền ở Quản trị → Phân quyền (mặc định Hiệu trưởng, Kế toán) xem được.</p></div>
   <div class="row" style="gap:6px">${KS_LIST.map(([c,n])=>`<button class="btn ${c===k?'pri':''}" data-cn="ks" data-ks="${c}">🏨 ${n}</button>`).join('')}</div>
-  ${HPD.deny?.ks_cn?`<div class="sheet" style="background:var(--rose-soft)">Firebase chưa cho đọc Công nợ: cô dán bản firestore.rules mới vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.</div>`:''}`;
+  ${HPD.deny?.ks_cn?`<div class="sheet" style="background:var(--rose-soft)">Firebase chưa cho đọc Theo dõi Thuế, BHXH: cô dán bản firestore.rules mới vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.</div>`:''}`;
   const A=cnAll();if(A===undefined)return`<div class="stack tcp">${TC_CSS}${head}<div class="empty">Đang tải…</div></div>`;
   const L=(A||[]).filter(x=>(x.ks||'SUN')===k);
   // Thêm, Sửa, Xem: chỉ hiện vùng form như Thu chi nội bộ, bấm Thoát mới về danh sách
   const only=st.ed?cnVForm(L):st.view?cnVView(L):'';if(only)return`<div class="stack tcp">${TC_CSS}${only}</div>`;
   return`<div class="stack tcp">${TC_CSS}${head}${cnVList(L)}</div>`}
 function cnVList(L0){const st=cnS(),L=L0.filter(x=>(x.loai||'thu')===st.tab),F=cnFilter(L),tl=cnTabL(st.tab);
-  const ms=[...new Set([...(st.ym?[st.ym]:[]),...L.map(x=>x.thang).filter(Boolean)])].sort().reverse();
+  const ms=(()=>{const v=L.map(x=>x.thang).filter(Boolean),ys=[...new Set([hdToday().slice(0,4),...v.map(t=>t.slice(0,4))])];return[...new Set([...(st.ym?[st.ym]:[]),...v,...ys.flatMap(y=>[1,2,3,4].map(q=>`${y}-Q${q}`))])].sort().reverse()})();
   const pls=[...new Set(L.map(x=>cnPlN(x.pl)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));if(st.pl&&!pls.includes(st.pl))pls.push(st.pl);
   const sT=F.reduce((s,x)=>s+(+x.tien||0),0),sN=F.reduce((s,x)=>s+(+x.tienNop||0),0),sC=sT-sN;
   const cnt=t=>L0.filter(x=>(x.loai||'thu')===t&&cnCon(x)>0).length;
@@ -14344,7 +14349,7 @@ function cnVForm(L){const st=cnS(),e=st.ed;if(!e)return'';const x=e.x,tl=cnTabL(
     <label class="wf">Nội dung<input data-cnf="nd" value="${esc(x.nd||'')}" placeholder="Ví dụ: BHXH tháng 11, Thuế VAT quý 4…"></label>
     <label>Phân loại<input data-cnf="pl" list="cnPlL" value="${esc(x.pl||'')}" placeholder="Chọn hoặc gõ phân loại mới" autocomplete="off"></label>
     <label>Số tiền (đồng)<input class="n" data-cnf="tien" data-cnm inputmode="numeric" value="${esc(x.tien??'')}" placeholder="0"></label>
-    <label>Tháng phát sinh<input type="month" data-cnf="thang" value="${esc(x.thang||'')}"></label>
+    ${(()=>{const t=x.thang||hdToday().slice(0,7),y=t.slice(0,4),k=t.slice(5);return`<div class="tcl">Tháng phát sinh<div class="row" style="gap:6px;flex-wrap:nowrap"><select data-cnk="k" style="flex:1">${[...Array(12)].map((_,i)=>String(i+1).padStart(2,'0')).map(m=>`<option value="${m}"${m===k?' selected':''}>Tháng ${+m}</option>`).join('')}${[1,2,3,4].map(q=>`<option value="Q${q}"${k==='Q'+q?' selected':''}>Quý ${q} (Q${q})</option>`).join('')}</select><input data-cnk="y" type="number" min="2000" max="2100" value="${esc(y)}" style="width:90px"></div></div>`})()}
     <label>Ngày nộp<input type="date" data-cnf="ngayNop" value="${esc(x.ngayNop||'')}"></label>
     <label>Số tiền nộp (đồng)<input class="n" data-cnf="tienNop" data-cnm inputmode="numeric" value="${esc(x.tienNop??'')}" placeholder="0"></label>
     <div class="tcl">Còn nợ (tự tính)<b id="cnCon" style="font-size:15pt;padding:6px 0;color:${con>0?'#c62828':'#1b7a3d'}">${hdM(con)}</b></div>
@@ -14407,7 +14412,7 @@ document.addEventListener('click',async e=>{if(S.view!=='kscn')return;const b=e.
   if(a==='view'){st.view=id;render();return}
   if(a==='dup'){const x=(cnAll()||[]).find(o=>o.id===st.sel);if(!x)return;st.msg='';
     // nhân bản (cô yêu cầu 18/12/2026): chép Nội dung, Phân loại, Số tiền, Ghi chú; Tháng PS sang tháng sau; để trống Ngày nộp, Số tiền nộp, phiếu đính kèm
-    st.ed={id:null,dup:true,x:{...cnBlank(x.ks||st.ks,x.loai||st.tab),nd:x.nd||'',pl:x.pl||'',tien:x.tien?hdM(x.tien):'',note:x.note||'',thang:x.thang?ymAdd(x.thang,1):hdToday().slice(0,7)}};render();return}
+    st.ed={id:null,dup:true,x:{...cnBlank(x.ks||st.ks,x.loai||st.tab),nd:x.nd||'',pl:x.pl||'',tien:x.tien?hdM(x.tien):'',note:x.note||'',thang:x.thang?cnNextK(x.thang):hdToday().slice(0,7)}};render();return}
   if(a==='vclose'){st.view=null;render();return}
   if(a==='del'){cnDel(id);return}
   if(a==='cancel'){st.ed=null;render();return}
@@ -14426,6 +14431,7 @@ document.addEventListener('input',e=>{if(S.view!=='kscn')return;const t=e.target
   const f=t.dataset.cnf;if(f&&st.ed){st.ed.x[f]=t.value;
     if(f==='tien'||f==='tienNop'){const c=(hrN(st.ed.x.tien)||0)-(hrN(st.ed.x.tienNop)||0),el=document.getElementById('cnCon');if(el){el.textContent=hdM(c);el.style.color=c>0?'#c62828':'#1b7a3d'}}}});
 // ô số tiền: gõ không chen dấu chấm (gõ có Unikey bị nhảy số), ra khỏi ô mới thêm dấu chấm ngăn hàng nghìn như Thu chi nội bộ (cô báo 18/12/2026)
+document.addEventListener('change',e=>{if(S.view!=='kscn')return;const t=e.target,st=cnS();if(t.dataset?.cnk==null||!st.ed)return;const f=t.closest('.tcl'),k=f.querySelector('[data-cnk="k"]').value,y=String(f.querySelector('[data-cnk="y"]').value||'').trim();if(/^\d{4}$/.test(y))st.ed.x.thang=`${y}-${k}`});
 document.addEventListener('focusout',e=>{if(S.view!=='kscn')return;const t=e.target;if(t.dataset?.cnm==null||!cnS().ed)return;hdFmt(t);cnS().ed.x[t.dataset.cnf]=t.value});
 document.addEventListener('change',e=>{if(S.view!=='kscn')return;const t=e.target,st=cnS();
   if(t.id==='cnAttF'&&t.files?.length){cnAttTake([...t.files]);return}
