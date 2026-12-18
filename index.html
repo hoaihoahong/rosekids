@@ -2479,7 +2479,7 @@ function render(bg){
   if(S.db&&!viewOk()){const f=(S.role==='kt'&&canMenu('hocphi:kiemtra')?menuMap()['hocphi:kiemtra']:null)||menuDefs().find(m=>canMenu(m.k));
     if(!f){render.html='';$('#view').innerHTML=`<div class="empty">Tài khoản của cô chưa được cấp quyền dùng menu nào. Nhờ Ban giám hiệu vào Quản trị → Phân quyền để cấp quyền.</div>`;return}
     S.view=f.v;S.arg=f.a;renderNav()}
-  const v={home:vHome,today:vToday,plans:vPlans,edit:vEdit,proc:vProc,period:vPeriod,mc:vMc,tk:vTk,fc:vFc,pk:vPk,setup:vStudents,members:vMembers,depts:vDepts,staff:vStaff,params:vParams,costs:vCosts,classes:vClasses,students:vStudents,school:vSchool,khcd:vKhcd,khtuan:vKhtuan,tds:vTds,giaoan:vGiaoan,duyet:vDuyet,dgdc:vDgdc,rsnl:vRsnl,dugio:vDugio,nk:vNk,vbcd:vVb,hocpham:vHpm,canhan:vInfo,baocao:vBaocao,tuannay:vTuanNay,dgbc:vDgReport,taobc:vTaoBc,noiai:vNoiAi,hocphi:vHocPhi,diemdanh:vDiemDanh,perm:vPerm,nhansu:vHr,ksns:vKs,kstb:vKstb,kskh:vKskh,ksbg:vKsbg,kshd:vKshd,kscn:vKsb,kstc:vKstc,nt:vNt,nkq:vNkq,quy:vQuy,daotao:vDaotao,yt:vYt,thu:vThu,kp:vKp}[S.view]||vHome;
+  const v={home:vHome,today:vToday,plans:vPlans,edit:vEdit,proc:vProc,period:vPeriod,mc:vMc,tk:vTk,fc:vFc,pk:vPk,setup:vStudents,members:vMembers,depts:vDepts,staff:vStaff,params:vParams,costs:vCosts,classes:vClasses,students:vStudents,school:vSchool,khcd:vKhcd,khtuan:vKhtuan,tds:vTds,giaoan:vGiaoan,duyet:vDuyet,dgdc:vDgdc,rsnl:vRsnl,dugio:vDugio,nk:vNk,vbcd:vVb,hocpham:vHpm,canhan:vInfo,baocao:vBaocao,tuannay:vTuanNay,dgbc:vDgReport,taobc:vTaoBc,noiai:vNoiAi,hocphi:vHocPhi,diemdanh:vDiemDanh,perm:vPerm,nhansu:vHr,ksns:vKs,kstb:vKstb,kskh:vKskh,ksbg:vKsbg,kshd:vKshd,kscn:vKscn,kstc:vKstc,nt:vNt,nkq:vNkq,quy:vQuy,daotao:vDaotao,yt:vYt,thu:vThu,kp:vKp}[S.view]||vHome;
   let html=`<div class="empty">Đang tải dữ liệu của trường…</div>`;
   if(S.ready){lazyMiss=new Set();try{const h=v();if(!lazyMiss.size)html=`<div class="kt-page">${h}</div>`}finally{lazyMiss=null}}
   // Dữ liệu về từ máy chủ (lớp khác ghi, đếm lượt AI…) mà màn hình không đổi gì: giữ nguyên, không vẽ lại,
@@ -14279,6 +14279,148 @@ function vKsb(){const v=S.view,st=S.ksb=S.ksb||{ks:'BM'},k=st.ks,l=(KSB_MENUS.fi
   <div class="empty">Màn này đang dựng khung. Nội dung chi tiết sẽ làm theo mô tả của cô.</div></section></div>`}
 document.addEventListener('click',e=>{const b=e.target.closest('[data-ksb]');if(!b)return;S.ksb=S.ksb||{};S.ksb.ks=b.dataset.ksb;lastKey='';render()});
 
+/* ---------- Khách sạn → Công nợ (menu kscn) ----------
+   Cô yêu cầu 18/12/2026: 2 tab Nợ phải thu và Nợ phải trả, mỗi danh sách cho Thêm mới, Sửa, Xóa, đính kèm phiếu chuyển tiền.
+   ksDebts/{id}: {ks ('BM'|'SUN'), loai ('thu' nợ phải thu | 'tra' nợ phải trả), nd (nội dung), pl (phân loại: BH, Phí CĐ, Thuế VAT, Thuế TNDN… hoặc cô tự gõ thêm),
+     tien (số tiền), thang (tháng phát sinh yyyy-mm), ngayNop (yyyy-mm-dd), tienNop (số tiền nộp), att:[đường dẫn Storage kscn/{ks}/…], note, at, upd, by, nth}
+   Còn nợ = Số tiền − Số tiền nộp (app tự tính). Bảng dùng bảng chung rkTbl (tự áp dụng), Xuất Excel qua hàm định dạng chung rkXlsx.
+   Quyền: menu kscn ở Quản trị → Phân quyền (mặc định Hiệu trưởng, Kế toán); luật Firestore ksDebts và Storage kscn/ đọc cùng menus.kscn. */
+const CN_PL=['BH','Phí CĐ','Thuế VAT','Thuế TNDN'];
+const CN_TABS=[['thu','Nợ phải thu'],['tra','Nợ phải trả']];
+const cnS=()=>S.kscn=S.kscn||{ks:'SUN',tab:'thu',ym:'',pl:'',tt:'',q:'',ed:null,view:null,msg:'',busy:false};
+const cnAll=()=>hpGet('ks_cn',db=>db.collection('ksDebts'));
+const cnCon=x=>(+x.tien||0)-(+x.tienNop||0);
+const cnTabL=t=>(CN_TABS.find(o=>o[0]===t)||CN_TABS[0])[1];
+const cnYmL=ym=>ym?`${ym.slice(5)}/${ym.slice(0,4)}`:'';
+const cnPlN=v=>String(v||'').trim().replace(/\s+/g,' ');
+function cnFilter(L){const st=cnS(),q=st.q.trim().toLowerCase();
+  return L.filter(x=>(!st.ym||x.thang===st.ym)&&(!st.pl||cnPlN(x.pl)===st.pl)&&(!st.tt||(st.tt==='con'?cnCon(x)>0:cnCon(x)<=0))
+    &&(!q||[x.nd,x.pl,x.note,hdM(x.tien),hdM(x.tienNop)].some(v=>String(v||'').toLowerCase().includes(q))))
+    .sort((a,b)=>String(b.thang||'').localeCompare(String(a.thang||''))||String(b.at||'').localeCompare(String(a.at||'')))}
+function vKscn(){const st=cnS(),k=st.ks;
+  const head=`<div><h2>Khách sạn · Công nợ</h2><p style="margin:.3em 0 0;color:var(--ink)">Theo dõi Nợ phải thu và Nợ phải trả riêng từng khách sạn. Chỉ người được cấp quyền ở Quản trị → Phân quyền (mặc định Hiệu trưởng, Kế toán) xem được.</p></div>
+  <div class="row" style="gap:6px">${KS_LIST.map(([c,n])=>`<button class="btn ${c===k?'pri':''}" data-cn="ks" data-ks="${c}">🏨 ${n}</button>`).join('')}</div>
+  ${HPD.deny?.ks_cn?`<div class="sheet" style="background:var(--rose-soft)">Firebase chưa cho đọc Công nợ: cô dán bản firestore.rules mới vào Firebase (Firestore → Rules → Publish) rồi tải lại trang.</div>`:''}`;
+  const A=cnAll();if(A===undefined)return`<div class="stack tcp">${TC_CSS}${head}<div class="empty">Đang tải…</div></div>`;
+  const L=(A||[]).filter(x=>(x.ks||'SUN')===k);
+  // Thêm, Sửa, Xem: chỉ hiện vùng form như Thu chi nội bộ, bấm Thoát mới về danh sách
+  const only=st.ed?cnVForm(L):st.view?cnVView(L):'';if(only)return`<div class="stack tcp">${TC_CSS}${only}</div>`;
+  return`<div class="stack tcp">${TC_CSS}${head}${cnVList(L)}</div>`}
+function cnVList(L0){const st=cnS(),L=L0.filter(x=>(x.loai||'thu')===st.tab),F=cnFilter(L),tl=cnTabL(st.tab);
+  const ms=[...new Set([...(st.ym?[st.ym]:[]),...L.map(x=>x.thang).filter(Boolean)])].sort().reverse();
+  const pls=[...new Set(L.map(x=>cnPlN(x.pl)).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'vi'));if(st.pl&&!pls.includes(st.pl))pls.push(st.pl);
+  const sT=F.reduce((s,x)=>s+(+x.tien||0),0),sN=F.reduce((s,x)=>s+(+x.tienNop||0),0),sC=sT-sN;
+  const cnt=t=>L0.filter(x=>(x.loai||'thu')===t&&cnCon(x)>0).length;
+  const R=(x,i)=>{const c=cnCon(x);return`<tr data-cnrow="${esc(x.id)}" title="Bấm đúp để xem chi tiết"><td>${i+1}</td><td>${esc(x.nd||'')}${x.note?` <span class="muted">(${esc(x.note)})</span>`:''}${(x.att||[]).length?` <span title="Có ${x.att.length} phiếu chuyển tiền">📎${x.att.length}</span>`:''}</td><td>${esc(cnPlN(x.pl))}</td><td class="n">${hdM(x.tien)}</td><td style="text-align:center">${esc(cnYmL(x.thang))}</td><td style="text-align:center">${esc(hdD(x.ngayNop))}</td><td class="n thu">${x.tienNop?hdM(x.tienNop):''}</td><td class="n ${c>0?'chi':''}">${hdM(c)}</td>
+    <td><div class="act row" style="gap:4px;flex-wrap:nowrap"><button class="btn sm" data-cn="view" data-id="${esc(x.id)}">Xem</button><button class="btn sm" data-cn="edit" data-id="${esc(x.id)}">✏️ Sửa</button><button class="btn sm b-del" data-cn="del" data-id="${esc(x.id)}" ${st.busy?'disabled':''}>🗑 Xóa</button></div></td></tr>`};
+  return`<section class="sheet stack">
+  <div class="tc-pls">${CN_TABS.map(([t,n])=>`<button class="${t===st.tab?'on':''}" data-cn="tab" data-v="${t}" style="font-size:13pt;padding:6px 18px;font-weight:700">${t==='thu'?'📥':'📤'} ${n}${cnt(t)?`<i>${cnt(t)}</i>`:''}</button>`).join('')}</div>
+  <div class="tc-bar"><button class="btn pri" data-cn="new">➕ Thêm ${esc(tl.toLowerCase())}</button>
+    <select data-cnsel="ym"><option value="">Tháng PS: Tất cả</option>${ms.map(m=>`<option value="${m}"${m===st.ym?' selected':''}>Tháng PS: ${cnYmL(m)}</option>`).join('')}</select>
+    <select data-cnsel="pl"><option value="">Phân loại: Tất cả</option>${pls.map(v=>`<option value="${esc(v)}"${st.pl===v?' selected':''}>Phân loại: ${esc(v)}</option>`).join('')}</select>
+    <select data-cnsel="tt"><option value="">Còn nợ và đã hết</option><option value="con"${st.tt==='con'?' selected':''}>Chỉ khoản còn nợ</option><option value="het"${st.tt==='het'?' selected':''}>Chỉ khoản đã nộp đủ</option></select>
+    <input id="cnQ" placeholder="🔎 Tìm theo nội dung, phân loại, ghi chú…" value="${esc(st.q)}" style="width:300px;max-width:100%">
+    <span style="flex:1"></span><button class="btn" data-cn="xls" ${F.length?'':'disabled'} title="Xuất Excel ${esc(tl)} khách sạn ${esc(KS_NAME(st.ks))} theo bộ lọc đang chọn">📊 Xuất Excel</button></div>
+  <div class="tc-kpi"><div><span>💼 Tổng số tiền</span><b>${hdM(sT)}</b></div><div class="thu"><span>✔ Đã nộp</span><b>${hdM(sN)}</b></div><div class="${sC>0?'chi':'thu'}"><span>⏳ Còn nợ</span><b>${hdM(sC)}</b></div></div>
+  ${st.msg?`<p class="tc-msg">${esc(st.msg)}</p>`:''}
+  ${F.length?`<div class="tablewrap tc-wrap"><table class="tctb" data-cw="ks-cn1" style="width:1180px"><thead><tr><th style="width:50px">STT</th><th style="width:260px">Nội dung</th><th style="width:110px">Phân loại</th><th class="n" style="width:120px">Số tiền</th><th style="width:95px">Tháng PS</th><th style="width:110px">Ngày nộp</th><th class="n" style="width:120px">Số tiền nộp</th><th class="n" style="width:120px">Còn nợ</th><th style="width:195px">Thao tác</th></tr></thead>
+  <tbody>${F.map(R).join('')}</tbody><tfoot><tr><td colspan="3">Cộng ${F.length} khoản${F.length<L.length?' (đang lọc)':''}</td><td class="n">${hdM(sT)}</td><td></td><td></td><td class="n" style="color:#1b7a3d">${hdM(sN)}</td><td class="n" style="color:${sC>0?'#c62828':'#1b7a3d'}">${hdM(sC)}</td><td></td></tr></tfoot></table></div>`
+  :`<div class="empty" style="color:var(--ink)">${L.length?'Không có khoản nào khớp bộ lọc.':`Chưa có khoản ${esc(tl.toLowerCase())} nào. Bấm “Thêm ${esc(tl.toLowerCase())}”.`}</div>`}</section>`}
+function cnVView(L){const st=cnS(),x=L.find(o=>o.id===st.view);if(!x)return'';const r=(a,b)=>`<dt>${a}</dt><dd>${b}</dd>`,c=cnCon(x);
+  return`<section class="sheet stack" style="border:2px solid var(--sky)"><div class="tc-h">Chi tiết khoản ${esc(cnTabL(x.loai).toLowerCase())} · khách sạn ${esc(KS_NAME(x.ks||st.ks))}</div><dl class="tc-dl">${r('Nội dung',esc(x.nd||''))}${r('Phân loại',esc(cnPlN(x.pl)))}${r('Số tiền',`<b>${hdM(x.tien)} đ</b>`)}${r('Tháng phát sinh',esc(cnYmL(x.thang)))}${r('Ngày nộp',esc(hdD(x.ngayNop)))}${r('Số tiền nộp',`<b style="color:#1b7a3d">${hdM(x.tienNop)} đ</b>`)}${r('Còn nợ',`<b style="color:${c>0?'#c62828':'#1b7a3d'}">${hdM(c)} đ</b>`)}${x.note?r('Ghi chú',esc(x.note)):''}${(x.att||[]).length?r('Phiếu chuyển tiền',x.att.map((p,i)=>`<button type="button" class="btn sm" data-cn="attView" data-p="${esc(p)}">📎 Phiếu ${i+1}.${tcAttExt(p)}</button>`).join(' ')):''}${x.nth?r('Người nhập',esc(x.nth)):''}</dl>
+  <div class="row" style="gap:8px"><button class="btn pri" data-cn="edit" data-id="${esc(x.id)}">✏️ Sửa</button><button class="btn" data-cn="vclose" style="background:#c92a2a;border-color:#c92a2a;color:#fff;font-weight:700">⏏ Thoát</button></div></section>`}
+function cnAttBox(e){const x=e.x,P=(x.att||[]).filter(p=>!(e._del||[]).includes(p)),N=e._nf||[];
+  const chip=(label,sub,v,d)=>`<span class="row" style="gap:4px;align-items:center;margin:2px 0;flex-wrap:wrap">📎 <b>${esc(label)}</b>${sub?` <small class="muted">${sub}</small>`:''}<button type="button" class="btn sm" ${v}>Xem</button><button type="button" class="btn sm b-del" ${d} title="Bỏ phiếu này">✕</button></span>`;
+  return`<div class="stack" style="gap:4px"><b>Phiếu chuyển tiền đính kèm</b>${P.map(p=>chip('Phiếu '+((x.att||[]).indexOf(p)+1)+'.'+tcAttExt(p),'',`data-cn="attView" data-p="${esc(p)}"`,`data-cn="attDel" data-p="${esc(p)}"`)).join('')}${N.map((f,i)=>chip(f.name,'chưa lưu',`data-cn="attView" data-n="${i}"`,`data-cn="attDel" data-n="${i}"`)).join('')}
+    <div tabindex="0" style="border:2px dashed #e599b5;border-radius:8px;padding:8px 12px;background:#fff7fa;color:#a61e4d;cursor:text"><b>Ctrl+V để dán ảnh phiếu chuyển tiền</b> (chụp màn hình hoặc copy ảnh rồi dán)<div class="small muted" style="margin-top:4px">hoặc <button type="button" class="btn sm" data-cn="attPick">chọn ảnh, file PDF từ máy</button><input type="file" id="cnAttF" accept="image/*,.pdf" multiple hidden></div></div></div>`}
+function cnVForm(L){const st=cnS(),e=st.ed;if(!e)return'';const x=e.x,tl=cnTabL(x.loai);
+  const pls=[...new Set([...CN_PL,...(cnAll()||[]).map(o=>cnPlN(o.pl)).filter(Boolean)])];
+  const con=(hrN(x.tien)||0)-(hrN(x.tienNop)||0);
+  return`<section class="sheet stack" style="border:2px solid var(--sky)"><div class="tc-h">${e.id?'✏️ Sửa':'➕ Thêm'} khoản ${esc(tl.toLowerCase())} · khách sạn ${esc(KS_NAME(x.ks||st.ks))}</div>
+  <div class="tcf">
+    <label class="wf">Nội dung<input data-cnf="nd" value="${esc(x.nd||'')}" placeholder="Ví dụ: BHXH tháng 11, Thuế VAT quý 4…"></label>
+    <label>Phân loại<input data-cnf="pl" list="cnPlL" value="${esc(x.pl||'')}" placeholder="Chọn hoặc gõ phân loại mới" autocomplete="off"></label>
+    <label>Số tiền (đồng)<input class="n" data-cnf="tien" data-cnm inputmode="numeric" value="${esc(x.tien??'')}" placeholder="0"></label>
+    <label>Tháng phát sinh<input type="month" data-cnf="thang" value="${esc(x.thang||'')}"></label>
+    <label>Ngày nộp<input type="date" data-cnf="ngayNop" value="${esc(x.ngayNop||'')}"></label>
+    <label>Số tiền nộp (đồng)<input class="n" data-cnf="tienNop" data-cnm inputmode="numeric" value="${esc(x.tienNop??'')}" placeholder="0"></label>
+    <div class="tcl">Còn nợ (tự tính)<b id="cnCon" style="font-size:15pt;padding:6px 0;color:${con>0?'#c62828':'#1b7a3d'}">${hdM(con)}</b></div>
+    <label class="wf">Ghi chú<input data-cnf="note" value="${esc(x.note||'')}"></label>
+    ${e.id?`<label>Khách sạn<select data-cnf="ks">${KS_LIST.map(([c,n])=>`<option value="${c}"${c===(x.ks||st.ks)?' selected':''}>${esc(n)}</option>`).join('')}</select></label><label>Danh sách<select data-cnf="loai">${CN_TABS.map(([c,n])=>`<option value="${c}"${c===x.loai?' selected':''}>${esc(n)}</option>`).join('')}</select></label>`:''}
+  </div><datalist id="cnPlL">${pls.map(v=>`<option value="${esc(v)}">`).join('')}</datalist>
+  ${cnAttBox(e)}
+  ${e.err?`<p class="tc-err">${esc(e.err)}</p>`:''}
+  <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn pri" data-cn="save" ${st.busy?'disabled':''}>💾 Ghi</button>${e.id?'':`<button class="btn" data-cn="saveNext" ${st.busy?'disabled':''}>💾 Ghi và thêm tiếp</button>`}<button class="btn" data-cn="cancel" style="background:#c92a2a;border-color:#c92a2a;color:#fff;font-weight:700">⏏ Thoát</button></div></section>`}
+const cnBlank=(ks,loai)=>({ks,loai,nd:'',pl:'',tien:'',thang:hdToday().slice(0,7),ngayNop:'',tienNop:'',note:''});
+async function cnAttTake(files){const e=cnS().ed;if(!e)return;let n=0;
+  for(const f of files){try{let blob=f,type=f.type||'application/octet-stream',name=f.name||(/^image\//.test(type)?'anh-dan.png':'tep');
+      if(/^image\//.test(type)&&!/gif|svg/.test(type)&&f.size>300*1024){const r=await mcShrink(f,1800,.85);blob=r.blob;type='image/jpeg';name=name.replace(/\.\w+$/,'')+'.jpg'}
+      if(blob.size>20*1024*1024){toast(`File ${name} lớn hơn 20 MB, bỏ qua.`);continue}
+      (e._nf=e._nf||[]).push({blob,name,type});n++}catch(er){console.warn(er);toast('Chưa đọc được file: '+(er?.message||er))}}
+  if(n){toast(`Đã thêm ${n} phiếu, cô bấm Ghi để lưu.`);render()}}
+async function cnAttView(b){try{
+    if(b.dataset.n!=null){const f=cnS().ed?._nf?.[+b.dataset.n];if(f)await tcAttShow(f.blob,f.name,f.type);return}
+    const p=b.dataset.p;if(!p)return;toast('Đang mở…');const u=await mcStore().ref(p).getDownloadURL(),bl=await (await fetch(u)).blob(),ext=tcAttExt(p);
+    await tcAttShow(bl,'Phiếu.'+ext,bl.type&&bl.type!=='application/octet-stream'?bl.type:({pdf:'application/pdf',jpg:'image/jpeg',jpeg:'image/jpeg',png:'image/png',gif:'image/gif',webp:'image/webp'}[ext]||''))}
+  catch(er){console.warn(er);toast('Chưa mở được phiếu: '+(er?.message||er))}}
+async function cnAttUpload(e,id,ks,x){const sto=mcStore(),keep=(x.att||[]).filter(p=>!(e._del||[]).includes(p)),add=[];
+  if((e._nf||[]).length&&!sto)throw new Error('Chưa kết nối được kho file, tải lại trang rồi thử lại');
+  for(const f of e._nf||[]){const ext=(f.name.split('.').pop()||'bin').toLowerCase().replace(/[^a-z0-9]/g,'')||'bin',path=`kscn/${ks}/${id}_${Date.now()}_${Math.random().toString(36).slice(2,6)}.${ext}`;
+    try{await sto.ref(path).put(f.blob,{contentType:f.type,customMetadata:{by:S.meId||'',name:f.name}})}catch(er){if(/unauthori/.test(er?.code||''))throw new Error('Kho file chưa cho lưu phiếu Công nợ: cô dán bản storage.rules mới vào Firebase (Storage → Rules → Publish) rồi thử lại.');throw er}
+    add.push(path)}
+  return[...keep,...add]}
+async function cnSave(next){const st=cnS(),e=st.ed;if(!e||st.busy)return;const x={...e.x};
+  for(const k of ['nd','note','thang','ngayNop'])x[k]=String(x[k]??'').trim();delete x.id;x.pl=cnPlN(x.pl);x.tien=hrN(x.tien)||0;x.tienNop=hrN(x.tienNop)||0;
+  if(!x.nd){e.err='Cô nhập Nội dung.';render();return}
+  if(!(x.tien>0)){e.err='Cô nhập Số tiền.';render();return}
+  if(x.tienNop<0){e.err='Số tiền nộp không được âm.';render();return}
+  st.busy=true;render();
+  try{const ref=e.id?S.db.collection('ksDebts').doc(e.id):S.db.collection('ksDebts').doc();x.ks=x.ks||st.ks;x.loai=x.loai||st.tab;
+    const att=await cnAttUpload(e,ref.id,x.ks,x);if(att.length)x.att=att;else delete x.att;const gone=(e._del||[]).slice();
+    await ref.set({...x,by:S.fbUser?.email||'',nth:tcWho(),at:e.at||new Date().toISOString(),upd:new Date().toISOString()});
+    for(const p of gone)try{await mcStore()?.ref(p).delete()}catch(_){}
+    st.msg=`Đã ghi khoản ${cnTabL(x.loai).toLowerCase()} ${hdM(x.tien)} đ: ${x.nd}. Còn nợ ${hdM(cnCon(x))} đ.`+(x.ks!==st.ks?` Đã chuyển sang khách sạn ${KS_NAME(x.ks)}.`:'')+(x.loai!==st.tab?` Đã chuyển sang ${cnTabL(x.loai)}.`:'');
+    st.ed=next?{id:null,x:{...cnBlank(st.ks,st.tab),pl:x.pl,thang:x.thang}}:null;if(next)toast(st.msg)}
+  catch(er){e.err='Chưa ghi được: '+tcErr(er)}
+  st.busy=false;render()}
+async function cnDel(id){const st=cnS(),x=(cnAll()||[]).find(o=>o.id===id);if(!x||st.busy)return;
+  if(!await askYes(`Xóa khoản ${cnTabL(x.loai).toLowerCase()} “${x.nd}” (${hdM(x.tien)} đ)? Xóa rồi không lấy lại được.`,'Xóa'))return;
+  st.busy=true;render();
+  try{await S.db.collection('ksDebts').doc(id).delete();for(const p of x.att||[])try{await mcStore()?.ref(p).delete()}catch(_){}st.msg=`Đã xóa khoản: ${x.nd}.`;if(st.view===id)st.view=null}
+  catch(er){st.msg='Chưa xóa được: '+tcErr(er)}
+  st.busy=false;render()}
+async function cnXls(){const st=cnS(),L=(cnAll()||[]).filter(x=>(x.ks||'SUN')===st.ks&&(x.loai||'thu')===st.tab),F=cnFilter(L);if(!F.length){toast('Không có khoản nào để xuất.');return}
+  const tl=cnTabL(st.tab),sch='Khách sạn '+KS_NAME(st.ks),flt=[st.ym?'tháng PS '+cnYmL(st.ym):'tất cả các tháng',st.pl?'phân loại '+st.pl:'',st.tt==='con'?'chỉ khoản còn nợ':st.tt==='het'?'chỉ khoản đã nộp đủ':'',st.q.trim()?'tìm "'+st.q.trim()+'"':''].filter(Boolean).join(' · ');
+  const rows=[[sch],[tl.toUpperCase()],[flt],['STT','Nội dung','Phân loại','Số tiền','Tháng PS','Ngày nộp','Số tiền nộp','Còn nợ','Ghi chú']],sty=[17,2,15,4],merges=[[0,0,0,8],[1,0,1,8],[2,0,2,8]];
+  F.forEach((x,i)=>{rows.push([i+1,x.nd||'',cnPlN(x.pl),+x.tien||0,cnYmL(x.thang),hdD(x.ngayNop),+x.tienNop||0,cnCon(x),x.note||'']);sty.push([7,8,7,10,7,7,10,10,8])});
+  const sT=F.reduce((s,x)=>s+(+x.tien||0),0),sN=F.reduce((s,x)=>s+(+x.tienNop||0),0);
+  merges.push([rows.length,0,rows.length,2]);rows.push([`Cộng ${F.length} khoản`,'','',sT,'','',sN,sT-sN,'']);sty.push([11,11,11,12,11,11,12,12,11]);
+  await rkXlsx([{name:tl,rows,sty,merges,widths:[6,40,14,16,10,12,16,16,26],freeze:4,printRows:[3,3],landscape:true}],`${st.tab==='thu'?'No_phai_thu':'No_phai_tra'}_${st.ks}${st.ym?'_'+st.ym:''}.xlsx`)}
+document.addEventListener('click',async e=>{if(S.view!=='kscn')return;const b=e.target.closest('[data-cn]');if(!b)return;const st=cnS(),a=b.dataset.cn,id=b.dataset.id;
+  if(a==='ks'){st.ks=b.dataset.ks;st.ym='';st.pl='';st.msg='';render();return}
+  if(a==='tab'){st.tab=b.dataset.v;st.ym='';st.pl='';st.msg='';render();return}
+  if(a==='new'){st.msg='';st.ed={id:null,x:cnBlank(st.ks,st.tab)};render();return}
+  if(a==='edit'){const x=(cnAll()||[]).find(o=>o.id===id);if(!x)return;st.msg='';st.view=null;st.ed={id,at:x.at,x:{...x,tien:x.tien?hdM(x.tien):'',tienNop:x.tienNop?hdM(x.tienNop):''}};render();return}
+  if(a==='view'){st.view=id;render();return}
+  if(a==='vclose'){st.view=null;render();return}
+  if(a==='del'){cnDel(id);return}
+  if(a==='cancel'){st.ed=null;render();return}
+  if(a==='save'||a==='saveNext'){cnSave(a==='saveNext');return}
+  if(a==='xls'){cnXls().catch(er=>toast('Chưa xuất được: '+er.message));return}
+  if(a==='attPick'){document.getElementById('cnAttF')?.click();return}
+  if(a==='attView'){cnAttView(b);return}
+  if(a==='attDel'){const ed=st.ed;if(!ed)return;if(b.dataset.n!=null)ed._nf.splice(+b.dataset.n,1);else (ed._del=ed._del||[]).push(b.dataset.p);render();return}
+});
+document.addEventListener('dblclick',e=>{if(S.view!=='kscn')return;const tr=e.target.closest('tr[data-cnrow]');if(!tr||e.target.closest('button'))return;cnS().view=tr.dataset.cnrow;render()});
+document.addEventListener('paste',e=>{if(S.view!=='kscn'||!cnS().ed)return;const it=[...(e.clipboardData?.items||[])].find(i=>i.kind==='file');if(!it)return;e.preventDefault();cnAttTake([it.getAsFile()])});
+document.addEventListener('input',e=>{if(S.view!=='kscn')return;const t=e.target,st=cnS();
+  if(t.id==='cnQ'){st.q=t.value;clearTimeout(cnS.h);cnS.h=setTimeout(()=>{render();const q=document.getElementById('cnQ');if(q){q.focus();q.setSelectionRange(q.value.length,q.value.length)}},300);return}
+  const f=t.dataset.cnf;if(f&&st.ed){if(t.dataset.cnm!=null)hdFmt(t);st.ed.x[f]=t.value;
+    if(f==='tien'||f==='tienNop'){const c=(hrN(st.ed.x.tien)||0)-(hrN(st.ed.x.tienNop)||0),el=document.getElementById('cnCon');if(el){el.textContent=hdM(c);el.style.color=c>0?'#c62828':'#1b7a3d'}}}});
+document.addEventListener('change',e=>{if(S.view!=='kscn')return;const t=e.target,st=cnS();
+  if(t.id==='cnAttF'&&t.files?.length){cnAttTake([...t.files]);return}
+  const s=t.dataset.cnsel;if(s){st[s]=t.value;render();return}
+  const f=t.dataset.cnf;if(f&&st.ed&&t.tagName==='SELECT'){st.ed.x[f]=t.value;render()}});
 /* ---------- Khách sạn → Thu chi nội bộ (menu kstc) ----------
    ksCashbook/{id}: {ks ('BM'|'SUN'), ngay (yyyy-mm-dd), loai ('thu'|'chi'), nd (nội dung), tien (số), nguoi (người thu/chi), nhan (người nhận),
    pl (phân loại, chữ in hoa: DTKS, VS, CP CHUNG…), nhap (người nhập liệu), note, at, by}. Theo mẫu sheet "7_Thu_Chi" của cô.
