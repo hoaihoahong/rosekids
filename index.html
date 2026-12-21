@@ -15116,6 +15116,20 @@ const hdIsMan=(x,k)=>hdHas(x.man,k);
 const hdTtSt=x=>x.ttSt==='da'||x.ttSt==='chua'?x.ttSt:x.ngayTt?'da':'chua';
 const hdPaid=(x,k)=>x.ttSt==='da'||x.ttSt==='chua'?x.ttSt==='da'&&x[k]!=='khong':(!!x.ngayTt&&x[k]!=='khong')||!['chua','khong'].includes(x[k]||'chua');
 // gõ số tiền: tự thêm dấu chấm ngăn cách hàng nghìn, giữ vị trí con trỏ
+// Công thức trong ô (4) Tổng (1+2+3) và (6) Tổng hoàn tiền lại khách (cô yêu cầu 21/12/2026): gõ = rồi các số và phép + - * / ( ), vd = 150000+450000-200000, Enter hoặc rời ô thì ra kết quả
+const hdIsFx=t=>/^\s*=/.test(t.value)&&['daThu','ksCk'].includes(t.dataset?.hda);
+function hdEval(src){let s=String(src).replace(/^\s*=/,'').replace(/(\d)\.(?=\d{3}(?!\d))/g,'$1').replace(/,/g,'.').replace(/[x×]/gi,'*').replace(/:/g,'/').replace(/\s+/g,'');
+  if(!s||!/^[0-9.+\-*\/()]+$/.test(s))return null;let i=0;const num=()=>{const m=/^\d*\.?\d+/.exec(s.slice(i));if(!m)throw 0;i+=m[0].length;return parseFloat(m[0])};
+  const fac=()=>{if(s[i]==='-'){i++;return-fac()}if(s[i]==='+'){i++;return fac()}if(s[i]==='('){i++;const v=add();if(s[i]!==')')throw 0;i++;return v}return num()};
+  const mul=()=>{let v=fac();while(s[i]==='*'||s[i]==='/'){const o=s[i++],b=fac();if(o==='/'&&b===0)throw 0;v=o==='*'?v*b:v/b}return v};
+  const add=()=>{let v=mul();while(s[i]==='+'||s[i]==='-'){const o=s[i++],b=mul();v=o==='+'?v+b:v-b}return v};
+  try{const v=add();return i===s.length&&isFinite(v)?Math.round(v):null}catch(e){return null}}
+function hdFxCommit(t){const st=hdS();if(!st.ed||!hdIsFx(t))return;const n=hdEval(t.value);
+  if(n==null){toast('Công thức chưa đúng, cô gõ lại, ví dụ: = 150000+450000-200000');return}
+  const k=t.dataset.hda,M=st.ed.x.man=st.ed.x.man||{};M[k]=n;t.value=hdM(n);t.classList.add('man');
+  const rb=document.querySelector(`[data-hd="reset"][data-k="${k}"]`);if(rb)rb.style.visibility='visible';hdPaint()}
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.dataset?.hda&&hdIsFx(e.target)){e.preventDefault();hdFxCommit(e.target)}});
+document.addEventListener('focusout',e=>{if(e.target.dataset?.hda&&hdIsFx(e.target))hdFxCommit(e.target)});
 function hdFmt(el,neg){const v=el.value,pos=el.selectionStart??v.length,nb=v.slice(0,pos).replace(/\D/g,'').length,sg=neg&&/^\s*-/.test(v)?'-':'',d=v.replace(/\D/g,'').replace(/^0+(?=\d)/,'');
   const out=sg+(d?(+d).toLocaleString('vi-VN'):'');el.value=out;let k=0,i=0;while(i<out.length&&k<nb){if(/\d/.test(out[i]))k++;i++}if(nb===0)i=sg.length;try{el.setSelectionRange(i,i)}catch(e){}return out}
 function vKshd(){const st=hdS(),k=st.ks;
@@ -15215,7 +15229,7 @@ function hdCkAuto(x,c){if(c.ksCk<=0&&(x.ckLai||'chua')==='chua'){x.ckLai='khong'
 function hdVForm(){const st=hdS(),e=st.ed;if(!e)return'';const x=e.x;if(!x.sE||x.sE==='chua')x.sE='tm';const c=hdCalc(x);hdCkAuto(x,c);const KH=khAll()||[],R=tbxRooms(st.ks)||[];
   const inp=(f,o={})=>`<input data-hdf="${f}" value="${esc(x[f]??'')}"${o.type?` type="${o.type}"`:''}${o.r?' class="n"':''} autocomplete="off">`;
   const rs=k=>`<button type="button" class="btn sm rs" data-hd="reset" data-k="${k}" title="Bỏ số sửa tay, tính lại tự động" style="${hdIsMan(x,k)?'':'visibility:hidden'}">↺</button>`;
-  const au=k=>`<input data-hda="${k}" inputmode="numeric" value="${esc(hdM(c[k]))}" autocomplete="off" title="Tự tính, cô sửa tay được (xóa trống để tính lại)" class="n${hdIsMan(x,k)?' man':''}">`;
+  const au=k=>`<input data-hda="${k}" inputmode="numeric" value="${esc(hdM(c[k]))}" autocomplete="off" title="Tự tính, cô sửa tay được (xóa trống để tính lại). Ô (4) và (6) gõ được công thức, ví dụ: = 150000+450000-200000" class="n${hdIsMan(x,k)?' man':''}">`;
   const lv=(i,f,o={})=>{const l=x.lines[i],v=o.money&&hrN(l[f])!=null?hdM(hrN(l[f])):l[f]??'';return`<input data-hdl="${i}|${f}" value="${esc(v)}"${o.money?' data-hdm="1" inputmode="numeric"':''} class="${o.money||o.r?'n':''}"${o.list?` list="${o.list}"`:''} autocomplete="off">`};
   const la=(i,k)=>{const m=hdHas(x.lines[i].man,k);return`<input data-hla="${i}|${k}" inputmode="numeric" value="${esc(hdM(c.lines[i][k]))}" autocomplete="off" title="Tự tính, cô sửa tay được (xóa trống để tính lại)" class="n${m?' man':''}">`};
   const sel=(k,O=HD_PT)=>`<select data-hdf="${k}" class="${(x[k]||'chua')==='chua'?'chua':'da'}">${O.map(([v,l])=>`<option value="${v}"${(x[k]||'chua')===v?' selected':''}>${l}</option>`).join('')}</select>`;
@@ -15599,6 +15613,7 @@ document.addEventListener('input',e=>{const t=e.target,st=hdS();
   if(t.id==='hdQ'){st.q=t.value;renderTyped();return}
   if(t.id==='hdKh'&&st.ed){const x=st.ed.x;x.khTxt=t.value;const k=(khAll()||[]).find(o=>bgKhLabel(o)===t.value);
     if(k){x.khId=k.id;x.kh={ma:k.ma||'',ten:k.ten||'',mst:k.mst||'',dc:k.dc||''};if(!x.dtNlh)x.dtNlh=k.dd||k.dt||'';if(!x.vt)x.vt=hdVtOf(k.id)||hdVtByMst(k.mst);render()}else if(x.khId){x.khId='';x.kh=null}return}
+  if(t.dataset?.hda&&st.ed&&hdIsFx(t))return;// đang gõ công thức bắt đầu bằng = : chờ Enter hoặc rời ô mới tính
   if(t.dataset?.hda&&st.ed){const k=t.dataset.hda,M=st.ed.x.man=st.ed.x.man||{},v=hdFmt(t,true),n=hrN(v);
     if(n==null)delete M[k];else M[k]=n;t.classList.toggle('man',n!=null);
     const rb=document.querySelector(`[data-hd="reset"][data-k="${k}"]`);if(rb)rb.style.visibility=n!=null?'visible':'hidden';hdPaint();return}
