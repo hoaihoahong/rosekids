@@ -15073,7 +15073,7 @@ const HD_CKL=[['chua','Chưa CK'],['da','Đã CK'],['khong','Không cần hoàn'
 const hdHasD=(k,v)=>(v||'chua')!=='chua'&&v!=='khong';  // trạng thái nào thì có ngày TT/CK (Chưa TT, Không cần hoàn thì để trống)
 const hdS=()=>S.kshd=S.kshd||{ks:'SUN',q:'',tt:'',ck:'',pt:'',kc:'',d1:'',d2:'',ym:'',ed:null,msg:'',confirm:null,busy:false};
 const hdAll=()=>hpGet('ks_hd',db=>db.collection('ksInvoices'));
-const hdLine=()=>({phong:'',dem:'',gia:'',tt:'',vatTl:'8',man:{}});
+const hdLine=()=>({phong:'',dem:'',gia:'',tt:'',vatTl:'20',man:{}});// % VAT BS mặc định 20, sửa được (cô yêu cầu 21/12/2026)
 const hdBlank=ks=>({ks,khId:'',kh:null,khTxt:'',nlh:'',dtNlh:'',den:'',di:'',soHd:'',ngayPh:'',ngayTt:'',lines:[hdLine()],sA:'chua',sB:'chua',sG:'chua',sE:'tm',sD:'chua',sH:'chua',dA:'',dB:'',dG:'',dE:'',dD:'',cachTt:'',ttTm:false,ckLai:'chua',ckNgay:'',tkSo:'',tkNh:'',tkTen:'',note:'',man:{}});
 const hdD=s=>s?String(s).split('-').reverse().join('/'):'';
 const hdD2=s=>s?hdD(s).replace(/\/(\d{2})(\d{2})$/,'/$2'):'';  // dd/mm/yy cho bảng danh sách cho gọn
@@ -15200,7 +15200,7 @@ async function hdMisaRead(file){const st=hdS();
   else if(m.ten||m.nguoi){y.kh={ma:'',ten:m.ten||m.nguoi,mst:ma,dc:m.dc};y.khTxt=m.ten||m.nguoi;y.vt=hdVtByMst(ma)}
   // HĐ MISA: % VAT BS = 0, Tiền phòng TT = Số tiền XHĐ, VAT 8% = tiền thuế GTGT trên hóa đơn (chia theo tỷ lệ thành tiền nếu nhiều dòng)
   const IT=m.items.length?m.items:[{ten:'',sl:0,gia:0,tien:m.cong||0}],sumT=IT.reduce((a,it)=>a+Math.round(it.tien||it.sl*it.gia||0),0);let vLeft=Math.round(m.thue||0);
-  y.lines=IT.map((it,i)=>{const xu=Math.round(it.tien||it.sl*it.gia||0),l={...hdLine(),phong:hdMisaRoom(it.ten),dem:it.sl?String(it.sl):'',gia:it.gia?String(Math.round(it.gia)):'',tt:xu?String(xu):'',vatTl:'0',man:{}};
+  y.lines=IT.map((it,i)=>{const xu=Math.round(it.tien||it.sl*it.gia||0),l={...hdLine(),phong:hdMisaRoom(it.ten),dem:it.sl?String(it.sl):'',gia:it.gia?String(Math.round(it.gia)):'',tt:xu?String(xu):'',vatTl:'20',man:{}};
     if(xu&&Math.round(it.sl*it.gia)!==xu)l.man.xu=xu;
     if(m.thue){const v=i===IT.length-1?vLeft:Math.round(m.thue*(sumT?xu/sumT:1/IT.length));vLeft-=v;l.man.vat8=v;if(Math.round(xu*(1+HD_VAT))!==xu+v)l.man.tongHd=xu+v}
     return l});
@@ -15504,7 +15504,7 @@ async function hdSave(force,opt={}){const st=hdS(),e=st.ed;if(!e||st.busy)return
   for(const k of HD_ST)x[k]=x[k]||'chua';if(x.sE==='chua')x.sE='tm';x.ttTm=!!x.ttTm;x.gtSky=!!x.gtSky;x.gc=Object.fromEntries(Object.entries(x.gc||{}).map(([k,v])=>[k,String(v||'').trim()]).filter(([,v])=>v));x.ckLai=['da','khong'].includes(x.ckLai)?x.ckLai:'chua';for(const[k,d]of Object.entries(HD_SD))if(k!=='sH'&&!hdHasD(k,x[k]))x[d]='';x.ckImg=(x.ckImg||[]).filter(Boolean);x.hdFile=(x.hdFile||[]).filter(Boolean);x.ttSt=hdTtSt(x);if(x.ttSt==='chua')x.ngayTt='';delete x.vatTl;
   let Ls=(x.lines||[]).map(l=>{const m={};for(const k of HD_LAUTO)if(hdHas(l.man,k))m[k]=+l.man[k];
     return{phong:String(l.phong??'').trim(),dem:hrN(l.dem)||0,gia:hrN(l.gia)||0,tt:hrN(l.tt)||0,vatTl:hrN(l.vatTl)||0,man:m}});
-  Ls=Ls.filter(l=>l.phong||l.dem||l.gia||l.tt||Object.keys(l.man).length);if(!Ls.length)Ls=[{phong:'',dem:0,gia:0,tt:0,vatTl:8,man:{}}];x.lines=Ls;
+  Ls=Ls.filter(l=>l.phong||l.dem||l.gia||l.tt||Object.keys(l.man).length);if(!Ls.length)Ls=[{phong:'',dem:0,gia:0,tt:0,vatTl:20,man:{}}];x.lines=Ls;
   x.man=Object.fromEntries(Object.entries(x.man||{}).filter(([k,v])=>HD_AUTO.includes(k)&&hdHas({v},'v')).map(([k,v])=>[k,+v]));
   if(x.cachTt==='cty')delete x.man.ckCn;if(x.cachTt==='cn')delete x.man.ckCty;
   const txt=String(x.khTxt||'').trim();if(!x.kh&&txt)x.kh={ten:txt};
@@ -15581,7 +15581,7 @@ document.addEventListener('click',async e=>{const b=e.target.closest('[data-hd]'
   if(a==='save'){hdSave(false,{stay:1});return}
   if(a==='saveOk'){hdSave(true,{stay:1});return}
   if(a==='warnX'){if(st.ed){st.ed.warn=false;render()}return}
-  if(a==='addLine'){if(st.ed){const L1=st.ed.x.lines,p=L1[L1.length-1]||{};L1.push({...hdLine(),dem:p.dem||'',gia:p.gia||'',vatTl:p.vatTl??'8'});render()}return}
+  if(a==='addLine'){if(st.ed){const L1=st.ed.x.lines,p=L1[L1.length-1]||{};L1.push({...hdLine(),dem:p.dem||'',gia:p.gia||'',vatTl:p.vatTl??'20'});render()}return}
   if(a==='delLine'){if(st.ed&&st.ed.x.lines.length>1){st.ed.x.lines.splice(+b.dataset.i,1);render()}return}
   if(a==='copyK'){const x=b.dataset.id?(hdAll()||[]).find(o=>o.id===b.dataset.id):st.ed?hdFormX():null;if(x){const y=b.dataset.id?hdUp(x):x;hdCopy(y,'kh');hdKhPrev(y)}return}
   if(a==='copyF'||a==='xlsF'){if(st.ed){const x=hdFormX();a==='copyF'?hdCopy(x):hdPhXls(x).catch(err=>toast('Chưa xuất được: '+err.message))}return}
