@@ -14759,7 +14759,7 @@ function tcVForm(L){const st=tcS(),e=st.ed;if(!e)return'';const x=e.x;
     <label>Ngày<input type="date" id="tcNgay" data-tcf="ngay" value="${esc(x.ngay||'')}"></label>
     ${(()=>{const t=x.loai==='thu',f=t?'tThu':'tChi',v=x[f]!=null&&x[f]!==''?x[f]:(hrN(x.tien)!=null&&hrN(x.tien)>0?hdM(hrN(x.tien)):'');
       return`<div class="tcl tc-in ${t?'thu':'chi'} on">${t?'Số tiền thu (đồng)':'Số tiền chi (đồng)'}<input class="n" data-tcf="${f}" inputmode="numeric" value="${esc(v)}" placeholder="0"><button type="button" class="tc-sw" data-tc="sw">Đổi thành khoản ${t?'chi':'thu'}</button></div>`})()}
-    <div class="tcl tc-cb">Phân loại<input data-tcf="pl" data-tcpl value="${esc(x.pl??'')}" placeholder="Chọn hoặc gõ: DTKS, VS…" autocomplete="off"></div>
+    <div class="tcl tc-cb">Phân loại <b style="color:#c62828">*</b><input data-tcf="pl" data-tcpl value="${esc(x.pl??'')}" placeholder="Chọn hoặc gõ: DTKS, VS…" autocomplete="off"></div>
     <label>Người thu/chi<select data-tcf="nguoi">${[...new Set([...TC_NG,...(x.nguoi!=null&&!TC_NG.includes(x.nguoi)?[x.nguoi]:[])])].map(v=>`<option value="${esc(v)}"${v===x.nguoi?' selected':''}>${esc(v||'(chưa ghi)')}</option>`).join('')}</select></label>
     ${inp('nd','Nội dung','w2','placeholder="Ví dụ: Tiền điện tháng 6, Hiền gửi chị Hoài CK…"')}
     ${inp('phong','Số phòng','','placeholder="Ví dụ: 201" autocomplete="off"')}
@@ -14813,6 +14813,7 @@ const tcErr=e=>e.code==='permission-denied'?'Firebase chưa cho ghi, cô dán b�
 async function tcSave(next){const st=tcS(),e=st.ed;if(!e||st.busy)return;const x={...e.x};
   for(const k of ['nd','phong','nguoi','nhan','nhap','note'])x[k]=String(x[k]??'').trim();x.pl=tcPl(x.pl);x.koBcTm=!!x.koBcTm;x.koBcLn=!!x.koBcLn;{const a=hrN(x.tThu)||0,c=hrN(x.tChi)||0;if(a>0){x.loai='thu';x.tien=a}else if(c>0){x.loai='chi';x.tien=c}else x.tien=0}delete x.tThu;delete x.tChi;
   if(!x.ngay){e.err='Cô nhập Ngày.';render();return}
+  if(!x.pl){e.err='Cô nhập Phân loại (bắt buộc).';render();return}
   if(!x.nd){e.err='Cô nhập Nội dung.';render();return}
   if(!(x.tien>0)){e.err='Cô nhập Số tiền thu hoặc Số tiền chi.';render();return}
   st.busy=true;render();
@@ -14989,7 +14990,9 @@ function tcDd(t,show){let d=t.parentNode.querySelector('.tc-dd');if(!show){d?.re
   const q=tcNoAcc(t.value.trim()),O=(window.tcPlOpts||TC_PL),A=q?O.filter(v=>tcNoAcc(v).includes(q)).sort((a,b)=>(tcNoAcc(b).startsWith(q)-tcNoAcc(a).startsWith(q))):O;
   if(!d){d=document.createElement('div');d.className='tc-dd';t.parentNode.appendChild(d)}
   d.innerHTML=A.length?A.map((v,i)=>`<div data-v="${esc(v)}" class="${q&&i===0?'on':''}">${esc(v)}</div>`).join(''):`<div class="no">Phân loại mới: ${esc(tcPl(t.value))}</div>`}
-const tcPick=(t,v)=>{t.value=v;const st=tcS();if(st.ed)st.ed.x.pl=v;tcDd(t,false)};
+// Phân loại QUỸ TM thì Nội dung tự thành “CK BIDV chị Hoài” (cô yêu cầu 18/12/2026)
+const tcQuyNd=v=>{const st=tcS();if(!st.ed||tcNoAcc(String(v||'').trim())!=='quy tm')return;st.ed.x.nd='CK BIDV chị Hoài';const i=document.querySelector('[data-tcf="nd"]');if(i)i.value=st.ed.x.nd};
+const tcPick=(t,v)=>{t.value=v;const st=tcS();if(st.ed)st.ed.x.pl=v;tcQuyNd(v);tcDd(t,false)};
 document.addEventListener('focusin',e=>{if(e.target.dataset?.tcpl!=null)tcDd(e.target,true)});
 document.addEventListener('mousedown',e=>{const o=e.target.closest('.tc-dd div[data-v]');if(!o)return;e.preventDefault();tcPick(o.closest('.tc-cb').querySelector('input'),o.dataset.v)});
 document.addEventListener('keydown',e=>{const t=e.target;if(t.dataset?.tcpl==null)return;const d=t.parentNode.querySelector('.tc-dd'),I=d?[...d.querySelectorAll('div[data-v]')]:[];
@@ -14997,7 +15000,7 @@ document.addEventListener('keydown',e=>{const t=e.target;if(t.dataset?.tcpl==nul
   if(e.key==='Enter'){const o=I.find(o=>o.classList.contains('on'));e.preventDefault();if(o)tcPick(t,o.dataset.v);else tcDd(t,false);return}
   if(e.key==='Escape')tcDd(t,false)});
 document.addEventListener('input',e=>{if(e.target.dataset?.tcpl!=null)tcDd(e.target,true)});
-document.addEventListener('focusout',e=>{const t=e.target,st=tcS();if(t.dataset?.tcpl!=null){tcDd(t,false);if(st.ed){const v=tcPl(t.value),m=(window.tcPlOpts||TC_PL).find(o=>tcNoAcc(o)===tcNoAcc(v));t.value=m||v;st.ed.x.pl=t.value}return}if(t.dataset?.tcsky!=null||t.dataset?.tcln!=null){hdFmt(t);return}
+document.addEventListener('focusout',e=>{const t=e.target,st=tcS();if(t.dataset?.tcpl!=null){tcDd(t,false);if(st.ed){const v=tcPl(t.value),m=(window.tcPlOpts||TC_PL).find(o=>tcNoAcc(o)===tcNoAcc(v));t.value=m||v;st.ed.x.pl=t.value;tcQuyNd(t.value)}return}if(t.dataset?.tcsky!=null||t.dataset?.tcln!=null){hdFmt(t);return}
   const f=t.dataset?.tcf;if((f==='tThu'||f==='tChi')&&st.ed){hdFmt(t);t.dispatchEvent(new Event('input',{bubbles:true}))}});
 document.addEventListener('change',async e=>{const t=e.target,st=tcS();
   if(t.id==='tcAttF'&&t.files?.length){tcAttTake([...t.files]);return}
