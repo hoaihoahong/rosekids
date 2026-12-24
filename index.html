@@ -21213,6 +21213,16 @@ function qyQtyIn(el){let v=el.value;const k=v.length-(el.selectionEnd??v.length)
 const qyQf=v=>v==null||v===''?'':(+v).toLocaleString('vi-VN',{maximumFractionDigits:3});
 const qyTt=x=>x.tt==='da'?'da':'chua';
 const qyCanSel=x=>!x.an&&!x.pc&&qyTt(x)==='chua';
+/* Kiểm tra trước khi sinh phiếu chi, xóa đơn (cô yêu cầu 24/12/2026):
+   - 1 đơn mua hàng chỉ được sinh 1 phiếu chi: đọc lại đơn và các phiếu chi trên máy chủ, đơn đã có phiếu chi thì không cho sinh nữa.
+   - Đơn đã được Chi tiền (đơn Đã TT, hoặc phiếu chi chứa đơn Đã TT) thì không được xóa; chưa chi thì xóa được và xóa luôn bên Chi
+     (phiếu chi chỉ có đơn này thì xóa phiếu; phiếu gom nhiều đơn thì bỏ đơn ra, tính lại Số tiền). */
+const qyDonPaid=x=>{if(!x)return false;if(qyTt(x)==='da')return true;const c=x.pc&&(qyChiAll()||[]).find(o=>o.id===x.pc);return !!(c&&c.tt==='da')};
+// các phiếu chi trên máy chủ đang chứa một trong các đơn ids (array-contains-any tối đa 10 giá trị mỗi lần)
+async function qyChiOfDons(ids){const out=new Map();for(let i=0;i<ids.length;i+=10){const q=await S.db.collection('quyChi').where('dons','array-contains-any',ids.slice(i,i+10)).get();q.forEach(d=>out.set(d.id,{id:d.id,...d.data()}))}return [...out.values()]}
+// đọc lại từ máy chủ: đơn đã được chi chưa (đơn Đã TT, hoặc có phiếu chi Đã TT chứa đơn)
+async function qyDonPaidSv(x){const d=await S.db.doc('quyDon/'+x.id).get(),dd=d.exists?d.data():{};if((dd.tt||x.tt)==='da')return true;
+  const C=await qyChiOfDons([x.id]);return C.some(c=>c.tt==='da')}
 const qyTtTag=(x,C)=>{const p=x.pc&&(C||[]).find(c=>c.id===x.pc);return qyTt(x)==='da'?'<span class="qy-tg kp">✔ Đã TT</span>':`<span class="qy-tg cho">Chưa TT</span>${p?`<div class="small muted">phiếu chi ${esc(p.so)}</div>`:''}`};
 const qyLnSum=L=>(L||[]).reduce((s,l)=>s+(+l.amt||0),0);
 // Phân loại chi, Nhân viên mua hàng mặc định theo nhà cung cấp (cô yêu cầu 08/12/2026); so tên viết tắt + tên NCC, bỏ dấu, bỏ khoảng trắng
@@ -21398,7 +21408,7 @@ function qyVMua(){const st=qyS(),dm=qyDm(),A=qyOrders();if(!dm||!A)return'<div c
   const tb=`<section class="sheet qy-tb"><div class="row" style="gap:6px;flex-wrap:wrap;align-items:center">
     <button class="btn pri" data-qy="add"${dis(!ed,'Đang mở đơn: Cất hoặc Hủy trước')}>+ Thêm</button>
     ${arch?'':`<label class="btn${ed||st.busy?' dis':''}" style="cursor:pointer${ed||st.busy?';opacity:.5;pointer-events:none':''}" title="Chọn một hoặc nhiều file PDF hóa đơn của các nhà cung cấp (CO.OP, MISA meInvoice, EasyInvoice…): mỗi file app tự đọc và cất thành một đơn mua hàng, kèm file hóa đơn">📥 Tải hóa đơn<input type="file" multiple accept="application/pdf,.pdf" data-qyhdm="1" hidden></label><button class="btn${st.gmOpen?' pri':''}" data-qy="gmOpen"${dis(!ed&&!st.busy,'Đang mở đơn hoặc đang xử lý')} title="Mở khu Hóa đơn Gmail chờ kiểm tra: lấy file hóa đơn PDF (kể cả trong ZIP) từ hộp thư nhận hóa đơn, chia theo MST người mua; cô kiểm tra rồi mới nhập vào Mua hàng">📧 Hóa đơn Gmail</button><button class="btn" data-qy="ksScan"${dis(!ed&&!st.busy,'Đang mở đơn hoặc đang xử lý')} title="Rà soát các đơn mua hàng: hóa đơn có MST người mua (dòng dưới Tên người mua) đúng 1101341512 hoặc 1101341512-004 (không tính MST trường 1101341512-002) thì đổi Phân loại chi thành Chi phí KS; đơn trước đây bị đổi nhầm thì trả về Phân loại chi cũ. Đơn đã lưu MST người mua thì đổi ngay, đơn chưa có thì đọc lại file hóa đơn PDF đính kèm">🔎 Phân loại CP</button>`}
-    ${arch?`<button class="btn ok" data-qy="restore" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed,wy)}>Khôi phục</button>`:`<button class="btn" data-qy="edit" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed&&!lk,wy)}>✏️ Sửa</button><button class="btn warn" data-qy="del" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed&&!lk,wy)}>🗑 Xóa</button>`}
+    ${arch?`<button class="btn ok" data-qy="restore" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed,wy)}>Khôi phục</button>`:`<button class="btn" data-qy="edit" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed&&!lk,wy)}>✏️ Sửa</button><button class="btn warn" data-qy="del" data-id="${esc(sel?.id||'')}"${dis(sel&&!ed&&!qyDonPaid(sel),!sel?noSel:ed?'Đang mở đơn: Cất hoặc Hủy trước':'Đơn đã được Chi tiền (Đã TT): không được xóa')}>🗑 Xóa</button>`}
     <span class="qy-sep"></span>${ed&&!st.ed.id?`<button class="btn" data-qy="saveNext"${st.busy?' disabled':''}>💾 Cất và thêm</button>`:''}<button class="btn pri" data-qy="save"${dis(ed&&!st.busy,'Chưa mở đơn nào')}>💾 Cất</button><button class="btn" data-qy="cancel"${dis(ed,'Chưa mở đơn nào')}>Thoát</button>
     <span class="qy-sep"></span>${F.length?'<button class="btn" data-qy="xls">Xuất Excel</button>':''}
     <span class="small muted">${sel?`Đang chọn đơn <b>${esc(sel.so||sel.soHd||'')}</b> · ${esc(sel.ncc||'')} · ${hpMoney(sel.tien)} đ`:noSel}</span></div></section>`;
@@ -21572,17 +21582,21 @@ async function qySave(next){const st=qyS(),e=st.ed;if(!e)return;const x=e.x,W=tu
     st.msg=`Đã cất đơn mua hàng ${x.so||''} của ${x.ncc}.`;st.err='';st.ed=next?{x:{...qyBlank(),ngay:x.ngay,pl:x.pl,quy:x.quy,nvMua:x.nvMua}}:null}
   catch(er){console.warn(er);e.err=qyErr(er)}st.busy=false;render()}
 // đơn đã lên phiếu chi mà sửa, xóa (quyền toàn phần): tính lại Số tiền phiếu chi theo các đơn còn lại; hết đơn thì xóa phiếu chi
-async function qyPcTien(pc,drop){const c=(qyChiAll()||[]).find(o=>o.id===pc);if(!c)return;const dons=(c.dons||[]).filter(i=>i!==drop);
+async function qyPcTien(pc,drop){let c=(qyChiAll()||[]).find(o=>o.id===pc);if(!c){const d=await S.db.doc('quyChi/'+pc).get();if(!d.exists)return;c={id:pc,...d.data()}}const dons=(c.dons||[]).filter(i=>i!==drop);
   if(!dons.length){await S.db.doc('quyChi/'+pc).delete();await qyXoaLog({loai:'Phiếu chi',so:c.so||'',ngay:c.ngay||'',dt:(c.ncc||[]).join(', '),tien:+c.tien||0,nd:'Tự xóa vì đơn hàng cuối cùng trong phiếu đã bị xóa'});return}
   const D=(await Promise.all(dons.map(i=>S.db.doc('quyDon/'+i).get()))),A=qyOrders()||[];
   const tien=dons.reduce((s,i,k)=>{const o=A.find(y=>y.id===i);const dd=D[k].exists?D[k].data():null;return s+(+(o&&!i.startsWith('kp_')&&!i.startsWith('kn_')&&dd?(dd.lines?.length?qyTot(dd).tong:dd.tien):o?.tien)||0)},0);
   if(dons.length!==(c.dons||[]).length||tien!==(+c.tien||0))await S.db.doc('quyChi/'+pc).set({dons,tien,...qyLsFV(qyLsE('Sửa',`Đơn hàng trong phiếu thay đổi: Số tiền ${hpMoney(+c.tien||0)} → ${hpMoney(tien)}`))},{merge:true})}
 async function qyDel(id,restore){const st=qyS(),x=(qyOrders()||[]).find(o=>o.id===id);if(!x)return;
   try{if(restore){await S.db.doc('quyDon/'+id).set({an:0,...qyLsFV(qyLsE('Khôi phục',''))},{merge:true});st.msg='Đã khôi phục đơn hàng.'}
-    else if(qyAuto(x)){if(!await askYes(`Xóa đơn hàng ${x.soHd?'số '+x.soHd+' ':''}của ${x.ncc} (${hpMoney(x.tien)} đ) khỏi Mua hàng? ${x.src==='kho'?'Phiếu nhập kho':'Hóa đơn ở Thực đơn ngày'} vẫn giữ nguyên; muốn lấy lại thì chọn Nguồn “Đơn đã xóa” rồi bấm Khôi phục.`,'Xóa'))return;
-      await S.db.doc('quyDon/'+id).set({src:x.src,kp:x.kp,an:1,...tuWho(),at:new Date().toISOString(),...(x.pc?{pc:'',tt:'chua',ngayTT:''}:{}),...qyLsFV(qyLsE('Xóa',x.tt==='da'?'Đơn đang Đã TT':''))},{merge:true});if(x.pc)await qyPcTien(x.pc,id);st.msg='Đã xóa đơn hàng khỏi Mua hàng.'}
-    else{if(!await askYes(`Xóa đơn hàng ${x.soHd?'số '+x.soHd+' ':''}của ${x.ncc} (${hpMoney(x.tien)} đ)?`,'Xóa'))return;await S.db.doc('quyDon/'+id).delete();for(const a of x.att||[])await S.db.doc('quyDm/'+a.id).delete().catch(()=>{});if(st.msel===id)st.msel='';
-      await qyXoaLog({loai:'Đơn mua hàng',so:x.so||'',ngay:x.ngay||'',dt:x.ncc||'',tien:+x.tien||0,nd:[x.soHd?'HĐ '+x.soHd:'',x.nd,qyTt(x)==='da'?'Đã TT':''].filter(Boolean).join(' · ')});if(x.pc)await qyPcTien(x.pc,id);st.msg='Đã xóa đơn hàng.'}
+    else{// đơn đã được Chi tiền thì không được xóa (đọc lại trên máy chủ, không tin dữ liệu cũ trên máy)
+      if(qyDonPaid(x)||await qyDonPaidSv(x)){st.err=`Đơn hàng ${x.soHd?'số '+x.soHd+' ':''}của ${x.ncc} đã được Chi tiền (Đã TT) nên không được xóa. Muốn xóa thì Hủy xác nhận Đã TT của phiếu chi ở tab Chi tiền trước.`;st.msg='';render();return}
+      const C=await qyChiOfDons([id]);for(const pc of [x.pc].filter(Boolean))if(!C.some(c=>c.id===pc)){const c=(qyChiAll()||[]).find(o=>o.id===pc);if(c)C.push(c)}
+      const chiTxt=C.length?' '+C.map(c=>(c.dons||[]).filter(i=>i!==id).length?`Phiếu chi ${c.so||''} sẽ bỏ đơn này ra và tính lại Số tiền.`:`Phiếu chi ${c.so||''} (Chưa TT) của đơn này cũng bị xóa.`).join(' '):'';
+      if(qyAuto(x)){if(!await askYes(`Xóa đơn hàng ${x.soHd?'số '+x.soHd+' ':''}của ${x.ncc} (${hpMoney(x.tien)} đ) khỏi Mua hàng?${chiTxt} ${x.src==='kho'?'Phiếu nhập kho':'Hóa đơn ở Thực đơn ngày'} vẫn giữ nguyên; muốn lấy lại thì chọn Nguồn “Đơn đã xóa” rồi bấm Khôi phục.`,'Xóa'))return;
+        await S.db.doc('quyDon/'+id).set({src:x.src,kp:x.kp,an:1,...tuWho(),at:new Date().toISOString(),pc:'',tt:'chua',ngayTT:'',...qyLsFV(qyLsE('Xóa',C.length?'Xóa cả bên Chi: '+C.map(c=>c.so||'').join(', '):''))},{merge:true});for(const c of C)await qyPcTien(c.id,id);st.msg='Đã xóa đơn hàng khỏi Mua hàng'+(C.length?' và bên Chi tiền.':'.')}
+      else{if(!await askYes(`Xóa đơn hàng ${x.soHd?'số '+x.soHd+' ':''}của ${x.ncc} (${hpMoney(x.tien)} đ)?${chiTxt}`,'Xóa'))return;await S.db.doc('quyDon/'+id).delete();for(const a of x.att||[])await S.db.doc('quyDm/'+a.id).delete().catch(()=>{});if(st.msel===id)st.msel='';
+        await qyXoaLog({loai:'Đơn mua hàng',so:x.so||'',ngay:x.ngay||'',dt:x.ncc||'',tien:+x.tien||0,nd:[x.soHd?'HĐ '+x.soHd:'',x.nd,C.length?'Xóa cả phiếu chi '+C.map(c=>c.so||'').join(', '):''].filter(Boolean).join(' · ')});for(const c of C)await qyPcTien(c.id,id);st.msg='Đã xóa đơn hàng'+(C.length?' và bên Chi tiền.':'.')}}
     st.err=''}catch(er){console.warn(er);st.err=qyErr(er)}render()}
 /* Lấy hóa đơn từ Gmail (cô yêu cầu 09/12/2026): hộp thư riêng nhận hóa đơn điện tử của nhà cung cấp. Bấm 📧 Lấy HĐ Gmail → cửa sổ Google hỏi đăng nhập
    hộp thư đó (chỉ quyền đọc thư, gmail.readonly, mã truy cập chỉ giữ trong trình duyệt), tìm thư có file PDF/ZIP từ ngày đã chọn, tải file PDF (ZIP thì lấy PDF bên trong)
@@ -21722,7 +21736,11 @@ async function qyDelSel(){const st=qyS(),L=(qyOrders()||[]).filter(x=>st.sel[x.i
   const nA=L.filter(qyAuto).length,tot=L.reduce((s,x)=>s+(+x.tien||0),0);
   if(!await askYes(`Xóa ${L.length} đơn hàng đã chọn (${hpMoney(tot)} đ)?${nA?` Trong đó ${nA} đơn từ Thực đơn ngày, Nhập kho chỉ ẩn khỏi Mua hàng, hóa đơn gốc vẫn giữ; muốn lấy lại thì chọn Nguồn “Đơn đã xóa” rồi bấm Khôi phục.`:''}`,'Xóa'))return;
   st.busy=true;render();let ok=0;
-  try{for(const x of L){if(qyAuto(x))await S.db.doc('quyDon/'+x.id).set({src:x.src,kp:x.kp,an:1,...tuWho(),at:new Date().toISOString(),...qyLsFV(qyLsE('Xóa',''))},{merge:true});
+  try{// đọc lại trên máy chủ: đơn nào đã lên phiếu chi hoặc đã được chi thì không xóa ở đây (cô yêu cầu 24/12/2026)
+    const C=await qyChiOfDons(L.map(x=>x.id)),bad=new Set(C.flatMap(c=>c.dons||[]));
+    for(const x of L){const d=await S.db.doc('quyDon/'+x.id).get(),dd=d.exists?d.data():{};if(dd.pc||dd.tt==='da')bad.add(x.id)}
+    const nb=L.filter(x=>bad.has(x.id));if(nb.length){st.busy=false;st.msg='';st.err=`Có ${nb.length} đơn vừa lên phiếu chi hoặc đã được chi (${nb.map(x=>x.soHd||x.so||x.ncc).join(', ')}), chưa xóa đơn nào. Cô bấm vào từng đơn đó rồi dùng nút 🗑 Xóa ở thanh nút.`;render();return}
+    for(const x of L){if(qyAuto(x))await S.db.doc('quyDon/'+x.id).set({src:x.src,kp:x.kp,an:1,...tuWho(),at:new Date().toISOString(),...qyLsFV(qyLsE('Xóa',''))},{merge:true});
       else{await S.db.doc('quyDon/'+x.id).delete();for(const a of x.att||[])await S.db.doc('quyDm/'+a.id).delete().catch(()=>{});
         await qyXoaLog({loai:'Đơn mua hàng',so:x.so||'',ngay:x.ngay||'',dt:x.ncc||'',tien:+x.tien||0,nd:[x.soHd?'HĐ '+x.soHd:'',x.nd].filter(Boolean).join(' · ')})}
       delete st.sel[x.id];if(st.msel===x.id)st.msel='';if(st.open===x.id)st.open='';ok++}
@@ -21841,12 +21859,19 @@ async function qyMkChi(){const st=qyS(),dm=qyDm(),A=qyOrders();if(!dm||!A)return
   const ncc=[...new Set(SL.map(x=>x.ncc))],qs=[...new Set(SL.map(x=>x.quy||'TM'))],ngay=hpToday(),tien=SL.reduce((s,x)=>s+(+x.tien||0),0);
   const so=qyChiNo(ngay),nd=qyMkChiNd(dm,SL);
   if(!await askYes(`Tổng hợp ${SL.length} đơn hàng (${hpMoney(tien)} đ) thành phiếu chi ${so}?`,'Tạo phiếu chi'))return;
-  st.busy=true;render();const W=tuWho(),at=new Date().toISOString();
-  try{const ref=S.db.collection('quyChi').doc(),b=S.db.batch();
-    b.set(ref,{so,ngay,nd,quy:qs.length===1?qs[0]:'TM',tien,dons:SL.map(x=>x.id),ncc,tt:'chua',...W,at,ls:[qyLsE('Thêm',`Tổng hợp ${SL.length} đơn hàng · ${hpMoney(tien)} đ`)]});
-    const used=qyNoUsed();used.add(so);for(const x of SL){const so=x.so||qyNoNext('MH',x.ngay,used);b.set(S.db.doc('quyDon/'+x.id),qyAuto(x)?{src:x.src,kp:x.kp,so,pc:ref.id,tt:'chua'}:{pc:ref.id,tt:'chua'},{merge:true})}
-    await b.commit();st.sel={};st.msg=`Đã tạo phiếu chi ${so} (${hpMoney(tien)} đ), chuyển sang tab Chi tiền.`;st.err='';st.tsel=ref.id}
-  catch(e){console.warn(e);st.err=qyErr(e)}st.busy=false;render()}
+  if(st.busy)return;st.busy=true;render();const W=tuWho(),at=new Date().toISOString();
+  try{// 1 đơn chỉ được sinh 1 phiếu chi (cô yêu cầu 24/12/2026): kiểm tra lại trên máy chủ, kể cả khi bấm 2 lần hoặc 2 người cùng bấm
+    const ids=SL.map(x=>x.id),nm=id=>{const x=SL.find(y=>y.id===id);return x?(x.soHd?'HĐ '+x.soHd:x.so||x.ncc):id};
+    const C=await qyChiOfDons(ids);if(C.length){const dup=ids.filter(i=>C.some(c=>(c.dons||[]).includes(i)));
+      throw new Error(`QYDUP:Đơn ${dup.map(nm).join(', ')} đã có phiếu chi ${C.map(c=>c.so||'').join(', ')}. Mỗi đơn hàng chỉ được sinh 1 phiếu chi, chưa tạo phiếu mới.`)}
+    const ref=S.db.collection('quyChi').doc();
+    await S.db.runTransaction(async t=>{const D=await Promise.all(ids.map(i=>t.get(S.db.doc('quyDon/'+i))));
+      const dup=ids.filter((i,k)=>D[k].exists&&(D[k].data().pc||D[k].data().tt==='da'));
+      if(dup.length)throw new Error(`QYDUP:Đơn ${dup.map(nm).join(', ')} đã có phiếu chi hoặc đã được chi. Mỗi đơn hàng chỉ được sinh 1 phiếu chi, chưa tạo phiếu mới.`);
+      t.set(ref,{so,ngay,nd,quy:qs.length===1?qs[0]:'TM',tien,dons:ids,ncc,tt:'chua',...W,at,ls:[qyLsE('Thêm',`Tổng hợp ${SL.length} đơn hàng · ${hpMoney(tien)} đ`)]});
+      const used=qyNoUsed();used.add(so);for(const x of SL){const so=x.so||qyNoNext('MH',x.ngay,used);t.set(S.db.doc('quyDon/'+x.id),qyAuto(x)?{src:x.src,kp:x.kp,so,pc:ref.id,tt:'chua'}:{pc:ref.id,tt:'chua'},{merge:true})}});
+    st.sel={};st.msg=`Đã tạo phiếu chi ${so} (${hpMoney(tien)} đ), chuyển sang tab Chi tiền.`;st.err='';st.tsel=ref.id}
+  catch(e){console.warn(e);const m=String(e&&e.message||'');st.msg='';st.err=m.startsWith('QYDUP:')?m.slice(6):qyErr(e)}st.busy=false;render()}
 // đổi trạng thái phiếu chi và các đơn trong phiếu cùng lúc; del: xóa phiếu, trả đơn về Chưa TT
 async function qyChiSet(c,o,del){const st=qyS(),A=qyOrders()||[],W=tuWho(),at=new Date().toISOString();st.busy=true;render();
   try{const b=S.db.batch(),ref=S.db.doc('quyChi/'+c.id);if(del)b.delete(ref);else b.set(ref,{...o,at,...qyLsFV(qyLsE(o.tt==='da'?'Xác nhận Đã TT':'Hủy xác nhận',o.tt==='da'?`Ngày TT ${fmtD(o.ngayTT)}, quỹ ${o.quy||''}`:(o.huyLs?'Lý do: '+(o.huyLs[o.huyLs.length-1]?.r||''):'')))},{merge:true});
