@@ -22125,23 +22125,26 @@ function qyCkCrop(src){return new Promise(res=>{const im=new Image();im.onload=(
     const d=g.getImageData(0,Math.round(c.height*.3),c.width,Math.round(c.height*.4)).data;let L=0;for(let i=0;i<d.length;i+=4)L+=d[i]*.3+d[i+1]*.59+d[i+2]*.11;L/=d.length/4;
     const [a,b]=L<110?[.175,.755]:[.21,.85],y=Math.round(H*a),h=Math.round(H*(b-a)),o=document.createElement('canvas');o.width=W;o.height=h;o.getContext('2d').drawImage(im,0,y,W,h,0,0,W,h);
     res(o.toDataURL('image/jpeg',.9))}catch(er){console.warn(er);res(src)}};im.onerror=()=>res(src);im.src=src})}
-async function qyChiPrint(id){const V=qyVouch()||[],c=V.find(v=>v.id===id);if(!c){toast('Cô bấm vào một dòng để chọn phiếu chi');return}
+// In phiếu thu (cô yêu cầu 29/12/2026): giống hệt In phiếu chi, theo Mẫu số 01 - TT; người nộp tiền thay người nhận tiền,
+// thứ tự ký Giám đốc, Người nộp tiền, Người lập phiếu, Thủ quỹ; phiếu thu CK có ảnh đính kèm thì ảnh đặt ở khu bên phải như phiếu chi
+async function qyChiPrint(id){const V=qyVouch()||[],c=V.find(v=>v.id===id),thu=c?.loai==='thu',K=thu?'thu':'chi';if(!c){toast('Cô bấm vào một dòng để chọn phiếu');return}
   const w=window.open('','_blank');if(!w){toast('Trình duyệt chặn cửa sổ mới, cô cho phép popup rồi bấm lại');return}
-  w.document.write('<p style="font-family:sans-serif">Đang chuẩn bị phiếu chi…</p>');
+  w.document.write(`<p style="font-family:sans-serif">Đang chuẩn bị phiếu ${K}…</p>`);
   const dm0=qyDm(),isCk=!!dm0&&qyIsCk(dm0,c.quy);// chi CK: vùng bên phải là ảnh phiếu CK (bỏ chữ Người nhận tiền); chi TM: vẫn có ô Người nhận tiền (cô yêu cầu 10/12/2026)
-  const CK=[];if(isCk)for(const a of (c.ctt||[]).filter(a=>/^image\//.test(a.type||'')))try{const d=await qyAttGet(a);if(d?.b64)CK.push(await qyCkCrop(`data:${d.type||a.type};base64,${d.b64}`))}catch(er){console.warn(er)}
+  const CK=[];if(isCk)for(const a of (thu?[...(c.ctt||[]),...(c.att||[])]:c.ctt||[]).filter(a=>/^image\//.test(a.type||'')))try{const d=await qyAttGet(a);if(d?.b64)CK.push(await qyCkCrop(`data:${d.type||a.type};base64,${d.b64}`))}catch(er){console.warn(er)}
   const fn=n=>gvFull(n);
   const dt=String(c.ngay||''),dd=dt?[+dt.slice(8,10),+dt.slice(5,7),dt.slice(0,4)]:['……','……','……'],dot='……………………';
-  const L=c.lines||[],no=[...new Set(L.map(l=>l.no).filter(Boolean))].join(', '),co=[...new Set(L.map(l=>l.co).filter(Boolean))].join(', ')||qyTkQ(c.quy);
-  const tien=Math.round(+c.tien||0),nn=(c.maDt&&(S.staff||[]).find(x=>x.code&&x.code===c.maDt&&x.name)?.name)||fn(c.nguoi||c.tenDt)||qyChiNguoi(c),R=(typeof hrRules==='function'&&hrRules())||{},ky=R.ky||{};
+  const L=c.lines||[],no=[...new Set(L.map(l=>l.no).filter(Boolean))].join(', '),co=[...new Set(L.map(l=>l.co).filter(Boolean))].join(', ')||(thu?'':qyTkQ(c.quy)),no2=no||(thu?qyTkQ(c.quy):'');
+  const tien=Math.round(+c.tien||0),nn=(c.maDt&&(S.staff||[]).find(x=>x.code&&x.code===c.maDt&&x.name)?.name)||fn(c.nguoi||c.tenDt)||(thu?'':qyChiNguoi(c)),R=(typeof hrRules==='function'&&hrRules())||{},ky=R.ky||{};
   // bỏ Kế toán trưởng; mỗi người ký có chữ ký ảnh (đã tải ở Thông tin cá nhân) chèn vào ô ký; Người nhận tiền tự ký tay nên để trống
-  const kD=ky.duyet||prm('hieuTruong'),kT=fn(c.thuQuy||c.byTT),kL=fn(c.byName);
+  const kD=ky.duyet||prm('hieuTruong'),kT=fn(c.thuQuy||c.byTT),kL=fn(c.byName||(thu&&c.src==='hp'?c.hpFrom:''));
   try{await sigsLoad([kD,kT,kL])}catch(er){console.warn('chữ ký',er)}
-  const sg=[['Giám đốc','(Ký, họ tên, đóng dấu)',kD,kD],['Thủ quỹ','(Ký, họ tên)',kT.replace(/ Thị /,' T '),kT],['Người lập phiếu','(Ký, họ tên)',kL,kL]];
-  if(!isCk)sg.push(['Người nhận tiền','(Ký, họ tên)',fn(nn),'']);
+  const sg=thu?[['Giám đốc','(Ký, họ tên, đóng dấu)',kD,kD],...(CK.length?[]:[['Người nộp tiền','(Ký, họ tên)',fn(nn),'']]),['Người lập phiếu','(Ký, họ tên)',kL,kL],['Thủ quỹ','(Ký, họ tên)',kT.replace(/ Thị /,' T '),kT]]
+    :[['Giám đốc','(Ký, họ tên, đóng dấu)',kD,kD],['Thủ quỹ','(Ký, họ tên)',kT.replace(/ Thị /,' T '),kT],['Người lập phiếu','(Ký, họ tên)',kL,kL]];
+  if(!thu&&!isCk)sg.push(['Người nhận tiền','(Ký, họ tên)',fn(nn),'']);
   const ln=(l,v)=>`<div class="ln"><span>${l}</span><span class="v">${v?esc(v):''}</span></div>`;
   const ckH=CK.length?`<div class="ck">${CK.map(u=>`<img src="${u}" alt="">`).join('')}</div>`:'';
-  w.document.open();w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Phieu chi ${esc(c.so||'')}</title><style>
+  w.document.open();w.document.write(`<!doctype html><html><head><meta charset="utf-8"><title>Phieu ${K} ${esc(c.so||'')}</title><style>
 body{font-family:'Times New Roman',serif;font-size:11pt;margin:0;color:#000}.pg{width:210mm;margin:0 auto}.pc{box-sizing:border-box;height:148mm;overflow:hidden;padding:6mm 14mm 0;position:relative}.cut{border-top:1px dashed #888;height:0}.lien{text-align:center;font-style:italic;font-size:10pt}
 .hd{display:flex;justify-content:space-between;gap:10mm}.hd .l{font-weight:700;line-height:1.5}.hd .l .tt{font-size:12pt;line-height:1.3}.hd .l span{font-weight:400}.hd .r{text-align:center;line-height:1.3}.hd .r i{font-size:9.5pt}
 h1{text-align:center;font-size:15pt;margin:2mm 0 0}.ng{text-align:center;font-style:italic}.so{margin:-14mm 0 1mm auto;width:56mm;line-height:1.35}.so div{display:flex}.so b{font-weight:400;width:24mm;text-align:right;padding-right:2mm}
@@ -22150,11 +22153,11 @@ h1{text-align:center;font-size:15pt;margin:2mm 0 0}.ng{text-align:center;font-st
 .sg .k{grid-column:4;grid-row:1/span 3;position:relative}.ck{position:absolute;inset:0;display:flex;gap:1.5mm;justify-content:center;align-items:center}.ck img{max-height:100%;max-width:${CK.length>1?Math.floor(98/CK.length):100}%;object-fit:contain;border:0.3mm solid #999}
 .ft{margin-top:1mm}.ft .v{font-weight:400}.bar{position:sticky;top:0;display:flex;justify-content:center;padding:8px;background:#fbe9ee;border-bottom:1px solid #e0b4bf}
 .bar button{font-size:12pt;font-weight:700;padding:6px 18px;border:0;border-radius:6px;background:#c2185b;color:#fff;cursor:pointer}@media print{.bar{display:none}}@page{size:A4 portrait;margin:0}</style></head><body>
-<div class="bar"><button onclick="print()">🖨 In phiếu chi (2 liên / A4)</button></div><div class="pg">${[1,2].map(n=>`<div class="pc">
-<div class="hd"><div class="l"><div class="tt">${esc((prm('tenTruong')||'Trường Mầm Non Hoa Hồng').toUpperCase())}</div><span>${esc(prm('diaChi'))}</span></div><div class="r"><b>Mẫu số 02 - TT</b><br><i>(Kèm theo Thông tư số 99/2025/TT-BTC<br>ngày 27 tháng 10 năm 2025 của Bộ trưởng Bộ Tài chính)</i></div></div>
-<h1>PHIẾU CHI</h1><div class="lien">Liên ${n}: ${n===1?'Lưu':'Giao người nhận'}</div><div class="ng">Ngày ${dd[0]} tháng ${dd[1]} năm ${dd[2]}</div>
-<div class="so"><div><b>Quyển số:</b>${dot}</div><div><b>Số:</b><span style="font-weight:700">${esc(c.so||dot)}</span></div><div><b>Nợ:</b>${esc(no||dot)}</div><div><b>Có:</b>${esc(co)}</div></div>
-${ln('Họ và tên người nhận tiền:',nn)}${ln('Địa chỉ:',c.diaChi)}${ln('Lý do chi:',c.lyDo||c.nd)}
+<div class="bar"><button onclick="print()">🖨 In phiếu ${K} (2 liên / A4)</button></div><div class="pg">${[1,2].map(n=>`<div class="pc">
+<div class="hd"><div class="l"><div class="tt">${esc((prm('tenTruong')||'Trường Mầm Non Hoa Hồng').toUpperCase())}</div><span>${esc(prm('diaChi'))}</span></div><div class="r"><b>Mẫu số ${thu?'01':'02'} - TT</b><br><i>(Kèm theo Thông tư số 99/2025/TT-BTC<br>ngày 27 tháng 10 năm 2025 của Bộ trưởng Bộ Tài chính)</i></div></div>
+<h1>PHIẾU ${K.toUpperCase()}</h1><div class="lien">Liên ${n}: ${n===1?'Lưu':thu?'Giao người nộp':'Giao người nhận'}</div><div class="ng">Ngày ${dd[0]} tháng ${dd[1]} năm ${dd[2]}</div>
+<div class="so"><div><b>Quyển số:</b>${dot}</div><div><b>Số:</b><span style="font-weight:700">${esc(c.so||dot)}</span></div><div><b>Nợ:</b>${esc(no2||dot)}</div><div><b>Có:</b>${esc(co||dot)}</div></div>
+${ln(thu?'Họ và tên người nộp tiền:':'Họ và tên người nhận tiền:',nn)}${ln('Địa chỉ:',c.diaChi)}${ln(thu?'Lý do nộp:':'Lý do chi:',c.lyDo||c.nd)}
 <div class="ln2">${ln('Số tiền:',hpMoney(tien)+' đồng')}${ln('(Viết bằng chữ):',bgChu(tien))}</div>
 <div class="sg" style="grid-template-columns:${CK.length?'1fr 1fr 1fr 2.8fr':'repeat('+sg.length+',1fr)'}">${CK.length?`<div class="k">${ckH}</div>`:''}${sg.map(([t,k])=>`<div><b>${t}</b><i>${k}</i></div>`).join('')}${sg.map(([,,,f])=>`<div class="n">${f&&sigBy(f)?`<img src="${sigBy(f).png}" alt="">`:''}</div>`).join('')}${sg.map(([,,n])=>`<div class="t"><span>${esc(n||'')}</span></div>`).join('')}</div>
 </div>`).join('<div class="cut"></div>')}</div>
@@ -22759,6 +22762,7 @@ function qyVThu(){const st=qyS(),dm=qyDm(),V=qyVouch();if(!dm||!V)return'<div cl
     `}
     <span class="qy-sep"></span><button class="btn pri" data-qy="vSave"${dis(ed&&!st.busy,'Chưa mở phiếu nào')}>💾 Cất</button><button class="btn" data-qy="vCancel"${dis(st.vf,'Chưa mở phiếu nào')}>${st.vf?.ro?'Đóng xem':'Thoát'}</button>
     <span class="qy-sep"></span>${L.length?'<button class="btn" data-qy="vXls" data-k="thu">Xuất Excel</button>':''}
+    <button class="btn c-pdf" data-qy="cPrint" data-id="${esc(sel?.id||'')}"${dis(sel,noSel)} title="In phiếu thu đang chọn theo Mẫu số 01 - TT (Thông tư 99/2025/TT-BTC)">🖨 In phiếu</button>
     <span class="small muted">${sel?'':noSel}</span></div></section>`;
   const tbl=`<section class="sheet stack"><h3 style="margin:0">Danh sách phiếu thu (${L.length})</h3>${!L.length?'<div class="empty">Chưa có phiếu thu nào theo bộ lọc này.</div>':`<div class="tablewrap"><table class="qy-t qy-pk"><thead><tr><th>STT</th><th>Ngày</th><th>Lý do nộp</th><th class="n">Số tiền</th><th>Quỹ thu</th><th>Loại</th><th>Nguồn</th><th>Người nộp</th><th>Người tạo</th><th>Số phiếu</th><th>Thủ quỹ</th><th>Trạng thái</th></tr></thead><tbody>
     ${L.map((v,i)=>`<tr data-qyrow="${esc(v.id)}" class="${v.id===st.tsel?'qy-pick':''}" title="Bấm để chọn, bấm đúp để xem; muốn sửa bấm nút Sửa"><td class="c">${i+1}</td><td class="c">${fmtD(v.ngay)}</td><td class="w">${esc(v.lyDo||'')}</td><td class="n"><b style="color:#1b7a3d">${hpMoney(v.tien)}</b></td><td class="c">${esc(v.quy)}</td><td>${esc(v.loaiPh||'')}</td>
